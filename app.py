@@ -4,6 +4,9 @@ Text that came from case files is shown with st.text or in tables, never as
 Markdown, so it cannot change how the page looks.
 """
 
+import hashlib
+
+import mysql.connector
 import streamlit as st
 
 from caselens import config, importer
@@ -13,7 +16,7 @@ from caselens.db import connect
 from caselens.evidence import read_evidence
 from caselens.parse import CaseError, safe
 from caselens.review import load_review
-from caselens.speed import check_speed
+from caselens.speed import action_text, check_speed
 from caselens.video import read_frames
 
 
@@ -89,7 +92,8 @@ def show_speed(review, log, case_dir):
         st.text("This case has no speed claim.")
         return
     try:  # hash checked again on this read
-        fps, frames = decode(read_evidence(log, case_dir, check.video))
+        data = read_evidence(log, case_dir, check.video)
+        fps, frames = decode(data)
     except (TamperError, ValueError, OSError) as error:
         st.error("The video could not be used.")
         st.text(safe(error))
@@ -106,10 +110,27 @@ def show_speed(review, log, case_dir):
             number = st.slider(label, 0, last, 0, key=key)
             st.image(frames[number], channels="BGR", width="stretch")
             picked.append(number)
-    result = check_speed(*picked, fps, check.distance_m, check.distance_error_m,
-                         check.claim_kmh_low, check.claim_kmh_high)
-    st.subheader(result.verdict)
-    st.text(result.reason)
+    # A verdict is shown only once it is in the custody log.
+    picks = (log.case_id, hashlib.sha256(data).hexdigest(), *picked)
+    if st.button("Check speed", key="check_speed"):
+        st.session_state.pop("speed", None)
+        result = check_speed(*picked, fps, check.distance_m, check.distance_error_m,
+                             check.claim_kmh_low, check.claim_kmh_high)
+        try:
+            log.append("analyst", action_text(*picked, result), check.video, picks[1])
+        except (TamperError, OSError, mysql.connector.Error) as error:
+            st.error("The result could not be recorded in the custody log, "
+                     "so it is not shown.")
+            st.text(safe(error))
+            return
+        st.session_state["speed"] = (picks, result)
+    recorded = st.session_state.get("speed")
+    if recorded is None or recorded[0] != picks:
+        st.text("Pick both frames, then press Check speed. Each result is recorded "
+                "in the custody log.")
+        return
+    st.subheader(recorded[1].verdict)
+    st.text(recorded[1].reason)
 
 
 def show_custody(review):
@@ -168,6 +189,7 @@ def main():
                 st.text("Withheld until the checks pass.")
             else:
                 show_speed(review, log, case_dir)
+                review.custody = log.inspect()[0]  # include what was just recorded
         with custody:
             show_custody(review)
     except ValueError as error:  # for example a case id that is not allowed

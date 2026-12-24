@@ -7,7 +7,7 @@ With 100 m, no distance error, 10 fps and 52 frames: high is exactly 72 km/h.
 
 import pytest
 
-from caselens.speed import check_speed
+from caselens.speed import action_text, check_speed
 
 
 def check(claim_low, claim_high, start=0, end=52, fps=10, distance=100.0, error=0.0):
@@ -77,3 +77,11 @@ def test_one_frame_per_mark_is_the_rule_and_two_is_only_a_sensitivity_setting():
 def test_the_too_few_frames_limit_follows_the_setting(frames, ranged):
     result = check_speed(0, frames, 10, 100.0, 0.0, 0, 9000, mark_error_frames=2)
     assert (result.low is not None) == ranged
+
+
+def test_the_custody_action_names_verdict_frames_and_range_within_the_column():
+    result = check_speed(10, 62, 25, 20, 0.5, 30, 40)
+    assert action_text(10, 62, result) == f"SPEED {result.verdict} f10-62 {result.low:.5g}-{result.high:.5g}kmh"
+    assert action_text(10, 11, check_speed(10, 11, 25, 20, 0.5, 30, 40)) == "SPEED UNDETERMINED f10-11"
+    widest = check_speed(2996, 2999, 120, 99999, 0.5, 30, 40)
+    assert len(action_text(2996, 2999, widest)) <= 64

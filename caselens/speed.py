@@ -53,3 +53,15 @@ def check_speed(start_frame, end_frame, fps, distance_m, distance_error_m,
     return SpeedResult(verdict, low, high, frames,
                        f"The average speed between the two marks was {low:.1f} to"
                        f" {high:.1f} km/h; {rule}.")
+
+
+def action_text(start_frame, end_frame, result):
+    """The result as a custody log action (the column holds 64 characters).
+
+    The claim and distance are not repeated: they are in case.json, which the
+    same log already records by hash.
+    """
+    text = f"SPEED {result.verdict} f{start_frame}-{end_frame}"
+    if result.low is not None:
+        text += f" {result.low:.5g}-{result.high:.5g}kmh"
+    return text

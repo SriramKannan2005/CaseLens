@@ -9,6 +9,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from caselens import config, importer
+from caselens.custody import CustodyLog
 from caselens.generate import generate_case
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
@@ -70,15 +71,56 @@ def test_consistent_pairs_are_shown_only_on_request(screen, folder):
     assert "NONE  subject" in texts(screen)
 
 
-def test_the_speed_verdict_follows_the_frames_picked(screen, folder):
-    open_case(screen, folder)
+def verdicts(screen):
+    return [s.value for s in screen.subheader]
+
+
+def pick(screen, folder):
     truth = json.loads((folder / "answer_key.json").read_text(encoding="utf-8"))["speed"]
-    assert "UNDETERMINED" in [s.value for s in screen.subheader]  # nothing picked yet
     screen.slider(key="start_frame").set_value(truth["start_frame"])
     screen.slider(key="end_frame").set_value(truth["end_frame"])
     screen.run()
-    assert truth["expected"] in [s.value for s in screen.subheader]
+    return truth
+
+
+def speed_entries(screen):
+    return tables(screen).count("SPEED ")
+
+
+def test_a_speed_result_is_shown_and_recorded_only_when_asked_for(screen, folder):
+    open_case(screen, folder)
+    truth = pick(screen, folder)
+    assert not verdicts(screen) and speed_entries(screen) == 0
+    screen.button(key="check_speed").click().run()
+    assert not screen.exception
+    assert verdicts(screen) == [truth["expected"]]
     assert "average speed between the two marks" in texts(screen)
+    assert speed_entries(screen) == 1
+    assert f"SPEED {truth['expected']} f{truth['start_frame']}-{truth['end_frame']} " in tables(screen)
+    screen.run()  # showing it again is not a new result
+    assert verdicts(screen) == [truth["expected"]] and speed_entries(screen) == 1
+
+
+def test_moving_a_frame_hides_the_recorded_result(screen, folder):
+    open_case(screen, folder)
+    truth = pick(screen, folder)
+    screen.button(key="check_speed").click().run()
+    screen.slider(key="end_frame").set_value(truth["end_frame"] + 1)
+    screen.run()
+    assert not verdicts(screen) and speed_entries(screen) == 1
+
+
+def test_no_verdict_is_shown_when_it_cannot_be_recorded(screen, folder, monkeypatch):
+    open_case(screen, folder)
+    pick(screen, folder)
+
+    def refuse(self, *args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(CustodyLog, "append", refuse)
+    screen.button(key="check_speed").click().run()
+    assert not screen.exception and not verdicts(screen)
+    assert any("could not be recorded" in e.value for e in screen.error)
 
 
 def test_a_changed_file_is_shown_and_findings_are_withheld(screen, folder):

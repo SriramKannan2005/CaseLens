@@ -198,7 +198,12 @@ the two marks**, as a range:
 | `CONTRADICTED` | the speed range and the claim do not overlap |
 | `UNDETERMINED` | anything else, including 2 frames or fewer |
 
-No tolerance is added to the claim. The simulated video is an uncompressed AVI
+No tolerance is added to the claim.
+
+On the screen, press **Check speed**. Each result is written to the custody log as
+`SPEED <verdict> f<start>-<end> <low>-<high>kmh`, with the video's path and hash, and is
+shown only once it has been written. The claim and distance are in `case.json`, which
+the log already records by hash. The simulated video is an uncompressed AVI
 written by `caselens/videowriter.py`; OpenCV only reads it.
 
 ## Limits

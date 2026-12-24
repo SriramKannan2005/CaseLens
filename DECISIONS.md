@@ -85,3 +85,7 @@ Choices made while building, with the reason. "You" means the project owner.
   only covered pairs expected to be consistent or `GAP`, which hid this.
 - The planted cases were left as they are, although they cannot show false
   contradictions near the boundary. Adding such cases would change expected answers.
+- A speed result is recorded when **Check speed** is pressed, not on each slider move,
+  and is not shown if it cannot be recorded. It goes in the existing `action` field, so
+  the hashed form of older entries does not change and no SQL is needed. Pressing again
+  records again. The actor is `analyst`, as for import.
