@@ -63,7 +63,8 @@ def classify(first, second, travel):
                   (a.start_time - b.end_time).total_seconds())
 
     if best < seconds:
-        return result(HARD, f"Best gap {best:.0f} s is less than the travel time {seconds} s,"
+        overlap = " (the periods overlap)" if best < 0 else ""
+        return result(HARD, f"Best gap {best:.0f} s{overlap} is less than the travel time {seconds} s,"
                             f" so the two records cannot both be correct. {BLAMELESS}",
                       best, closest)
     if closest < seconds:

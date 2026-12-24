@@ -1,0 +1,181 @@
+"""CaseLens screen. Start with:  streamlit run app.py
+
+Text that came from case files is shown with st.text or in tables, never as
+Markdown, so it cannot change how the page looks.
+"""
+
+import streamlit as st
+
+from caselens import config, importer
+from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
+from caselens.custody import CustodyLog, TamperError
+from caselens.db import connect
+from caselens.evidence import read_evidence
+from caselens.parse import CaseError, safe
+from caselens.review import load_review
+from caselens.speed import check_speed
+from caselens.video import read_frames
+
+
+def when(value):
+    return "time unknown" if value is None else f"{value:%Y-%m-%d %H:%M:%S}"
+
+
+def run_import(conn, log, case_dir):
+    try:
+        result = importer.import_case(conn, log, case_dir, "analyst")
+    except CaseError as error:
+        st.error("Nothing was imported. Problems found:")
+        st.text("\n".join(str(p) for p in error.problems))
+    except (importer.AlreadyImported, importer.ImportInProgress, TamperError,
+            ValueError, OSError) as error:
+        st.error("Nothing was imported.")
+        st.text(safe(error))
+    else:
+        st.success(f"Imported {result.events} events.")
+
+
+def show_files(review):
+    st.dataframe([{"file": safe(path), "SHA-256 recorded on load": digest,
+                   "check now": safe(status)} for path, digest, status in review.files],
+                 hide_index=True)
+
+
+def show_timeline(review):
+    st.caption("All times are UTC. 'within' is one moment in the range; "
+               "'throughout' is the whole of it.")
+    if review.problems:
+        st.warning("NOT VERIFIED: stored events shown as they are in the database.")
+    ordered = sorted(review.events, key=lambda e: (
+        e.start_time is None, e.start_time.timestamp() if e.start_time else 0,
+        e.source_file, e.source_line))
+    st.dataframe([{
+        "from": when(e.start_time), "to": when(e.end_time), "kind": e.time_kind or "",
+        "subject": safe(e.subject), "place": safe(e.location or "unknown place"),
+        "source file": safe(e.source_file), "line": e.source_line, "module": safe(e.module),
+        "description": safe(e.description)} for e in ordered], hide_index=True)
+    if review.offsets:
+        st.caption("Clock offsets (source clock minus reference clock).")
+        st.dataframe([{
+            "source": safe(o.source), "status": o.status,
+            "offset from (s)": o.low, "offset to (s)": o.high,
+            "shared events": ", ".join(
+                f"{safe(s.ref)} {s.difference:+d} s" for s in o.shared),
+            "how": safe(o.message)} for o in review.offsets], hide_index=True)
+
+
+def show_conflicts(review):
+    st.caption("HARD means the two records cannot both be correct. It does not say "
+               "which is wrong. Statement times are treated as exact, and a device "
+               "record places the device, not necessarily the person.")
+    show_all = st.checkbox("Show consistent pairs too", key="show_all")
+    order = {HARD: 0, SOFT: 1, GAP: 2, NONE: 3}
+    shown = [f for f in sorted(review.findings, key=lambda f: order[f.label])
+             if show_all or f.label != NONE]
+    if not shown:
+        st.text("No conflicts or gaps among the compared pairs.")
+    for finding in shown:
+        st.text(format_finding(finding))
+
+
+@st.cache_data(show_spinner=False, max_entries=2)
+def decode(data):
+    return read_frames(data)
+
+
+def show_speed(review, log, case_dir):
+    check = review.case.speed_check
+    if check is None:
+        st.text("This case has no speed claim.")
+        return
+    try:  # hash checked again on this read
+        fps, frames = decode(read_evidence(log, case_dir, check.video))
+    except (TamperError, ValueError, OSError) as error:
+        st.error("The video could not be used.")
+        st.text(safe(error))
+        return
+    st.text(f"Claim: {check.claim_kmh_low:.1f} to {check.claim_kmh_high:.1f} km/h\n"
+            f"Distance between the marks: {check.distance_m} m, "
+            f"+/- {check.distance_error_m} m\nVideo: {safe(check.video)}, {fps:g} frames/s")
+    last = len(frames) - 1
+    columns = st.columns(2)
+    picked = []
+    for column, key, label in zip(columns, ("start_frame", "end_frame"), (
+            "First frame at the left mark", "First frame at the right mark")):
+        with column:
+            number = st.slider(label, 0, last, 0, key=key)
+            st.image(frames[number], channels="BGR", width="stretch")
+            picked.append(number)
+    result = check_speed(*picked, fps, check.distance_m, check.distance_error_m,
+                         check.claim_kmh_low, check.claim_kmh_high)
+    st.subheader(result.verdict)
+    st.text(result.reason)
+
+
+def show_custody(review):
+    st.caption("Append-only and hash-chained: tamper-evident, not tamper-proof.")
+    st.dataframe([{
+        "#": e.sequence, "time (UTC)": when(e.timestamp), "actor": safe(e.actor),
+        "action": safe(e.action), "file": safe(e.file_path or ""),
+        "file hash": e.file_hash or "", "entry hash": e.entry_hash}
+        for e in review.custody], hide_index=True)
+
+
+def main():
+    st.set_page_config(page_title="CaseLens", layout="wide")
+    st.title("CaseLens")
+    st.warning("SIMULATED DATA. Research prototype. It does not decide who is "
+               "responsible for anything, and claims no legal or standards compliance.")
+    with st.sidebar:
+        case_dir = st.text_input("Case folder", "data/sample_case", key="case_dir")
+        case_id = st.text_input("Case id", "", key="case_id",
+                                help="Letters, digits, '-' and '_'.")
+        wanted = st.button("Import this folder", key="import")
+    if not case_id:
+        st.info("Enter a case id on the left.")
+        return
+    try:
+        settings = config.load_settings()
+        conn, log_conn = connect(settings), connect(settings)
+    except Exception as error:  # no .env, or the database is not reachable
+        st.error("Cannot connect to the database.")
+        st.text(safe(error))
+        return
+    try:
+        log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
+        if wanted:
+            run_import(conn, log, case_dir)
+        review = load_review(conn, log, case_dir)
+        if not review.custody and not review.events:
+            st.info("Nothing has been imported for this case id yet.")
+            return
+        if review.problems:
+            st.error("Checks failed. No findings are shown.")
+            st.text("\n".join(safe(p) for p in review.problems))
+        files, timeline, conflicts, speed, custody = st.tabs(
+            ["Files and hashes", "Timeline", "Conflicts", "Speed check", "Custody log"])
+        with files:
+            show_files(review)
+        with timeline:
+            show_timeline(review)
+        with conflicts:
+            if review.problems:
+                st.text("Withheld until the checks pass.")
+            else:
+                show_conflicts(review)
+        with speed:
+            if review.problems:
+                st.text("Withheld until the checks pass.")
+            else:
+                show_speed(review, log, case_dir)
+        with custody:
+            show_custody(review)
+    except ValueError as error:  # for example a case id that is not allowed
+        st.error("Cannot open this case.")
+        st.text(safe(error))
+    finally:
+        conn.close()
+        log_conn.close()
+
+
+main()

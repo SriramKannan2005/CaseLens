@@ -1,0 +1,7 @@
+# No usage statistics are sent anywhere.
+[browser]
+gatherUsageStats = false
+
+[server]
+showEmailPrompt = false
+address = "127.0.0.1"

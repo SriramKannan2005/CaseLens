@@ -70,6 +70,17 @@ A new install does not need this: `schema.sql` already has the columns.
 Database tests use `caselens_test` and a new `case_id` each time. Rows stay there
 because the app user cannot delete them.
 
+## Screen
+
+```powershell
+.\.venv\Scripts\streamlit run app.py
+```
+
+Opens on `127.0.0.1` only. Enter the case folder and a case id, then press
+**Import this folder**. It shows files and hashes, the timeline, conflicts with
+their sources, the speed verdict and the custody log. It sends no usage
+statistics. If any integrity check fails, findings are withheld.
+
 ## Simulated case
 
 ```powershell
@@ -205,7 +216,7 @@ written by `caselens/videowriter.py`; OpenCV only reads it.
 
 ## Not built yet
 
-The screen and the evaluation script.
+The evaluation script.
 
 ## Proposed only, not built
 

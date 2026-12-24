@@ -49,3 +49,12 @@ Choices made while building, with the reason. "You" means the project owner.
 - OpenCV reads a private temporary copy of the bytes that passed the hash check.
 - `opencv-python-headless` (no window code) is the OpenCV package used.
 - Speed results are computed when asked and not written to the custody log.
+
+## M5: screen
+
+- Streamlit usage statistics and the email prompt are turned off; it listens on 127.0.0.1 only.
+- Findings and the speed verdict are withheld when any check fails. The timeline is then
+  labelled NOT VERIFIED.
+- Both frame sliders start at 0, so no verdict appears until frames are picked.
+- Text from case files is shown as plain text or in tables, never as Markdown.
+- The claim and distance are read from the case file and cannot be edited on screen.
