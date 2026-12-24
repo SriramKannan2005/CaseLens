@@ -35,7 +35,7 @@ def read_record(folder, case, key, ref):
         at = utc(row["time"], "%Y-%m-%d %H:%M:%S")
         return row["subject"], row["location"], at, at
 
-    when, subject, location, _ = [part.strip() for part in line.split("|")]
+    when, _, subject, location, _ = [part.strip() for part in line.split("|")]
     if when == "unknown":
         return subject, location, None, None
     start, end = when.split(" - ")
@@ -101,7 +101,8 @@ def test_case_is_labelled_simulated_and_lists_existing_files(folder):
 def test_both_events_of_a_scenario_are_about_its_subject_in_two_places(folder):
     _, key, _ = load(folder)
     assert [s["id"] for s in key["scenarios"]] == [
-        "hard", "soft", "consistent", "raw_misleading", "gap_travel", "gap_time"]
+        "hard", "soft", "consistent", "raw_misleading", "gap_travel", "gap_time",
+        "overlap_throughout", "overlap_within", "gap_place"]
     for item in key["scenarios"]:
         _, first, second, _ = scenario(folder, item["id"])
         assert first[0] == second[0] == item["subject"]
@@ -141,6 +142,22 @@ def test_gap_scenarios_lack_a_travel_time_or_an_event_time(folder):
     item, first, second, needed = scenario(folder, "gap_time")
     assert item["expected"] == "GAP" and needed is not None
     assert None in (first[2], second[2])
+
+
+@pytest.mark.parametrize("name, kind, expected", [
+    ("overlap_throughout", "throughout", "HARD"), ("overlap_within", "within", "SOFT")])
+def test_overlapping_statements_name_two_places(folder, name, kind, expected):
+    item, first, second, needed = scenario(folder, name)
+    lines = (folder / "statements.txt").read_text(encoding="utf-8").splitlines()
+    assert [lines[r["line"] - 1].split("|")[1].strip() for r in item["events"]] == [kind, kind]
+    assert item["expected"] == expected and needed is not None
+    assert first[2] < second[2] < first[3] < second[3]  # partial overlap
+    assert (second[3] - first[2]).total_seconds() > needed  # enough if only moments
+
+
+def test_unknown_place_scenario(folder):
+    item, first, second, _ = scenario(folder, "gap_place")
+    assert item["expected"] == "GAP" and "unknown" in (first[1], second[1])
 
 
 def test_each_drifting_clock_shares_events_with_the_reference(folder):

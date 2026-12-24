@@ -18,7 +18,7 @@ def at(seconds):
 
 def record(file, line, seconds, ref=""):
     when = None if seconds is None else at(seconds)
-    return Record(file, line, "m", "d", "P1", "Library", when, when, ref)
+    return Record(file, line, "m", "d", "P1", "Library", when, when, ref, "within")
 
 
 def case_with(*differences, extra=()):

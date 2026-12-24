@@ -5,6 +5,7 @@ import pytest
 
 ACCESS_DENIED = 1142
 CHECK_FAILED = 3819
+DUPLICATE = 1062
 
 
 def run(conn, sql, params=()):
@@ -50,6 +51,30 @@ def insert_event(conn, case_id, start, end):
               " description, subject, location, start_time, end_time)"
               " VALUES (%s, 'a.csv', 2, 'm', 'd', 'P1', 'Library', %s, %s)",
         (case_id, start, end))
+
+
+@pytest.mark.parametrize("kind", ["within", "throughout", None])
+def test_event_stores_its_time_kind_and_an_unknown_place(app_db, case_id, kind):
+    run(app_db, "INSERT INTO `event` (case_id, source_file, source_line, module,"
+                " description, subject, location, time_kind)"
+                " VALUES (%s, 'a.csv', 2, 'm', 'd', 'P1', NULL, %s)", (case_id, kind))
+    assert run(app_db, "SELECT location, time_kind FROM `event` WHERE case_id = %s",
+               (case_id,)) == [(None, kind)]
+
+
+def test_event_refuses_another_time_kind(app_db, case_id):
+    with pytest.raises(mysql.connector.Error) as error:
+        run(app_db, "INSERT INTO `event` (case_id, source_file, source_line, module,"
+                    " description, subject, time_kind)"
+                    " VALUES (%s, 'a.csv', 2, 'm', 'd', 'P1', 'mostly')", (case_id,))
+    assert error.value.errno == CHECK_FAILED
+
+
+def test_one_source_line_is_stored_once_per_case(app_db, case_id):
+    insert_event(app_db, case_id, None, None)
+    with pytest.raises(mysql.connector.Error) as error:
+        insert_event(app_db, case_id, None, None)
+    assert error.value.errno == DUPLICATE
 
 
 def test_event_keeps_microseconds(app_db, case_id):

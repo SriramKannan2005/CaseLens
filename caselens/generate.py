@@ -62,9 +62,9 @@ class _Case:
         self.rows[file].append(row)
         return (file, row)
 
-    def statement(self, subject, location, description, start=None, end=None):
+    def statement(self, kind, subject, location, description, start=None, end=None):
         when = f"{start:%Y-%m-%d %H:%M} - {end:%H:%M}" if start else "unknown"
-        text = f"{when} | {subject} | {location} | {description}"
+        text = f"{when} | {kind} | {subject} | {location} | {description}"
         self.statements.append(text)
         return (STATEMENTS, text)
 
@@ -97,7 +97,7 @@ def _plant(case):
     end = after(start, 300)
     need = travel_seconds("Canteen", "Main Gate")
     consistent = [
-        case.statement("P3", "Canteen", "I was having tea in the canteen", start, end),
+        case.statement("throughout", "P3", "Canteen", "I was having tea in the canteen", start, end),
         seen(GATE, after(end, need + rng.randint(300, 600)), "P3", "Main Gate"),
     ]
 
@@ -112,15 +112,33 @@ def _plant(case):
     gap_travel = [seen(GATE, t, "P5", "Main Gate"),
                   seen(CCTV, after(t, 600), "P5", "Annex")]
 
-    gap_time = [case.statement("P6", "Library", "I went to the library, I do not know when"),
+    gap_time = [case.statement("within", "P6", "Library",
+                               "I went to the library, I do not know when"),
                 seen(GATE, at(14), "P6", "Main Gate")]
+
+    def overlapping(kind, hour, subject, first_place, second_place):
+        start = DAY.replace(hour=hour, minute=rng.randint(0, 5))
+        return [case.statement(kind, subject, place, f"I was in the {place.lower()}",
+                               after(start, shift), after(start, shift + 1200))
+                for shift, place in ((0, first_place), (600, second_place))]
+
+    overlap_throughout = overlapping("throughout", 15, "P7", "Library", "Hostel")
+    overlap_within = overlapping("within", 16, "P8", "Canteen", "Lab Block")
+
+    gap_place = [
+        seen(GATE, at(17), "P9", "Main Gate"),
+        case.statement("within", "P9", "unknown", "I was somewhere else",
+                       DAY.replace(hour=17), DAY.replace(hour=17, minute=30))]
 
     return [("hard", "P1", "HARD", hard),
             ("soft", "P2", "SOFT", soft),
             ("consistent", "P3", "NONE", consistent),
             ("raw_misleading", "P4", "NONE", raw_misleading),
             ("gap_travel", "P5", "GAP", gap_travel),
-            ("gap_time", "P6", "GAP", gap_time)]
+            ("gap_time", "P6", "GAP", gap_time),
+            ("overlap_throughout", "P7", "HARD", overlap_throughout),
+            ("overlap_within", "P8", "SOFT", overlap_within),
+            ("gap_place", "P9", "GAP", gap_place)]
 
 
 def _plant_shared_events(case):
@@ -170,7 +188,7 @@ def generate_case(out_dir, seed):
                _csv_text(["time", "subject", "location", "description", "ref"], rows))
 
     header = ["# SIMULATED DATA. Witness statements.",
-              "# start - end | subject | location | statement"]
+              "# start - end | throughout or within | subject | location | statement"]
     for number, text in enumerate(case.statements, start=len(header) + 1):
         lines[(STATEMENTS, id(text))] = number
     _write(out_dir / STATEMENTS, "\n".join(header + case.statements) + "\n")

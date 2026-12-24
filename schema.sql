@@ -9,14 +9,18 @@ CREATE TABLE IF NOT EXISTS `event` (
   module       VARCHAR(64)  NOT NULL,
   description  TEXT         NOT NULL,
   subject      VARCHAR(128) NOT NULL,
-  location     VARCHAR(128) NOT NULL,
+  location     VARCHAR(128) NULL,  -- NULL: unknown place
   -- Both NULL means the time is unknown. A range is never invented.
   start_time   DATETIME(6)  NULL,
   end_time     DATETIME(6)  NULL,
+  -- "within": one moment in the range. "throughout": the whole of it.
+  time_kind    VARCHAR(10)  NULL,
+  CONSTRAINT event_time_kind CHECK (time_kind IN ('within', 'throughout')),
   CONSTRAINT event_time_both_or_neither
     CHECK ((start_time IS NULL) = (end_time IS NULL)),
   CONSTRAINT event_time_order CHECK (start_time <= end_time),
-  INDEX event_by_case (case_id, subject, start_time)
+  INDEX event_by_case (case_id, subject, start_time),
+  UNIQUE KEY event_one_row_per_line (case_id, source_file, source_line)
 );
 
 CREATE TABLE IF NOT EXISTS custody_log (

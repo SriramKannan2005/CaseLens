@@ -40,9 +40,10 @@ class Event:
     module: str
     description: str
     subject: str
-    location: str
+    location: str | None  # None: unknown place
     start_time: datetime | None  # both None: the time is unknown
     end_time: datetime | None
+    time_kind: str | None = None  # "within" or "throughout"
 
 
 def estimate_offsets(case):
@@ -100,5 +101,5 @@ def to_events(case, offsets):
                 start -= timedelta(seconds=offset.high) + margin
                 end -= timedelta(seconds=offset.low) - margin
         events.append(Event(r.source_file, r.source_line, r.module, r.description,
-                            r.subject, r.location, start, end))
+                            r.subject, r.location, start, end, r.time_kind))
     return events

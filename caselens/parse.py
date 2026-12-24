@@ -49,10 +49,11 @@ class Record:
     module: str
     description: str
     subject: str
-    location: str
+    location: str | None  # None: unknown place
     shown_start: datetime | None  # in UTC, as the source showed it
     shown_end: datetime | None
     ref: str = ""
+    time_kind: str | None = None  # "within" or "throughout"
 
 
 @dataclass(frozen=True)
@@ -177,6 +178,10 @@ def _check_text(subject, location, description):
             raise ValueError(f"{label} is too long (more than {limit} characters)")
 
 
+def _place(location):
+    return None if location.casefold() == "unknown" else location
+
+
 def _table(name, text, columns, problems):
     """Yield (line number, row dict) for each data row of a CSV file."""
     reader = csv.reader(io.StringIO(text, newline=""), strict=True)
@@ -210,7 +215,8 @@ def _csv_records(source, text, problems):
         if row["ref"]:
             refs.add(row["ref"])
         records.append(Record(source.file, line, source.module, row["description"],
-                              row["subject"], row["location"], at, at, row["ref"]))
+                              row["subject"], _place(row["location"]), at, at, row["ref"],
+                              "within"))  # a clock reading is one moment
     return records
 
 
@@ -220,11 +226,14 @@ def _statement_records(source, text, problems):
     for line, content in enumerate(text.splitlines(), start=1):
         if not content.strip() or content.startswith("#"):
             continue
-        parts = [part.strip() for part in content.split("|", 3)]
+        parts = [part.strip() for part in content.split("|", 4)]
         try:
-            if len(parts) != 4:
-                raise ValueError("needs 4 parts: when | subject | location | statement")
-            when, subject, location, description = parts
+            if len(parts) != 5:
+                raise ValueError("needs 5 parts: when | throughout or within |"
+                                 " subject | location | statement")
+            when, kind, subject, location, description = parts
+            if kind not in ("throughout", "within"):
+                raise ValueError(f"must say throughout or within, not {kind!r}")
             start = end = None
             if when != "unknown":
                 first, separator, last = when.partition(" - ")
@@ -239,7 +248,7 @@ def _statement_records(source, text, problems):
             problems.append(Problem(source.file, line, str(error)))
             continue
         records.append(Record(source.file, line, source.module, description,
-                              subject, location, start, end))
+                              subject, _place(location), start, end, "", kind))
     return records
 
 
@@ -247,12 +256,12 @@ def _travel_table(name, text, problems):
     travel = {}
     for line, row in _table(name, text, TRAVEL_COLUMNS, problems):
         pair = frozenset((row["from"], row["to"]))
-        if len(pair) != 2 or "" in pair:
-            problems.append(Problem(name, line, "needs two different places"))
+        if len(pair) != 2 or "" in pair or any(p.casefold() == "unknown" for p in pair):
+            problems.append(Problem(name, line, "needs two different, known places"))
         elif pair in travel:
             problems.append(Problem(name, line, "this pair of places is listed twice"))
-        elif not row["min_seconds"].isdecimal():
-            problems.append(Problem(name, line, "min_seconds must be a whole number, 0 or more"))
+        elif not row["min_seconds"].isdecimal() or int(row["min_seconds"]) < 1:
+            problems.append(Problem(name, line, "min_seconds must be a whole number, 1 or more"))
         else:
             travel[pair] = int(row["min_seconds"])
     return travel

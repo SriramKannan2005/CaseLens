@@ -53,7 +53,7 @@ def repair(folder, originals):
 def test_events_are_stored_and_every_file_is_recorded_first(app_db, log, case_id, folder):
     result = importer.import_case(app_db, log, folder, "analyst")
     rows = stored(app_db, case_id)
-    assert len(rows) == result.events == 28
+    assert len(rows) == result.events == 34
     assert sum(1 for r in rows if r[2] is None) == result.unknown_times == 1
     entries = log.entries()
     assert [e.file_path for e in entries if e.action == "INGEST"] == [
@@ -80,7 +80,7 @@ def test_a_corrected_case_imports_after_a_failed_attempt(app_db, log, case_id, f
     with pytest.raises(importer.CaseError):
         importer.import_case(app_db, log, folder, "analyst")
     repair(folder, originals)
-    assert importer.import_case(app_db, log, folder, "analyst").events == 28
+    assert importer.import_case(app_db, log, folder, "analyst").events == 34
 
 
 def test_if_the_database_rejects_an_event_nothing_is_kept(
@@ -99,7 +99,7 @@ def test_if_the_database_rejects_an_event_nothing_is_kept(
     assert actions(log) == ["IMPORT_FAILED"]
 
     monkeypatch.setattr(importer, "to_events", real)
-    assert importer.import_case(app_db, log, folder, "analyst").events == 28
+    assert importer.import_case(app_db, log, folder, "analyst").events == 34
 
 
 def test_if_recording_a_file_fails_no_events_are_kept(
@@ -117,7 +117,7 @@ def test_importing_the_same_case_twice_is_refused(app_db, log, case_id, folder):
     importer.import_case(app_db, log, folder, "analyst")
     with pytest.raises(importer.AlreadyImported):
         importer.import_case(app_db, log, folder, "analyst")
-    assert len(stored(app_db, case_id)) == 28
+    assert len(stored(app_db, case_id)) == 34
 
 
 def test_a_file_changed_after_it_was_recorded_stops_the_import(app_db, log, case_id, folder):
@@ -190,12 +190,12 @@ def test_two_imports_of_one_case_cannot_run_at_the_same_time(
 
     while_importing(monkeypatch, second_import)
     try:
-        assert importer.import_case(app_db, log, folder, "analyst").events == 28
+        assert importer.import_case(app_db, log, folder, "analyst").events == 34
     finally:
         for conn in others:
             conn.close()
     assert refused == [True]
-    assert len(stored(app_db, case_id)) == 28
+    assert len(stored(app_db, case_id)) == 34
 
 
 def test_events_and_custody_log_must_not_share_a_connection(app_db, case_id, folder, tmp_path):
@@ -223,4 +223,4 @@ def test_command_line_imports_and_lists_problems(settings, case_id, folder, tmp_
     assert "gate_access.csv line 1" in capsys.readouterr().out
     (folder / "gate_access.csv").write_bytes(original)
     assert importer.main(args, on_test_db, tmp_path / "anchors") == 0
-    assert "28 events" in capsys.readouterr().out
+    assert "34 events" in capsys.readouterr().out

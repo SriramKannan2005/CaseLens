@@ -58,7 +58,7 @@ def test_local_times_become_utc_and_keep_their_file_and_line(folder):
 
 def test_statements_keep_their_range_and_unknown_stays_unknown(folder):
     replace_line(folder, "statements.txt", 3,
-                 "2027-01-04 11:00 - 11:05 | P3 | Canteen | tea | and a snack")
+                 "2027-01-04 11:00 - 11:05 | throughout | P3 | Canteen | tea | and a snack")
     case = parse(folder)
     stated = record(case, "statements.txt", 3)
     assert (stated.shown_start, stated.shown_end) == (utc(2027, 1, 4, 5, 30), utc(2027, 1, 4, 5, 35))
@@ -72,6 +72,40 @@ def test_travel_times_are_read(folder):
     assert case.travel[frozenset(("Main Gate", "Library"))] == 420
 
 
+@pytest.mark.parametrize("line", [
+    "2027-01-04 11:00 - 11:05 | P3 | Canteen | tea",  # the old form
+    "2027-01-04 11:00 - 11:05 | probably | P3 | Canteen | tea",
+    "2027-01-04 11:00 - 11:05 |  | P3 | Canteen | tea | more",
+])
+def test_a_statement_must_say_throughout_or_within(folder, line):
+    replace_line(folder, "statements.txt", 3, line)
+    assert [(f, n) for f, n, m in problems(folder) if "throughout" in m or "parts" in m] == [
+        ("statements.txt", 3)]
+
+
+def test_clock_readings_are_within_and_statements_say_which(folder):
+    replace_line(folder, "statements.txt", 3,
+                 "2027-01-04 11:00 - 11:05 | throughout | P3 | Canteen | tea")
+    case = parse(folder)
+    assert record(case, "gate_access.csv", 2).time_kind == "within"
+    assert record(case, "statements.txt", 3).time_kind == "throughout"
+
+
+def test_a_place_written_as_unknown_is_stored_empty(folder):
+    replace_line(folder, "gate_access.csv", 2, "2027-01-04 09:00:05,P9,Unknown,Badge read,")
+    replace_line(folder, "statements.txt", 3,
+                 "2027-01-04 11:00 - 11:05 | within | P3 | unknown | somewhere")
+    case = parse(folder)
+    assert record(case, "gate_access.csv", 2).location is None
+    assert record(case, "statements.txt", 3).location is None
+
+
+@pytest.mark.parametrize("row", ["Main Gate,Library,0", "unknown,Library,60"])
+def test_a_travel_time_needs_two_known_places_and_at_least_a_second(folder, row):
+    replace_line(folder, "travel_times.csv", 2, row)
+    assert [(f, n) for f, n, _ in problems(folder)] == [("travel_times.csv", 2)]
+
+
 def test_the_answer_key_is_never_read(folder):
     read = []
     parse_case(lambda name: read.append(name) or (folder / name).read_bytes())
@@ -82,7 +116,7 @@ def test_every_bad_row_in_every_file_is_listed(folder):
     replace_line(folder, "gate_access.csv", 3, "yesterday,P1,Library,Badge read,")
     replace_line(folder, "gate_access.csv", 4, "2027-01-04 09:00:00,,Library,Badge read,")
     replace_line(folder, "cctv_log.csv", 2, "2027-01-04 09:00:00,P1,Library")
-    replace_line(folder, "statements.txt", 3, "2027-01-04 11:05 - 11:00 | P3 | Canteen | tea")
+    replace_line(folder, "statements.txt", 3, "2027-01-04 11:05 - 11:00 | within | P3 | Canteen | tea")
     replace_line(folder, "travel_times.csv", 2, "Main Gate,Library,-5")
     found = problems(folder)
     assert [(f, n) for f, n, _ in found] == [
@@ -92,8 +126,8 @@ def test_every_bad_row_in_every_file_is_listed(folder):
 
 @pytest.mark.parametrize("name, line, text, word", [
     ("gate_access.csv", 1, "time,subject,location,note,ref", "columns"),
-    ("statements.txt", 3, "half past ten | P3 | Canteen | tea", "time"),
-    ("statements.txt", 3, "2027-01-04 11:00 - 11:05 | P3 | tea", "parts"),
+    ("statements.txt", 3, "half past ten | within | P3 | Canteen | tea", "time"),
+    ("statements.txt", 3, "2027-01-04 11:00 - 11:05 | within | P3 | tea", "parts"),
     ("travel_times.csv", 3, "Main Gate,Library,420", "twice"),
     ("gate_access.csv", 2, "2027-01-04 09:00:00," + "P" * 129 + ",Library,Badge,", "long"),
 ])

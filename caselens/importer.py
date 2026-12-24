@@ -19,7 +19,7 @@ from caselens.parse import CaseError, parse_case
 
 ANCHOR_DIR = Path(__file__).resolve().parent.parent / "data" / "anchors"
 EVENT_COLUMNS = ("source_file", "source_line", "module", "description", "subject",
-                 "location", "start_time", "end_time")
+                 "location", "start_time", "end_time", "time_kind")
 
 
 class AlreadyImported(Exception):
@@ -142,7 +142,8 @@ def _insert(conn, case_id, events):
     columns = ", ".join(("case_id",) + EVENT_COLUMNS)
     marks = ", ".join(["%s"] * (len(EVENT_COLUMNS) + 1))
     rows = [(case_id, e.source_file, e.source_line, e.module, e.description, e.subject,
-             e.location, naive_utc(e.start_time), naive_utc(e.end_time)) for e in events]
+             e.location, naive_utc(e.start_time), naive_utc(e.end_time), e.time_kind)
+            for e in events]
     with conn.cursor() as cursor:
         cursor.executemany(f"INSERT INTO `event` ({columns}) VALUES ({marks})", rows)
 
