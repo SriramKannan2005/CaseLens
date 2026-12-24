@@ -5,6 +5,7 @@
 
 import argparse
 import hashlib
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,7 +13,8 @@ from caselens.clock import DIFFERENCE_ERROR, READING_ERROR, estimate_offsets, to
 from caselens.config import load_settings
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
-from caselens.evidence import is_loaded, read_evidence, read_unloaded, register_file
+from caselens.evidence import (read_evidence, read_unloaded, recorded_hash,
+                               register_file)
 from caselens.parse import CaseError, parse_case
 
 ANCHOR_DIR = Path(__file__).resolve().parent.parent / "data" / "anchors"
@@ -22,6 +24,27 @@ EVENT_COLUMNS = ("source_file", "source_line", "module", "description", "subject
 
 class AlreadyImported(Exception):
     pass
+
+
+class ImportInProgress(Exception):
+    pass
+
+
+@contextmanager
+def _only_one_import(conn, case_id):
+    """Hold a MySQL named lock, so one case cannot be imported twice at once."""
+    key = f"{conn.database}/{case_id}".encode("utf-8")
+    name = "caselens-" + hashlib.sha256(key).hexdigest()[:40]  # names max out at 64
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT GET_LOCK(%s, 0)", (name,))
+        if cursor.fetchone()[0] != 1:
+            raise ImportInProgress(f"case {case_id} is already being imported")
+    try:
+        yield
+    finally:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT RELEASE_LOCK(%s)", (name,))
+            cursor.fetchone()
 
 
 @dataclass(frozen=True)
@@ -42,6 +65,11 @@ def import_case(conn, log, case_dir, actor):
     """
     if log.conn is conn:
         raise ValueError("the custody log needs its own database connection")
+    with _only_one_import(conn, log.case_id):
+        return _import(conn, log, case_dir, actor)
+
+
+def _import(conn, log, case_dir, actor):
     case_id = log.case_id
     with conn.cursor() as cursor:
         cursor.execute("SELECT COUNT(*) FROM `event` WHERE case_id = %s", (case_id,))
@@ -52,7 +80,7 @@ def import_case(conn, log, case_dir, actor):
     contents = {}
 
     def read(name):
-        if is_loaded(log, case_dir, name):  # recorded before: the hash must still match
+        if recorded_hash(log, case_dir, name):  # recorded before: must still match
             contents[name] = read_evidence(log, case_dir, name)
         else:
             contents[name] = read_unloaded(case_dir, name)
@@ -73,8 +101,12 @@ def import_case(conn, log, case_dir, actor):
     try:
         _insert(conn, case_id, events)
         for name in case.files:
-            if not is_loaded(log, case_dir, name):
+            recorded = recorded_hash(log, case_dir, name)
+            if recorded is None:
                 register_file(log, case_dir, name, actor, data=contents[name])
+            elif recorded != hashlib.sha256(contents[name]).hexdigest():
+                # The events came from these bytes, so they must be what was recorded.
+                raise TamperError([f"{name} was recorded with different contents"])
         conn.commit()
     except Exception:
         conn.rollback()
@@ -137,7 +169,7 @@ def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR):
         print("Nothing was imported. Problems found:")
         for problem in error.problems:
             print(f"  {problem}")
-    except (AlreadyImported, TamperError, ValueError) as error:
+    except (AlreadyImported, ImportInProgress, TamperError, ValueError) as error:
         print(f"Nothing was imported: {error}")
     finally:
         conn.close()

@@ -39,9 +39,13 @@ def _same_name(a, b):
     return os.path.normcase(a) == os.path.normcase(b)  # ignores case on Windows
 
 
-def is_loaded(log, case_dir, file_path):
-    name = _locate(case_dir, file_path)[0]
-    return any(_same_name(e.file_path, name) for e in _loaded(log))
+def recorded_hash(log, case_dir, file_path):
+    """The hash recorded when the file was loaded, or None if it never was."""
+    return _hash_for(log, _locate(case_dir, file_path)[0])
+
+
+def _hash_for(log, name):
+    return next((e.file_hash for e in _loaded(log) if _same_name(e.file_path, name)), None)
 
 
 def read_unloaded(case_dir, file_path):
@@ -74,8 +78,7 @@ def register_file(log, case_dir, file_path, actor, data=None):
 def read_evidence(log, case_dir, file_path):
     """Return the file's bytes, but only if they match the hash recorded on load."""
     name, full, linked = _locate(case_dir, file_path)
-    recorded = next((e.file_hash for e in _loaded(log)
-                     if _same_name(e.file_path, name)), None)
+    recorded = _hash_for(log, name)
     if recorded is None:
         raise ValueError(f"{name} is not in the custody log")
     if linked:

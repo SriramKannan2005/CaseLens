@@ -128,6 +128,50 @@ def test_a_file_changed_after_it_was_recorded_stops_the_import(app_db, log, case
     assert stored(app_db, case_id) == []
 
 
+def while_importing(monkeypatch, action):
+    """Run action after the files are checked and before anything is stored."""
+    real = importer.to_events
+
+    def interrupted(case, offsets):
+        monkeypatch.setattr(importer, "to_events", real)
+        action()
+        return real(case, offsets)
+
+    monkeypatch.setattr(importer, "to_events", interrupted)
+
+
+def test_a_file_recorded_with_other_contents_during_the_import_stops_it(
+        app_db, log, case_id, folder, monkeypatch):
+    from caselens.evidence import register_file
+    while_importing(monkeypatch, lambda: register_file(
+        log, folder, "statements.txt", "someone", data=b"other contents"))
+    with pytest.raises(TamperError):
+        importer.import_case(app_db, log, folder, "analyst")
+    assert stored(app_db, case_id) == []
+
+
+def test_two_imports_of_one_case_cannot_run_at_the_same_time(
+        app_db, log, settings, case_id, folder, tmp_path, monkeypatch):
+    others = [connect(settings, settings.test_database) for _ in range(2)]
+    second_log = CustodyLog(others[1], case_id, tmp_path / "anchors")
+    refused = []
+
+    def second_import():
+        try:
+            importer.import_case(others[0], second_log, folder, "analyst")
+        except importer.ImportInProgress:
+            refused.append(True)
+
+    while_importing(monkeypatch, second_import)
+    try:
+        assert importer.import_case(app_db, log, folder, "analyst").events == 28
+    finally:
+        for conn in others:
+            conn.close()
+    assert refused == [True]
+    assert len(stored(app_db, case_id)) == 28
+
+
 def test_events_and_custody_log_must_not_share_a_connection(app_db, case_id, folder, tmp_path):
     with pytest.raises(ValueError):
         importer.import_case(app_db, CustodyLog(app_db, case_id, tmp_path), folder, "analyst")
