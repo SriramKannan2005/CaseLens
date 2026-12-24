@@ -1,6 +1,7 @@
 """Importing a case into the database: all of it or none of it."""
 
 import dataclasses
+import hashlib
 
 import mysql.connector
 import pytest
@@ -124,6 +125,31 @@ def test_a_file_changed_after_it_was_recorded_stops_the_import(app_db, log, case
     register_file(log, folder, "statements.txt", "analyst")
     (folder / "statements.txt").write_bytes(b"# SIMULATED\n")
     with pytest.raises(TamperError):
+        importer.import_case(app_db, log, folder, "analyst")
+    assert stored(app_db, case_id) == []
+
+
+def test_a_changed_file_found_during_import_is_written_to_the_custody_log(
+        app_db, log, case_id, folder):
+    from caselens.evidence import register_file
+    register_file(log, folder, "statements.txt", "analyst")
+    (folder / "statements.txt").write_bytes(b"# SIMULATED\n")
+    with pytest.raises(TamperError, match="has changed"):
+        importer.import_case(app_db, log, folder, "analyst")
+    last = log.entries()[-1]
+    assert (last.action, last.file_path) == ("TAMPER_DETECTED", "statements.txt")
+    assert last.file_hash == hashlib.sha256(b"# SIMULATED\n").hexdigest()
+
+
+def test_a_damaged_custody_log_reports_the_original_problem(
+        app_db, log, tamper_db, case_id, folder, monkeypatch):
+    def damage():
+        with tamper_db.cursor() as cursor:
+            cursor.execute("UPDATE custody_log SET actor = 'x' WHERE case_id = %s", (case_id,))
+
+    log.append("analyst", "NOTE")
+    while_importing(monkeypatch, damage)
+    with pytest.raises(TamperError, match="entry 1 does not match its hash"):
         importer.import_case(app_db, log, folder, "analyst")
     assert stored(app_db, case_id) == []
 

@@ -26,6 +26,15 @@ class AlreadyImported(Exception):
     pass
 
 
+def _log_failure(log, actor, action, name=None, data=None):
+    """Note a failed import. A damaged log refuses entries; keep the first error."""
+    try:
+        log.append(actor, action, None if name is None else name[:512],
+                   None if data is None else hashlib.sha256(data).hexdigest())
+    except TamperError:
+        pass
+
+
 class ImportInProgress(Exception):
     pass
 
@@ -78,8 +87,11 @@ def _import(conn, log, case_dir, actor):
     log.entries()  # refuse to work on a damaged custody log
 
     contents = {}
+    reading = None
 
     def read(name):
+        nonlocal reading
+        reading = name
         if recorded_hash(log, case_dir, name):  # recorded before: must still match
             contents[name] = read_evidence(log, case_dir, name)
         else:
@@ -88,11 +100,16 @@ def _import(conn, log, case_dir, actor):
 
     try:
         case = parse_case(read)
+    except TamperError:
+        try:
+            seen = read_unloaded(case_dir, reading)
+        except (OSError, ValueError):  # missing, or now behind a link
+            seen = None
+        _log_failure(log, actor, "TAMPER_DETECTED", reading, seen)
+        raise
     except CaseError as error:
         for name in dict.fromkeys(p.file for p in error.problems):
-            data = contents.get(name)
-            log.append(actor, "IMPORT_FAILED", name[:512],
-                       None if data is None else hashlib.sha256(data).hexdigest())
+            _log_failure(log, actor, "IMPORT_FAILED", name, contents.get(name))
         raise
 
     offsets = estimate_offsets(case)
@@ -108,9 +125,10 @@ def _import(conn, log, case_dir, actor):
                 # The events came from these bytes, so they must be what was recorded.
                 raise TamperError([f"{name} was recorded with different contents"])
         conn.commit()
-    except Exception:
+    except Exception as error:
         conn.rollback()
-        log.append(actor, "IMPORT_FAILED")
+        tampered = isinstance(error, TamperError)
+        _log_failure(log, actor, "TAMPER_DETECTED" if tampered else "IMPORT_FAILED")
         raise
     log.append(actor, "IMPORT_COMPLETE")
     unknown = sum(1 for e in events if e.start_time is None)
