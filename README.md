@@ -74,6 +74,23 @@ records the facts the generator planted. The same seed gives the same files.
 `ref` value, so they arrive already matched. Real evidence rarely does this, and
 matching them would be a problem of its own.
 
+## Custody log: what it catches
+
+Each entry's SHA-256 covers its fields, in a fixed order with the time in UTC,
+plus the previous entry's hash. The latest hash is also saved in
+`<case_id>.anchor.json`, outside the database. Every read checks all of it and
+reports altered, missing, removed or added entries. Nothing is appended to a log
+that fails the check.
+
+It is **tamper-evident, not tamper-proof**:
+
+- Someone who can change both the database and the saved hash file can rewrite
+  the log without being noticed.
+- If the program stops between writing an entry and saving its hash, the log is
+  reported as having an entry added after the saved hash.
+- Two programs appending to one case at the same moment is not supported. The
+  database refuses the duplicate, so the chain does not fork.
+
 ## Not built yet
 
 Import and clock correction, contradiction typer, speed claim check, the screen,
