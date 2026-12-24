@@ -74,6 +74,13 @@ records the facts the generator planted. The same seed gives the same files.
 `ref` value, so they arrive already matched. Real evidence rarely does this, and
 matching them would be a problem of its own.
 
+## Evidence files
+
+Loading a file records its path (relative to the case folder) and SHA-256 in the
+custody log. Every read hashes the bytes again and refuses them if they differ.
+A file can be loaded only once per case, so a changed file cannot replace its own
+recorded hash.
+
 ## Custody log: what it catches
 
 Each entry's SHA-256 covers its fields, in a fixed order with the time in UTC,
