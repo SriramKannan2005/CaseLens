@@ -13,10 +13,10 @@ INGEST = "INGEST"
 
 
 def _locate(case_dir, file_path):
-    """Return (name as stored in the log, path on disk), staying inside case_dir.
+    """Return (name as stored in the log, path on disk, whether a link redirects it).
 
-    One file must have one name. The name comes from the resolved path, so links
-    and other letter case give the name the file really has on disk.
+    One file must have one name, spelled as it is on disk. A redirected path keeps
+    the name that was asked for, so a link cannot choose which hash is checked.
     """
     relative = PurePosixPath(str(file_path).replace("\\", "/"))
     # Windows ignores a trailing dot or space, and ':' opens a stream of a file.
@@ -24,10 +24,11 @@ def _locate(case_dir, file_path):
             or any(":" in part or part.endswith((".", " ")) for part in relative.parts)):
         raise ValueError(f"not a plain path inside the case folder: {file_path!r}")
     root = Path(case_dir).resolve()
-    full = root.joinpath(*relative.parts).resolve()
-    if not full.is_relative_to(root):
-        raise ValueError(f"not a path inside the case folder: {file_path!r}")
-    return full.relative_to(root).as_posix(), full
+    full = root.joinpath(*relative.parts)
+    real = full.resolve()
+    actual = real.relative_to(root).as_posix() if real.is_relative_to(root) else None
+    linked = actual is None or not _same_name(actual, relative.as_posix())
+    return (relative.as_posix() if linked else actual), full, linked
 
 
 def _loaded(log):
@@ -40,7 +41,9 @@ def _same_name(a, b):
 
 def register_file(log, case_dir, file_path, actor):
     """Record a file's SHA-256 in the custody log. A file is loaded only once."""
-    name, full = _locate(case_dir, file_path)
+    name, full, linked = _locate(case_dir, file_path)
+    if linked:
+        raise ValueError(f"{name} goes through a link; load the file itself")
     for entry in _loaded(log):
         other = Path(case_dir) / entry.file_path
         # samefile also catches a second name for the same data (a hard link).
@@ -54,11 +57,13 @@ def register_file(log, case_dir, file_path, actor):
 
 def read_evidence(log, case_dir, file_path):
     """Return the file's bytes, but only if they match the hash recorded on load."""
-    name, full = _locate(case_dir, file_path)
+    name, full, linked = _locate(case_dir, file_path)
     recorded = next((e.file_hash for e in _loaded(log)
                      if _same_name(e.file_path, name)), None)
     if recorded is None:
         raise ValueError(f"{name} is not in the custody log")
+    if linked:
+        raise TamperError([f"{name} now leads to another file through a link"])
     try:
         data = full.read_bytes()
     except FileNotFoundError:

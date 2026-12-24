@@ -79,7 +79,8 @@ matching them would be a problem of its own.
 Loading a file records its path (relative to the case folder) and SHA-256 in the
 custody log. Every read hashes the bytes again and refuses them if they differ.
 A file can be loaded only once per case, so a changed file cannot replace its own
-recorded hash.
+recorded hash. Paths that go through a link are refused. A changed copy saved
+under a new name can still be loaded, as a different file.
 
 ## Custody log: what it catches
 

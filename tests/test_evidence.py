@@ -128,6 +128,40 @@ def test_a_folder_link_to_a_loaded_file_is_refused(log, case_dir):
     refused_under(log, case_dir, "shortcut/a.csv")
 
 
+def replace_folder_with_link(case_dir, target):
+    (case_dir / "logs" / "a.csv").unlink()
+    (case_dir / "logs").rmdir()
+    _winapi.CreateJunction(str(target), str(case_dir / "logs"))
+
+
+@WINDOWS
+@pytest.mark.parametrize("inside", [True, False])
+def test_a_folder_swapped_for_a_link_is_detected(log, case_dir, inside):
+    """The link leads to a genuine loaded file, or to one outside the case."""
+    other = case_dir / "other" if inside else case_dir.parent / "outside"
+    other.mkdir()
+    (other / "a.csv").write_bytes(b"another file")
+    register_file(log, case_dir, "logs/a.csv", "analyst")
+    if inside:
+        register_file(log, case_dir, "other/a.csv", "analyst")
+    replace_folder_with_link(case_dir, other)
+    with pytest.raises(TamperError, match="link"):
+        read_evidence(log, case_dir, "logs/a.csv")
+
+
+def test_a_file_swapped_for_a_link_is_detected(log, case_dir):
+    (case_dir / "logs" / "b.csv").write_bytes(b"another file")
+    register_file(log, case_dir, "logs/a.csv", "analyst")
+    register_file(log, case_dir, "logs/b.csv", "analyst")
+    (case_dir / "logs" / "a.csv").unlink()
+    try:
+        os.symlink(case_dir / "logs" / "b.csv", case_dir / "logs" / "a.csv")
+    except OSError:
+        pytest.skip("this account may not create file links")
+    with pytest.raises(TamperError, match="link"):
+        read_evidence(log, case_dir, "logs/a.csv")
+
+
 @pytest.mark.parametrize("bad", ["../outside.txt", "logs/../../outside.txt",
                                  "/etc/passwd", "C:/Windows/win.ini", ""])
 def test_paths_must_stay_inside_the_case_folder(log, case_dir, bad):
