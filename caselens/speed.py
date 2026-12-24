@@ -12,7 +12,6 @@ UNDETERMINED  anything else, including 2 frames or fewer
 from dataclasses import dataclass
 
 MARK_ERROR_FRAMES = 1
-FRAME_ERROR = 2 * MARK_ERROR_FRAMES
 KMH_PER_MS = 3.6
 
 
@@ -26,7 +25,9 @@ class SpeedResult:
 
 
 def check_speed(start_frame, end_frame, fps, distance_m, distance_error_m,
-                claim_low_kmh, claim_high_kmh):
+                claim_low_kmh, claim_high_kmh, mark_error_frames=MARK_ERROR_FRAMES):
+    """mark_error_frames is changed only by the evaluation's sensitivity run."""
+    frame_error = 2 * mark_error_frames  # two marks
     if fps <= 0:
         raise ValueError("frames per second must be more than 0")
     if not 0 <= distance_error_m < distance_m:
@@ -35,13 +36,13 @@ def check_speed(start_frame, end_frame, fps, distance_m, distance_error_m,
         raise ValueError("the claimed speed range is not valid")
 
     frames = end_frame - start_frame
-    if frames <= FRAME_ERROR:
+    if frames <= frame_error:
         return SpeedResult("UNDETERMINED", None, None, frames,
                            f"{frames} frames between the marks is too few: more than"
-                           f" {FRAME_ERROR} are needed to give a speed range.")
+                           f" {frame_error} are needed to give a speed range.")
 
-    low = (distance_m - distance_error_m) / ((frames + FRAME_ERROR) / fps) * KMH_PER_MS
-    high = (distance_m + distance_error_m) / ((frames - FRAME_ERROR) / fps) * KMH_PER_MS
+    low = (distance_m - distance_error_m) / ((frames + frame_error) / fps) * KMH_PER_MS
+    high = (distance_m + distance_error_m) / ((frames - frame_error) / fps) * KMH_PER_MS
     claim = f"the claimed {claim_low_kmh:.1f} to {claim_high_kmh:.1f} km/h"
     if claim_low_kmh <= low and high <= claim_high_kmh:
         verdict, rule = "SUPPORTED", f"the whole range is inside {claim}"

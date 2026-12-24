@@ -62,3 +62,18 @@ def test_impossible_inputs_are_refused(change):
 def test_a_backwards_claim_is_refused():
     with pytest.raises(ValueError):
         check(20, 10)
+
+
+def test_one_frame_per_mark_is_the_rule_and_two_is_only_a_sensitivity_setting():
+    main = check_speed(0, 52, 10, 100.0, 0.0, 66, 73)
+    wider = check_speed(0, 52, 10, 100.0, 0.0, 66, 73, mark_error_frames=2)
+    assert main.high == pytest.approx(100 / 5.0 * 3.6)  # (52 - 2) / 10
+    assert wider.high == pytest.approx(100 / 4.8 * 3.6)  # (52 - 4) / 10
+    assert wider.low == pytest.approx(100 / 5.6 * 3.6)
+    assert (main.verdict, wider.verdict) == ("SUPPORTED", "UNDETERMINED")
+
+
+@pytest.mark.parametrize("frames, ranged", [(4, False), (5, True)])
+def test_the_too_few_frames_limit_follows_the_setting(frames, ranged):
+    result = check_speed(0, frames, 10, 100.0, 0.0, 0, 9000, mark_error_frames=2)
+    assert (result.low is not None) == ranged

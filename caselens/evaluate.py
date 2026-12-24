@@ -100,7 +100,7 @@ CLAIMS = {"wide, true": (0.7, 1.3), "far above": (1.3, 1.6), "far below": (0.4, 
           "just above (false)": (1.03, 1.2), "narrow, true": (0.99, 1.01)}
 
 
-def speeds(seeds, pick_error):
+def speeds(seeds, pick_error, mark_error=1):
     """Picks are the true frames, each moved by up to pick_error frames."""
     by_claim = {name: Counter() for name in CLAIMS}
     false_supported = false_contradicted = outside = videos = 0
@@ -115,7 +115,7 @@ def speeds(seeds, pick_error):
             true = truth["true_kmh"]
             for name, (low, high) in CLAIMS.items():
                 result = check_speed(start, end, 25, check.distance_m,
-                                     check.distance_error_m, true * low, true * high)
+                                     check.distance_error_m, true * low, true * high, mark_error)
                 by_claim[name][result.verdict] += 1
                 inside = low <= 1 <= high
                 false_supported += result.verdict == "SUPPORTED" and not inside
@@ -295,8 +295,13 @@ def report(seeds, tamper_seeds, settings):
         lines += _label_lines(contradictions(cases, jitter), jitter)
     for error, title in ((1, "up to 1 frame from the first frame at each mark"),
                          (3, "up to 3 frames off, OUTSIDE the assumption")):
-        lines += ["", f"Speed verdicts, frame picks {title}"]
-        lines += _speed_lines(speeds(cases, error))
+        main_rule, wider = speeds(cases, error), speeds(cases, error, mark_error=2)
+        lines += ["", f"Speed verdicts, frame picks {title}", " rule +/-1 frame per mark:"]
+        lines += _speed_lines(main_rule)
+        lines.append(" sensitivity +/-2 frames per mark (same videos and picks, not the rule):")
+        lines += _speed_lines(wider)
+        extra = wider.verdicts["UNDETERMINED"] - main_rule.verdicts["UNDETERMINED"]
+        lines.append(f" +/-2 gives {extra} more UNDETERMINED verdicts of {wider.claims}.")
     lines.append("")
     if not tamper_seeds:
         lines.append("Tamper detection: not run.")

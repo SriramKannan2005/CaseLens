@@ -46,3 +46,13 @@ def test_the_report_is_labelled_and_says_what_it_cannot_show(tmp_path):
     assert "SIMULATED DATA" in text
     assert "not accuracy on real evidence" in text
     assert "Tamper detection: not run" in text
+
+
+def test_the_sensitivity_run_uses_the_same_videos_and_picks():
+    main = evaluate.speeds(seeds=range(6), pick_error=1)
+    wider = evaluate.speeds(seeds=range(6), pick_error=1, mark_error=2)
+    assert wider.videos == main.videos == 6
+    assert wider.verdicts["UNDETERMINED"] >= main.verdicts["UNDETERMINED"]
+    assert wider.true_speed_outside_range <= main.true_speed_outside_range
+    text = evaluate.report(seeds=2, tamper_seeds=0, settings=None)
+    assert "rule +/-1" in text and "sensitivity +/-2" in text and "more UNDETERMINED" in text

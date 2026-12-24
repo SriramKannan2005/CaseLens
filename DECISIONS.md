@@ -70,3 +70,8 @@ Choices made while building, with the reason. "You" means the project owner.
 - The one method known to go undetected is run and reported as a miss.
 - The speed rule was left as written although one video within +/-1 frame picks fell
   outside its range. Changing it is your call.
+
+## After the first review
+
+- The speed rule stays at +/-1 frame per mark (your decision). +/-2 is an evaluation-only
+  setting, run on the same videos and picks.
