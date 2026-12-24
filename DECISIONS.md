@@ -58,3 +58,15 @@ Choices made while building, with the reason. "You" means the project owner.
 - Both frame sliders start at 0, so no verdict appears until frames are picked.
 - Text from case files is shown as plain text or in tables, never as Markdown.
 - The claim and distance are read from the case file and cannot be edited on screen.
+
+## M6: evaluation
+
+- Contradictions are reported three ways: offset ranges (the method), the middle offset
+  with no ranges, and uncorrected clocks.
+- Stress runs go outside the assumed noise on purpose, so that failures show.
+- Speed claims are built as multiples of the known speed. A false verdict is SUPPORTED
+  for a false claim or CONTRADICTED for a true one. UNDETERMINED is counted, not hidden.
+- Frame picks are simulated from the true frames with a seeded error.
+- The one method known to go undetected is run and reported as a miss.
+- The speed rule was left as written although one video within +/-1 frame picks fell
+  outside its range. Changing it is your call.

@@ -105,3 +105,17 @@ def test_an_offset_from_a_single_shared_event_is_unchecked():
     assert (offset.status, offset.low, offset.high) == ("unchecked", 90, 110)
     assert "nothing to check it against" in offset.message
     assert event(case, "cam.csv", 90) == (at(1000 - 110 - 5), at(1000 - 90 + 5))
+
+
+def test_without_ranges_the_middle_offset_is_applied_with_no_margin():
+    case = case_with(100, 110, extra=[record("cam.csv", 90, 1000)])
+    events = to_events(case, estimate_offsets(case), mode="point")
+    found = next(e for e in events if e.source_line == 90)
+    assert found.start_time == found.end_time == at(1000 - 105)
+
+
+def test_raw_mode_leaves_clock_readings_as_shown():
+    case = case_with(100, 200, extra=[record("cam.csv", 90, 1000)])
+    events = to_events(case, estimate_offsets(case), mode="raw")
+    found = next(e for e in events if e.source_line == 90)
+    assert found.start_time == found.end_time == at(1000)

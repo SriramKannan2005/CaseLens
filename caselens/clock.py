@@ -88,17 +88,24 @@ def _from_shared(source, shared):
                   largest + DIFFERENCE_ERROR, shared, message)
 
 
-def to_events(case, offsets):
-    """Apply the offsets. A time that cannot be corrected stays unknown."""
+def to_events(case, offsets, mode="ranges"):
+    """Apply the offsets. A time that cannot be corrected stays unknown.
+
+    "point" (middle offset, no ranges) and "raw" (no correction) exist only so
+    the evaluation can show what the ranges change.
+    """
     by_source = {o.source: o for o in offsets}
     margin = timedelta(seconds=READING_ERROR)
     events = []
     for r in case.records:
         offset = by_source[r.source_file]
         start, end = r.shown_start, r.shown_end
-        if offset.status != "stated" and start is not None:
+        if offset.status != "stated" and start is not None and mode != "raw":
             if offset.low is None:
                 start = end = None
+            elif mode == "point":
+                shift = timedelta(seconds=(offset.low + offset.high) / 2)
+                start, end = start - shift, end - shift
             else:
                 # true time = shown time minus offset, widened by the reading error
                 start -= timedelta(seconds=offset.high) + margin

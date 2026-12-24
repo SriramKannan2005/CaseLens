@@ -48,7 +48,8 @@ def travel_seconds(a, b):
 
 
 class _Case:
-    def __init__(self, rng, offsets):
+    def __init__(self, rng, offsets, jitter):
+        self.jitter = jitter
         self.rng = rng
         self.offsets = offsets
         self.rows = {GATE: [], CCTV: [], PHONE: []}
@@ -56,7 +57,7 @@ class _Case:
 
     def log(self, file, true_time, subject, location, description, ref=""):
         """Record what this source's clock showed for an event at true_time."""
-        error = self.offsets[file] + self.rng.randint(-JITTER, JITTER)
+        error = self.offsets[file] + self.rng.randint(-self.jitter, self.jitter)
         shown = true_time + timedelta(seconds=error)
         if file == PHONE:
             shown -= IST
@@ -231,7 +232,7 @@ def _write(path, text):
     path.write_bytes(text.encode("utf-8"))  # same bytes on every platform
 
 
-def generate_case(out_dir, seed):
+def generate_case(out_dir, seed, jitter=JITTER):
     out_dir = Path(out_dir)
     if out_dir.exists() and any(out_dir.iterdir()):
         raise FileExistsError(f"{out_dir} already has files; choose an empty folder")
@@ -240,7 +241,7 @@ def generate_case(out_dir, seed):
     rng = random.Random(seed)
     offsets = {GATE: 0, CCTV: -rng.randint(360, 480), PHONE: rng.randint(150, 260),
                STATEMENTS: 0}
-    case = _Case(rng, offsets)
+    case = _Case(rng, offsets, jitter)
     _plant_shared_events(case)
     scenarios = _plant(case)
 
@@ -278,7 +279,7 @@ def generate_case(out_dir, seed):
         "seed": seed,
         "reference_source": GATE,
         "clock_offsets_seconds": offsets,
-        "jitter_seconds": JITTER,
+        "jitter_seconds": jitter,
         "speed": speed_truth,
         "scenarios": [
             {"id": name, "subject": subject, "expected": expected,

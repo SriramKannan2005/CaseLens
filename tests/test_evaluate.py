@@ -1,0 +1,48 @@
+"""The evaluation script counts honestly: misses and false alarms are reported."""
+
+import dataclasses
+
+import pytest
+
+from caselens import evaluate
+
+
+def test_wrong_missed_and_false_results_are_counted_and_listed():
+    pairs = [("s1", "hard", "HARD", "HARD"), ("s1", "consistent", "NONE", "HARD"),
+             ("s2", "soft", "SOFT", "NONE"), ("s2", "gap_time", "GAP", None)]
+    score = evaluate.score_labels(pairs)
+    assert (score.total, score.correct) == (4, 1)
+    assert score.false_contradictions == 1  # consistent called HARD
+    assert score.missed_contradictions == 1  # SOFT called consistent
+    assert [(s, name) for s, name, _, _ in score.wrong] == [
+        ("s1", "consistent"), ("s2", "soft"), ("s2", "gap_time")]
+
+
+def test_within_the_assumed_noise_the_ranges_give_the_planted_labels():
+    result = evaluate.contradictions(seeds=range(4), jitter=5)
+    assert set(result) == {"ranges", "point", "raw"}
+    assert result["ranges"].total == 36 and result["ranges"].correct == 36
+    assert result["raw"].false_contradictions > 0
+
+
+def test_speed_counts_every_verdict():
+    result = evaluate.speeds(seeds=range(4), pick_error=1)
+    assert result.claims == sum(result.verdicts.values()) == 4 * 5
+    assert result.false_supported == result.false_contradicted == 0
+
+
+def test_every_kind_of_tampering_is_tried_and_the_known_limit_is_reported(settings):
+    on_test_db = dataclasses.replace(settings)
+    results = evaluate.tampering(on_test_db, seeds=range(1))
+    assert results["nothing changed (false alarm)"] == (0, 1)
+    missed = [name for name, (found, tried) in results.items()
+              if found < tried and name != "nothing changed (false alarm)"]
+    assert missed == ["log and saved hash both rewritten (known limit)"]
+    assert len(results) == 11
+
+
+def test_the_report_is_labelled_and_says_what_it_cannot_show(tmp_path):
+    text = evaluate.report(seeds=2, tamper_seeds=0, settings=None)
+    assert "SIMULATED DATA" in text
+    assert "not accuracy on real evidence" in text
+    assert "Tamper detection: not run" in text

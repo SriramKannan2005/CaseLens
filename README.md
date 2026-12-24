@@ -203,6 +203,9 @@ written by `caselens/videowriter.py`; OpenCV only reads it.
 
 ## Limits
 
+- The speed check's one frame per mark has to cover both the frame sampling and
+  your picking. Picks one frame off in opposite directions can put the true speed
+  just outside the range (1 of 100 simulated videos).
 - The speed check assumes a steady frame rate and marks placed exactly the stated
   distance apart (within the stated error). It says nothing about peak speed.
 - An uncompressed AVI stored bottom-up crashes OpenCV 5.1, the version used here.
@@ -214,9 +217,16 @@ written by `caselens/videowriter.py`; OpenCV only reads it.
   be impossible together; this is not detected.
 - Travel times are minimums from the case's table and are not checked.
 
-## Not built yet
+## Evaluation
 
-The evaluation script.
+```powershell
+.\.venv\Scripts\python -m caselens.evaluate
+```
+
+Uses 100 seeded cases, and 20 rounds of each tampering method against the test
+database (`--tamper-seeds 0` skips those). The report is printed and saved to
+`data/evaluation.txt`. See [EVALUATION.md](EVALUATION.md) for one run's results
+and what they do and do not show.
 
 ## Proposed only, not built
 
