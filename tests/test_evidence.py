@@ -1,8 +1,13 @@
 """Evidence files are hashed on load and checked again on every read."""
 
 import hashlib
+import os
+import sys
 
 import pytest
+
+if sys.platform == "win32":
+    import _winapi
 
 from caselens.custody import CustodyLog, TamperError
 from caselens.evidence import read_evidence, register_file
@@ -70,6 +75,57 @@ def test_a_tampered_log_blocks_reading(log, tamper_db, case_id, case_dir):
                        ("0" * 64, case_id))
     with pytest.raises(TamperError):
         read_evidence(log, case_dir, "logs/a.csv")
+
+
+WINDOWS = pytest.mark.skipif(sys.platform != "win32", reason="Windows path rules")
+
+
+def change_after_loading(log, case_dir):
+    register_file(log, case_dir, "logs/a.csv", "analyst")
+    (case_dir / "logs" / "a.csv").write_bytes(b"changed")
+
+
+def refused_under(log, case_dir, alias):
+    with pytest.raises(ValueError):
+        register_file(log, case_dir, alias, "analyst")
+    assert len(log.entries()) == 1
+
+
+@pytest.mark.parametrize("alias", [
+    "logs/a.csv.", "logs/a.csv ", "logs./a.csv", "logs /a.csv", "logs/a.csv::$DATA"])
+def test_other_spellings_that_windows_accepts_are_refused(log, case_dir, alias):
+    change_after_loading(log, case_dir)
+    refused_under(log, case_dir, alias)
+
+
+@WINDOWS
+@pytest.mark.parametrize("alias", ["logs/A.CSV", "LOGS/a.csv"])
+def test_a_different_letter_case_is_the_same_file(log, case_dir, alias):
+    change_after_loading(log, case_dir)
+    refused_under(log, case_dir, alias)
+    with pytest.raises(TamperError, match="has changed"):
+        read_evidence(log, case_dir, alias)
+
+
+@WINDOWS
+def test_a_replacement_with_a_different_letter_case_is_refused(log, case_dir):
+    register_file(log, case_dir, "logs/a.csv", "analyst")
+    (case_dir / "logs" / "a.csv").unlink()
+    (case_dir / "logs" / "A.csv").write_bytes(b"changed")
+    refused_under(log, case_dir, "logs/A.csv")
+
+
+def test_a_hard_link_to_a_loaded_file_is_refused(log, case_dir):
+    change_after_loading(log, case_dir)
+    os.link(case_dir / "logs" / "a.csv", case_dir / "logs" / "copy.csv")
+    refused_under(log, case_dir, "logs/copy.csv")
+
+
+@WINDOWS
+def test_a_folder_link_to_a_loaded_file_is_refused(log, case_dir):
+    change_after_loading(log, case_dir)
+    _winapi.CreateJunction(str(case_dir / "logs"), str(case_dir / "shortcut"))
+    refused_under(log, case_dir, "shortcut/a.csv")
 
 
 @pytest.mark.parametrize("bad", ["../outside.txt", "logs/../../outside.txt",
