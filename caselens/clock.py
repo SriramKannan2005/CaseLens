@@ -7,6 +7,7 @@ readings is uncertain by 10, and a corrected reading gets 5 more either way.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from statistics import median
 
 READING_ERROR = 5  # seconds
 DIFFERENCE_ERROR = 2 * READING_ERROR
@@ -91,8 +92,9 @@ def _from_shared(source, shared):
 def to_events(case, offsets, mode="ranges"):
     """Apply the offsets. A time that cannot be corrected stays unknown.
 
-    "point" (middle offset, no ranges) and "raw" (no correction) exist only so
-    the evaluation can show what the ranges change.
+    "point" (one offset, the median difference, no ranges) and "raw" (no
+    correction) are baselines for the evaluation only. "point" always commits to
+    an offset when there is any shared event, even if the shared events disagree.
     """
     by_source = {o.source: o for o in offsets}
     margin = timedelta(seconds=READING_ERROR)
@@ -101,11 +103,12 @@ def to_events(case, offsets, mode="ranges"):
         offset = by_source[r.source_file]
         start, end = r.shown_start, r.shown_end
         if offset.status != "stated" and start is not None and mode != "raw":
-            if offset.low is None:
-                start = end = None
-            elif mode == "point":
-                shift = timedelta(seconds=(offset.low + offset.high) / 2)
+            if mode == "point" and (offset.shared or offset.status == "reference"):
+                differences = [s.difference for s in offset.shared] or [0]
+                shift = timedelta(seconds=median(differences))
                 start, end = start - shift, end - shift
+            elif offset.low is None:
+                start = end = None
             else:
                 # true time = shown time minus offset, widened by the reading error
                 start -= timedelta(seconds=offset.high) + margin

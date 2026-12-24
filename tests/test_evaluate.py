@@ -73,3 +73,8 @@ def test_the_stress_report_shows_gap_errors_by_expected_label():
     assert "answered GAP by expected label: HARD" in text
     assert "conflicts not detected" in text
     assert "missed contradictions 0" not in text
+
+
+def test_a_soft_pair_answered_hard_counts_as_overstated():
+    score = evaluate.score_labels([("s", "soft", "SOFT", "HARD"), ("s", "hard", "HARD", "HARD")])
+    assert score.overstated == 1 and score.false_contradictions == 0

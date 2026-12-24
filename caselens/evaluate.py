@@ -29,7 +29,7 @@ from caselens.review import load_review
 from caselens.speed import check_speed
 
 MODES = {"ranges": "offset ranges and reading error (the method)",
-         "point": "middle offset, no ranges",
+         "point": "one median offset, no ranges",
          "raw": "clocks as shown, no correction"}
 CONFLICT = (HARD, SOFT)
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +43,7 @@ class Score:
     called_consistent: int  # expected HARD or SOFT, reported consistent
     not_detected: int  # expected HARD or SOFT, reported consistent, GAP or not at all
     gap_instead: dict  # expected label -> times GAP was answered in its place
+    overstated: int  # expected SOFT, reported HARD
     table: Counter  # (expected, got)
     wrong: list  # (seed, scenario, expected, got)
 
@@ -57,6 +58,7 @@ def score_labels(pairs):
         sum(expected in CONFLICT and got not in CONFLICT for _, _, expected, got in pairs),
         dict(Counter(expected for _, _, expected, got in pairs
                      if got == GAP and expected != GAP)),
+        sum(expected == SOFT and got == HARD for _, _, expected, got in pairs),
         Counter((expected, got) for _, _, expected, got in pairs),
         [p for p in pairs if p[2] != p[3]])
 
@@ -258,7 +260,8 @@ def _label_lines(results, jitter):
         lines += [
             f"  {MODES[mode]}:",
             f"    correct {score.correct} of {score.total}, wrong {score.total - score.correct}",
-            f"    false contradictions {score.false_contradictions}",
+            f"    false contradictions {score.false_contradictions},"
+            f" SOFT overstated as HARD {score.overstated}",
             f"    conflicts not detected {score.not_detected}"
             f" (called consistent {score.called_consistent}, answered GAP "
             f"{score.gap_instead.get(HARD, 0) + score.gap_instead.get(SOFT, 0)})",

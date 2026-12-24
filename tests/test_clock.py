@@ -119,3 +119,19 @@ def test_raw_mode_leaves_clock_readings_as_shown():
     events = to_events(case, estimate_offsets(case), mode="raw")
     found = next(e for e in events if e.source_line == 90)
     assert found.start_time == found.end_time == at(1000)
+
+
+def test_the_single_offset_baseline_commits_even_when_shared_events_disagree():
+    case = case_with(100, 101, 200, extra=[record("cam.csv", 90, 1000)])
+    assert offset_of(case).status == "disagreeing"
+    assert event(case, "cam.csv", 90) == (None, None)  # the method abstains
+    events = to_events(case, estimate_offsets(case), mode="point")
+    found = next(e for e in events if e.source_line == 90)
+    assert found.start_time == found.end_time == at(1000 - 101)  # the median
+
+
+def test_the_single_offset_baseline_has_nothing_to_use_without_shared_events():
+    case = case_with(extra=[record("cam.csv", 90, 1000)])
+    events = to_events(case, estimate_offsets(case), mode="point")
+    found = next(e for e in events if e.source_line == 90)
+    assert found.start_time is None and found.end_time is None

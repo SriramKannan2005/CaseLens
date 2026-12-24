@@ -61,7 +61,7 @@ Choices made while building, with the reason. "You" means the project owner.
 
 ## M6: evaluation
 
-- Contradictions are reported three ways: offset ranges (the method), the middle offset
+- Contradictions are reported three ways: offset ranges (the method), one median offset
   with no ranges, and uncorrected clocks.
 - Stress runs go outside the assumed noise on purpose, so that failures show.
 - Speed claims are built as multiples of the known speed. A false verdict is SUPPORTED
@@ -78,3 +78,10 @@ Choices made while building, with the reason. "You" means the project owner.
 - A planted conflict answered `GAP` counts as not detected. The earlier "missed
   contradictions" column counted only conflicts called consistent, so it showed 0 where
   the method had not found 92 and 191 of 400. The labels and rules did not change.
+- The second baseline applies the median of the shared differences with no range, even
+  when they disagree; with no shared event the time stays unknown. It replaces the
+  "middle offset" mode, which inherited the method's refusal and so was not independent.
+- A `SOFT` pair answered `HARD` is counted as "overstated". The false-contradiction count
+  only covered pairs expected to be consistent or `GAP`, which hid this.
+- The planted cases were left as they are, although they cannot show false
+  contradictions near the boundary. Adding such cases would change expected answers.

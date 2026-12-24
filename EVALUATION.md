@@ -12,17 +12,17 @@ assumptions. **It is not accuracy on real evidence.**
 Of the 900 pairs, 400 are planted conflicts (200 `HARD`, 200 `SOFT`). A conflict is
 **not detected** when it is answered consistent or `GAP`.
 
-| Clock noise | Method | Correct | False contradictions | Conflicts not detected | of which called consistent | of which answered `GAP` |
-|---|---|---|---|---|---|---|
-| +/-5 s (assumed) | offset ranges | 900 | 0 | 0 | 0 | 0 |
-| +/-5 s | middle offset, no ranges | 800 | 0 | 58 | 58 | 0 |
-| +/-5 s | clocks as shown | 700 | 100 | 100 | 100 | 0 |
-| +/-10 s (outside) | offset ranges | 745 | 0 | 92 | 0 | 92 |
-| +/-10 s | middle offset, no ranges | 708 | 0 | 113 | 21 | 92 |
-| +/-10 s | clocks as shown | 700 | 100 | 100 | 100 | 0 |
-| +/-30 s (outside) | offset ranges | 610 | 0 | 191 | 0 | 191 |
-| +/-30 s | middle offset, no ranges | 609 | 0 | 191 | 0 | 191 |
-| +/-30 s | clocks as shown | 700 | 100 | 100 | 100 | 0 |
+| Clock noise | Method | Correct | False contradictions | `SOFT` overstated as `HARD` | Conflicts not detected | of which called consistent | of which answered `GAP` |
+|---|---|---|---|---|---|---|---|
+| +/-5 s (assumed) | offset ranges | 900 | 0 | 0 | 0 | 0 | 0 |
+| +/-5 s (assumed) | one median offset, no ranges | 800 | 0 | 36 | 64 | 64 | 0 |
+| +/-5 s (assumed) | clocks as shown | 700 | 100 | 0 | 100 | 100 | 0 |
+| +/-10 s (outside) | offset ranges | 745 | 0 | 0 | 92 | 0 | 92 |
+| +/-10 s (outside) | one median offset, no ranges | 800 | 0 | 45 | 55 | 55 | 0 |
+| +/-10 s (outside) | clocks as shown | 700 | 100 | 0 | 100 | 100 | 0 |
+| +/-30 s (outside) | offset ranges | 610 | 0 | 0 | 191 | 0 | 191 |
+| +/-30 s (outside) | one median offset, no ranges | 800 | 0 | 53 | 47 | 47 | 0 |
+| +/-30 s (outside) | clocks as shown | 700 | 100 | 0 | 100 | 100 | 0 |
 
 `GAP` answered where something else was expected, by expected label:
 
@@ -40,8 +40,27 @@ Of the 900 pairs, 400 are planted conflicts (200 `HARD`, 200 `SOFT`). A conflict
 - At +/-30 s, uncorrected clocks detect more conflicts than the method (300 against 209
   of 400) and get more labels right (700 against 610), at the cost of 100 false
   contradictions.
-- Without ranges at +/-5 s, all 100 `SOFT` pairs that depend on a clock are wrong: 42
-  become `HARD`, 58 consistent.
+
+### What the single-offset baseline shows
+
+The baseline takes the median of the shared differences as each clock's offset and
+always uses it, even when the shared events disagree. It has no ranges and never
+abstains for disagreement.
+
+- **It beats the method outside the assumption.** It gets 800 labels right at every
+  noise level, and at +/-30 s detects 353 of 400 conflicts against the method's 209.
+  It never reports a false contradiction on this data.
+- **Where the ranges help:** `SOFT` pairs. With one offset, a pair that sits on the
+  travel-time boundary becomes a firm yes or no. It answers `HARD`, "the two records
+  cannot both be correct", 36, 45 and 53 times where they could, and consistent 64, 55
+  and 47 times. The method never does either: it answers `SOFT`, or `GAP` outside its
+  assumption.
+- **This data cannot test the baseline's false contradictions.** Every clock-based
+  `HARD` and consistent pair is planted at least 300 s from the travel-time boundary, so
+  an offset wrong by tens of seconds cannot flip it. The 0 in that column says nothing
+  about cases near the boundary.
+- An earlier version of this table had a "middle offset" row. It was not an independent
+  baseline, because it also marked times unknown when shared events disagreed.
 
 ## Speed verdicts (100 videos, 500 claims)
 
