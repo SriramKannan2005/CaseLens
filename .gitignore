@@ -1,0 +1,17 @@
+# Secrets
+.env
+*.key
+*.pem
+
+# Data, case files and database dumps
+data/
+cases/
+*.sql.gz
+*.dump
+*dump*.sql
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
