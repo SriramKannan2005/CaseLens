@@ -13,7 +13,8 @@ def test_wrong_missed_and_false_results_are_counted_and_listed():
     score = evaluate.score_labels(pairs)
     assert (score.total, score.correct) == (4, 1)
     assert score.false_contradictions == 1  # consistent called HARD
-    assert score.missed_contradictions == 1  # SOFT called consistent
+    assert score.called_consistent == 1  # SOFT called consistent
+    assert score.not_detected == 1
     assert [(s, name) for s, name, _, _ in score.wrong] == [
         ("s1", "consistent"), ("s2", "soft"), ("s2", "gap_time")]
 
@@ -56,3 +57,19 @@ def test_the_sensitivity_run_uses_the_same_videos_and_picks():
     assert wider.true_speed_outside_range <= main.true_speed_outside_range
     text = evaluate.report(seeds=2, tamper_seeds=0, settings=None)
     assert "rule +/-1" in text and "sensitivity +/-2" in text and "more UNDETERMINED" in text
+
+
+def test_a_conflict_answered_gap_counts_as_not_detected():
+    pairs = [("s", "hard", "HARD", "GAP"), ("s", "soft", "SOFT", "GAP"),
+             ("s", "soft2", "SOFT", None), ("s", "consistent", "NONE", "GAP"),
+             ("s", "gap_time", "GAP", "GAP")]
+    score = evaluate.score_labels(pairs)
+    assert score.not_detected == 3 and score.called_consistent == 0
+    assert score.gap_instead == {"HARD": 1, "SOFT": 1, "NONE": 1}
+
+
+def test_the_stress_report_shows_gap_errors_by_expected_label():
+    text = evaluate.report(seeds=8, tamper_seeds=0, settings=None)
+    assert "answered GAP by expected label: HARD" in text
+    assert "conflicts not detected" in text
+    assert "missed contradictions 0" not in text

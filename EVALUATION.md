@@ -9,24 +9,39 @@ assumptions. **It is not accuracy on real evidence.**
 
 ## Contradiction labels (900 planted pairs)
 
-| Clock noise | Method | Correct | False contradictions | Missed contradictions |
+Of the 900 pairs, 400 are planted conflicts (200 `HARD`, 200 `SOFT`). A conflict is
+**not detected** when it is answered consistent or `GAP`.
+
+| Clock noise | Method | Correct | False contradictions | Conflicts not detected | of which called consistent | of which answered `GAP` |
+|---|---|---|---|---|---|---|
+| +/-5 s (assumed) | offset ranges | 900 | 0 | 0 | 0 | 0 |
+| +/-5 s | middle offset, no ranges | 800 | 0 | 58 | 58 | 0 |
+| +/-5 s | clocks as shown | 700 | 100 | 100 | 100 | 0 |
+| +/-10 s (outside) | offset ranges | 745 | 0 | 92 | 0 | 92 |
+| +/-10 s | middle offset, no ranges | 708 | 0 | 113 | 21 | 92 |
+| +/-10 s | clocks as shown | 700 | 100 | 100 | 100 | 0 |
+| +/-30 s (outside) | offset ranges | 610 | 0 | 191 | 0 | 191 |
+| +/-30 s | middle offset, no ranges | 609 | 0 | 191 | 0 | 191 |
+| +/-30 s | clocks as shown | 700 | 100 | 100 | 100 | 0 |
+
+`GAP` answered where something else was expected, by expected label:
+
+| Clock noise | Method | Expected `HARD` | Expected `SOFT` | Expected consistent |
 |---|---|---|---|---|
-| +/-5 s (assumed) | offset ranges | 900 | 0 | 0 |
-| +/-5 s | middle offset, no ranges | 800 | 0 | 58 |
-| +/-5 s | clocks as shown | 700 | 100 | 100 |
-| +/-10 s (outside) | offset ranges | 745 | 0 | 0 |
-| +/-10 s | middle offset, no ranges | 708 | 0 | 21 |
-| +/-10 s | clocks as shown | 700 | 100 | 100 |
-| +/-30 s (outside) | offset ranges | 610 | 0 | 0 |
-| +/-30 s | middle offset, no ranges | 609 | 0 | 0 |
-| +/-30 s | clocks as shown | 700 | 100 | 100 |
+| +/-10 s | offset ranges | 29 | 63 | 63 |
+| +/-30 s | offset ranges | 92 | 99 | 99 |
 
 - **Failures of the method:** none within the assumption. Outside it, 155 wrong at
-  +/-10 s and 290 wrong at +/-30 s. Every one was `GAP`: the shared events disagreed by
+  +/-10 s and 290 wrong at +/-30 s, every one a `GAP`: the shared events disagreed by
   more than 20 s, so the source's times were marked unknown.
-- At +/-30 s, uncorrected clocks get more labels right by count (700 against 610), but
-  with 100 false and 100 missed contradictions. The method abstains instead.
-- Without ranges at +/-5 s, all 100 `SOFT` pairs are wrong: 42 become `HARD`, 58 consistent.
+- **The method misses conflicts when it abstains.** 92 of 400 at +/-10 s and 191 of 400
+  at +/-30 s are not detected. It asserted nothing false about them, but it did not find
+  them either.
+- At +/-30 s, uncorrected clocks detect more conflicts than the method (300 against 209
+  of 400) and get more labels right (700 against 610), at the cost of 100 false
+  contradictions.
+- Without ranges at +/-5 s, all 100 `SOFT` pairs that depend on a clock are wrong: 42
+  become `HARD`, 58 consistent.
 
 ## Speed verdicts (100 videos, 500 claims)
 

@@ -75,3 +75,6 @@ Choices made while building, with the reason. "You" means the project owner.
 
 - The speed rule stays at +/-1 frame per mark (your decision). +/-2 is an evaluation-only
   setting, run on the same videos and picks.
+- A planted conflict answered `GAP` counts as not detected. The earlier "missed
+  contradictions" column counted only conflicts called consistent, so it showed 0 where
+  the method had not found 92 and 191 of 400. The labels and rules did not change.

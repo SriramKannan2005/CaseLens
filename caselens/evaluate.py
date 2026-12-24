@@ -19,7 +19,7 @@ from pathlib import Path
 
 from caselens.clock import estimate_offsets, to_events
 from caselens.config import load_settings
-from caselens.contradictions import HARD, NONE, SOFT, compare
+from caselens.contradictions import GAP, HARD, NONE, SOFT, compare
 from caselens.custody import CustodyLog, entry_hash
 from caselens.db import connect
 from caselens.generate import generate_case
@@ -40,7 +40,9 @@ class Score:
     total: int
     correct: int
     false_contradictions: int  # expected consistent, reported HARD or SOFT
-    missed_contradictions: int  # expected HARD or SOFT, reported consistent
+    called_consistent: int  # expected HARD or SOFT, reported consistent
+    not_detected: int  # expected HARD or SOFT, reported consistent, GAP or not at all
+    gap_instead: dict  # expected label -> times GAP was answered in its place
     table: Counter  # (expected, got)
     wrong: list  # (seed, scenario, expected, got)
 
@@ -52,6 +54,9 @@ def score_labels(pairs):
         sum(expected == got for _, _, expected, got in pairs),
         sum(expected == NONE and got in CONFLICT for _, _, expected, got in pairs),
         sum(expected in CONFLICT and got == NONE for _, _, expected, got in pairs),
+        sum(expected in CONFLICT and got not in CONFLICT for _, _, expected, got in pairs),
+        dict(Counter(expected for _, _, expected, got in pairs
+                     if got == GAP and expected != GAP)),
         Counter((expected, got) for _, _, expected, got in pairs),
         [p for p in pairs if p[2] != p[3]])
 
@@ -253,8 +258,13 @@ def _label_lines(results, jitter):
         lines += [
             f"  {MODES[mode]}:",
             f"    correct {score.correct} of {score.total}, wrong {score.total - score.correct}",
-            f"    false contradictions {score.false_contradictions},"
-            f" missed contradictions {score.missed_contradictions}"]
+            f"    false contradictions {score.false_contradictions}",
+            f"    conflicts not detected {score.not_detected}"
+            f" (called consistent {score.called_consistent}, answered GAP "
+            f"{score.gap_instead.get(HARD, 0) + score.gap_instead.get(SOFT, 0)})",
+            "    answered GAP by expected label: " + ", ".join(
+                f"{label} {score.gap_instead.get(label, 0)}"
+                for label in (HARD, SOFT, NONE))]
         for (expected, got), number in sorted(score.table.items(), key=str):
             if expected != got:
                 lines.append(f"    expected {expected}, got {got or 'not compared'}: {number}")
