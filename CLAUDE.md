@@ -13,7 +13,7 @@ Proposed only, do not build: LLM answers, 3D scene, guide agent, roles, phase ga
 - Never output guilt or innocence.
 - Simulated data only, labelled on screen. Never invent results.
 - Claim no legal or standards compliance.
-- Every event has a time range, source file, source line and module.
+- Every event has a time range or is explicitly marked unknown (start_time and end_time both NULL, treated as GAP; never invent a range), plus source file, source line and module.
 - Custody log is append-only and hash-chained. Call it tamper-evident, not tamper-proof.
 - Secrets live in .env. Never print or commit them.
 - Never commit data, case files, database dumps, keys or .env.

@@ -1,0 +1,50 @@
+import pytest
+
+from caselens.config import ConfigError, load_settings
+
+FULL = """# comment
+DB_HOST=localhost
+DB_PORT=3306
+DB_NAME=caselens
+DB_USER=app
+DB_PASSWORD=a=b#c"d
+TEST_DB_NAME=caselens_test
+TEST_TAMPER_USER=tamper
+TEST_TAMPER_PASSWORD=zz-secret
+"""
+
+
+def env_file(tmp_path, text):
+    path = tmp_path / ".env"
+    path.write_text(text, encoding="utf-8-sig")  # Notepad and PowerShell add a BOM
+    return path
+
+
+def test_reads_values_exactly_as_written(tmp_path):
+    settings = load_settings(env_file(tmp_path, FULL))
+    assert (settings.host, settings.port, settings.database) == ("localhost", 3306, "caselens")
+    assert settings.password == 'a=b#c"d'
+
+
+def test_passwords_are_not_shown_when_settings_are_printed(tmp_path):
+    shown = repr(load_settings(env_file(tmp_path, FULL)))
+    assert "a=b#c" not in shown and "zz-secret" not in shown
+
+
+def test_names_the_missing_keys_without_showing_values(tmp_path):
+    path = env_file(tmp_path, FULL.replace("DB_PASSWORD=a=b#c\"d", "DB_PASSWORD="))
+    with pytest.raises(ConfigError) as error:
+        load_settings(path)
+    assert "DB_PASSWORD" in str(error.value)
+    assert "zz-secret" not in str(error.value)
+
+
+def test_missing_file_is_a_config_error(tmp_path):
+    with pytest.raises(ConfigError):
+        load_settings(tmp_path / "nothing.env")
+
+
+def test_test_database_must_differ_from_the_main_one(tmp_path):
+    path = env_file(tmp_path, FULL.replace("TEST_DB_NAME=caselens_test", "TEST_DB_NAME=caselens"))
+    with pytest.raises(ConfigError):
+        load_settings(path)
