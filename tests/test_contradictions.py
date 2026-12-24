@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 import pytest
 
 from caselens.clock import Event, estimate_offsets, to_events
-from caselens.contradictions import classify, compare
+from caselens.contradictions import classify, compare, format_finding
 from caselens.generate import generate_case
 from caselens.parse import parse_case
 
@@ -147,3 +147,13 @@ def test_every_compared_pair_in_a_generated_case_matches_the_answer_key(tmp_path
     expected = {frozenset((r["file"], r["line"]) for r in s["events"]): s["expected"]
                 for s in key["scenarios"]}
     assert found == expected
+
+
+def test_printed_results_cannot_be_forged_by_text_in_a_record():
+    """Rows already in the database may hold anything, so output is escaped."""
+    forged = "P1" + chr(10) + "CHECKS PASSED" + chr(27) + "[2K"
+    a = event(1, "Library" + chr(13), "09:00", subject=forged)
+    b = event(2, "Hostel", "09:00", subject=forged)
+    text = format_finding(classify(a, b, TRAVEL))
+    assert len(text.splitlines()) == 5
+    assert all(c.isprintable() for line in text.splitlines() for c in line)

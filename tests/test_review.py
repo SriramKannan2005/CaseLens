@@ -9,6 +9,7 @@ import pytest
 from caselens import review
 from caselens.custody import CustodyLog
 from caselens.db import connect
+from caselens.evidence import register_file
 from caselens.generate import generate_case
 from caselens.importer import import_case
 
@@ -40,7 +41,7 @@ def withheld(result, word):
 def test_an_untouched_case_shows_findings_that_match_the_key(app_db, log, imported):
     result = review.load_review(app_db, log, imported)
     key = json.loads((imported / "answer_key.json").read_text(encoding="utf-8"))
-    assert result.problems == [] and result.notices == []
+    assert result.problems == []
     assert Counter(f.label for f in result.findings) == Counter(
         s["expected"] for s in key["scenarios"])
     assert len(result.events) == 34
@@ -78,15 +79,31 @@ def test_an_event_added_to_the_database_withholds_the_findings(app_db, log, impo
     withheld(review.load_review(app_db, log, imported), "do not match the evidence files")
 
 
-def test_events_stored_before_time_kinds_are_gaps_not_guesses(
-        app_db, log, imported, case_id, monkeypatch):
+def test_rows_without_a_time_kind_cannot_switch_the_file_check_off(
+        app_db, log, folder, case_id):
+    """Forged rows for a case the app never imported, with every time kind empty."""
+    register_file(log, folder, "travel_times.csv", "analyst")
+    register_file(log, folder, "case.json", "analyst")
+    with app_db.cursor() as cursor:
+        for line, place in ((2, "Library"), (3, "Hostel")):
+            cursor.execute(
+                "INSERT INTO `event` (case_id, source_file, source_line, module, description,"
+                " subject, location) VALUES (%s, 'x.csv', %s, 'm', 'd', 'P1', %s)",
+                (case_id, line, place))
+    result = review.load_review(app_db, log, folder)
+    withheld(result, "before time kinds were recorded")
+
+
+def test_one_row_with_an_empty_time_kind_is_a_mismatch(
+        app_db, log, imported, monkeypatch):
     real = review.stored_events
-    monkeypatch.setattr(review, "stored_events", lambda conn, case: [
-        dataclasses.replace(e, time_kind=None) for e in real(conn, case)])
-    result = review.load_review(app_db, log, imported)
-    assert result.problems == []
-    assert any("before time kinds" in n for n in result.notices)
-    assert {f.label for f in result.findings} == {"GAP"}
+
+    def one_blank(conn, case):
+        events = real(conn, case)
+        return [dataclasses.replace(events[0], time_kind=None)] + events[1:]
+
+    monkeypatch.setattr(review, "stored_events", one_blank)
+    withheld(review.load_review(app_db, log, imported), "do not match the evidence files")
 
 
 def test_a_case_that_was_never_imported_says_so(app_db, log, folder):

@@ -15,7 +15,7 @@ from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
 from caselens.evidence import (read_evidence, read_unloaded, recorded_hash,
                                register_file)
-from caselens.parse import CaseError, parse_case
+from caselens.parse import CaseError, parse_case, safe
 
 ANCHOR_DIR = Path(__file__).resolve().parent.parent / "data" / "anchors"
 EVENT_COLUMNS = ("source_file", "source_line", "module", "description", "subject",
@@ -169,7 +169,7 @@ def format_report(result):
                 f"    {s.ref}  line {s.source_line} at {s.source_time:%H:%M:%S}, reference line"
                 f" {s.reference_line} at {s.reference_time:%H:%M:%S} UTC:"
                 f" difference {s.difference:+d} s")
-    return "\n".join(lines)
+    return "\n".join(safe(line) for line in lines)
 
 
 def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR):

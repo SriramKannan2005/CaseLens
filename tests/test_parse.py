@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import pytest
 
 from caselens.generate import generate_case
-from caselens.parse import CaseError, parse_case
+from caselens.parse import CaseError, Problem, parse_case
 
 
 @pytest.fixture
@@ -191,3 +191,31 @@ def test_a_local_time_that_daylight_saving_makes_unclear_is_reported(folder, wal
     edit_case_json(folder, lambda c: c["sources"][0].update(timezone="Europe/London"))
     replace_line(folder, "gate_access.csv", 2, f"{wall_time},P1,Library,Badge,")
     assert any(n == 2 and word in m for _, n, m in problems(folder))
+
+
+ESC, CSI, OVERRIDE = chr(27), chr(0x9B), chr(0x202E)
+
+
+@pytest.mark.parametrize("name, line, text", [
+    ("gate_access.csv", 2, f"2027-01-04 09:00:00,P1{ESC}[2K,Library,Badge,"),
+    ("gate_access.csv", 2, f"2027-01-04 09:00:00,P1,Lib{CSI}rary,Badge,"),
+    ("gate_access.csv", 2, '2027-01-04 09:00:00,"P1\nHARD  subject P2",Library,Badge,'),
+    ("gate_access.csv", 2, f"2027-01-04 09:00:00,P1,Library,Badge,R{OVERRIDE}1"),
+    ("statements.txt", 3, f"2027-01-04 11:00 - 11:05 | within | P3 | Canteen | tea{ESC}[1A"),
+])
+def test_control_characters_are_bad_rows(folder, name, line, text):
+    replace_line(folder, name, line, text)
+    found = problems(folder)
+    assert any(f == name and "control" in m for f, _, m in found)
+    assert all(c.isprintable() for c in str(CaseError([Problem(*found[0])])))
+
+
+def test_joiners_used_in_indic_scripts_are_allowed(folder):
+    name = "க்" + chr(0x200D) + "ஷ" + chr(0x200C)
+    replace_line(folder, "gate_access.csv", 2, f"2027-01-04 09:00:00,{name},Library,Badge,")
+    assert record(parse(folder), "gate_access.csv", 2).subject == name
+
+
+def test_control_characters_in_the_case_file_are_reported(folder):
+    edit_case_json(folder, lambda c: c.update(name=f"Case{ESC}[2J"))
+    assert any("control" in m for _, _, m in problems(folder))

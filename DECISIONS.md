@@ -32,8 +32,11 @@ Choices made while building, with the reason. "You" means the project owner.
 - Results are computed when asked and not stored.
 - Stored events are compared with the evidence files on every read, because the app
   user can add rows. Any failed check withholds findings.
-- Events imported before time kinds (all `time_kind` empty) are not re-checked against
-  files and show GAP.
+- **Changed from the approved plan:** events imported before time kinds are not judged.
+  The security review found that empty time kinds switched off the file check, so the
+  review now withholds findings and asks for a new import. The typer itself still
+  gives GAP for an empty time kind. Only old test rows are affected.
+- Control and hidden direction characters are refused at import and escaped in output.
 - `migrate_m3.sql` adds the unique key in a second statement, so old duplicate test rows
   cannot stop the new columns being added.
 

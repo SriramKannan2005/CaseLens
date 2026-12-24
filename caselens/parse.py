@@ -8,6 +8,7 @@ Times are converted to UTC but not yet corrected for clock offsets.
 import csv
 import io
 import json
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -15,6 +16,23 @@ from zoneinfo import ZoneInfo
 CASE_FILE = "case.json"
 CSV_COLUMNS = ["time", "subject", "location", "description", "ref"]
 TRAVEL_COLUMNS = ["from", "to", "min_seconds"]
+JOINERS = "\u200c\u200d"  # needed to write several Indic scripts
+
+
+def _unsafe(char):
+    """Control, line-break and hidden direction characters can disguise output."""
+    return (unicodedata.category(char) in ("Cc", "Cf", "Cs", "Zl", "Zp")
+            and char not in JOINERS)
+
+
+def safe(text):
+    """Text for printing, with anything that could disguise it escaped."""
+    return "".join(c.encode("unicode_escape").decode("ascii") if _unsafe(c) else c
+                   for c in str(text))
+
+
+def _has_control_characters(*values):
+    return any(_unsafe(c) for value in values for c in value)
 
 
 @dataclass(frozen=True)
@@ -25,7 +43,7 @@ class Problem:
 
     def __str__(self):
         where = self.file if self.line is None else f"{self.file} line {self.line}"
-        return f"{where}: {self.message}"
+        return safe(f"{where}: {self.message}")
 
 
 class CaseError(Exception):
@@ -149,6 +167,9 @@ def _case_settings(text, problems):
         return None
 
     speed_check = _speed_check(case.get("speed_check"), bad)
+    if _has_control_characters(name, travel_file, *(
+            value for s in sources for value in (s.file, s.module))):
+        bad("control characters are not allowed in names")
     if case.get("simulated") is not True:
         bad('must say "simulated": true. CaseLens works on simulated data only')
     # One file, one spelling: otherwise it could be listed twice and counted twice.
@@ -209,7 +230,9 @@ def _to_utc(text, fmt, zone):
     return local.astimezone(timezone.utc)
 
 
-def _check_text(subject, location, description):
+def _check_text(subject, location, description, ref=""):
+    if _has_control_characters(subject, location, description, ref):
+        raise ValueError("control or hidden direction characters are not allowed")
     for label, value, limit in (("subject", subject, 128), ("location", location, 128),
                                 ("description", description, 10_000)):
         if not value and label != "description":
@@ -246,7 +269,7 @@ def _csv_records(source, text, problems):
     for line, row in _table(source.file, text, CSV_COLUMNS, problems):
         try:
             at = _to_utc(row["time"], "%Y-%m-%d %H:%M:%S", zone)
-            _check_text(row["subject"], row["location"], row["description"])
+            _check_text(row["subject"], row["location"], row["description"], row["ref"])
             if row["ref"] in refs:
                 raise ValueError(f"ref {row['ref']} is used twice in this file")
         except ValueError as error:
@@ -317,16 +340,3 @@ def _check_shared_refs(reference, records, problems):
                 record.source_file, record.source_line,
                 f"ref {record.ref} has another subject or place than {reference}"
                 f" line {other.source_line}"))
-
-
-def read_travel_table(read):
-    """Only the travel table, for events imported before time kinds were recorded."""
-    problems = []
-    try:
-        name = str(json.loads(read(CASE_FILE).decode("utf-8-sig"))["travel_table"])
-        travel = _travel_table(name, read(name).decode("utf-8-sig"), problems)
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise CaseError([Problem(CASE_FILE, None, f"travel table not readable: {error}")])
-    if problems:
-        raise CaseError(problems)
-    return travel

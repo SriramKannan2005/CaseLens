@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from caselens.clock import Event
+from caselens.parse import safe
 
 HARD, SOFT, GAP, NONE = "HARD", "SOFT", "GAP", "NONE"
 BLAMELESS = "This does not say which is wrong or that anyone lied."
@@ -99,14 +100,14 @@ def describe(event):
     else:
         when = (f"{event.time_kind or 'kind not recorded'} "
                 f"{event.start_time:%Y-%m-%d %H:%M:%S} to {event.end_time:%H:%M:%S} UTC")
-    return (f"{event.source_file} line {event.source_line}: "
-            f"{event.location or 'unknown place'}, {when}")
+    return safe(f"{event.source_file} line {event.source_line}: "
+                f"{event.location or 'unknown place'}, {when}")
 
 
 def format_finding(finding):
     travel = "none used" if finding.travel is None else f"{finding.travel} s"
     return "\n".join([
-        f"{finding.label}  subject {finding.a.subject}",
+        f"{finding.label}  subject {safe(finding.a.subject)}",
         f"  A: {describe(finding.a)}",
         f"  B: {describe(finding.b)}",
         f"  travel time: {travel}",

@@ -18,10 +18,10 @@ from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
 from caselens.importer import ANCHOR_DIR, EVENT_COLUMNS
-from caselens.parse import CaseError, parse_case, read_travel_table
+from caselens.parse import CaseError, parse_case, safe
 
-LEGACY = ("These events were imported before time kinds were recorded. They could not be"
-          " re-checked against the files, and pairs needing a time kind are GAP.")
+LEGACY = ("these events were imported before time kinds were recorded and cannot be"
+          " checked against the files; import the case again under a new case id")
 
 
 @dataclass
@@ -33,7 +33,6 @@ class Review:
     offsets: list = field(default_factory=list)
     findings: list = field(default_factory=list)
     problems: list = field(default_factory=list)  # anything here withholds findings
-    notices: list = field(default_factory=list)
     case: object = None
 
 
@@ -77,32 +76,32 @@ def load_review(conn, log, case_dir):
     def read(name):
         return read_evidence(log, case_dir, name)
 
+    # No row content can switch this check off: the app user can add rows.
+    if all(e.time_kind is None for e in review.events):
+        review.problems.append(LEGACY)
+        return review
     try:
-        if all(e.time_kind is None for e in review.events):
-            review.notices.append(LEGACY)
-            travel = read_travel_table(read)
-        else:
-            review.case = parse_case(read)
-            review.offsets = estimate_offsets(review.case)
-            if Counter(to_events(review.case, review.offsets)) != Counter(review.events):
-                # The app user can add rows, so the files have the last word.
-                review.problems.append("the stored events do not match the evidence files")
-                return review
-            travel = review.case.travel
-    except (CaseError, TamperError) as error:
-        review.problems.append(str(error))
+        review.case = parse_case(read)
+    except CaseError as error:
+        review.problems += [str(p) for p in error.problems]
+        return review
+    except TamperError as error:
+        review.problems += error.problems
+        return review
+    review.offsets = estimate_offsets(review.case)
+    if Counter(to_events(review.case, review.offsets)) != Counter(review.events):
+        review.problems.append("the stored events do not match the evidence files")
         return review
 
-    review.findings = compare(review.events, travel)
+    review.findings = compare(review.events, review.case.travel)
     return review
 
 
 def format_review(review, show_all=False):
     lines = ["SIMULATED DATA", f"case {review.case_id}"]
-    lines += [f"NOTICE: {n}" for n in review.notices]
     if review.problems:
         lines.append("CHECKS FAILED. No findings are shown.")
-        return "\n".join(lines + [f"  {p}" for p in review.problems])
+        return "\n".join(lines + [f"  {safe(p)}" for p in review.problems])
     shown = [f for f in review.findings if show_all or f.label != NONE]
     counts = Counter(f.label for f in review.findings)
     lines.append("pairs compared: " + ", ".join(
