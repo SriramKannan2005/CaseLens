@@ -36,3 +36,13 @@ Choices made while building, with the reason. "You" means the project owner.
   files and show GAP.
 - `migrate_m3.sql` adds the unique key in a second statement, so old duplicate test rows
   cannot stop the new columns being added.
+
+## M4: speed check
+
+- Speeds are in km/h. A claim touching the range at one value counts as overlap (UNDETERMINED).
+- The claim, distance and error come from `case.json`; the video is recorded in custody like any file.
+- The test video is written by our own uncompressed AVI writer, so OpenCV stays read-only.
+- Frames are written top-down: bottom-up uncompressed AVI crashed OpenCV 5.1.0.
+- OpenCV reads a private temporary copy of the bytes that passed the hash check.
+- `opencv-python-headless` (no window code) is the OpenCV package used.
+- Speed results are computed when asked and not written to the custody log.

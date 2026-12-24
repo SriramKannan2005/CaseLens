@@ -58,7 +58,7 @@ def test_events_are_stored_and_every_file_is_recorded_first(app_db, log, case_id
     entries = log.entries()
     assert [e.file_path for e in entries if e.action == "INGEST"] == [
         "case.json", "travel_times.csv", "gate_access.csv", "cctv_log.csv",
-        "phone_log.csv", "statements.txt"]
+        "phone_log.csv", "statements.txt", "camera.avi"]
     assert entries[-1].action == "IMPORT_COMPLETE"
 
 

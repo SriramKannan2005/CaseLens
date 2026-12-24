@@ -44,7 +44,7 @@ def test_an_untouched_case_shows_findings_that_match_the_key(app_db, log, import
     assert Counter(f.label for f in result.findings) == Counter(
         s["expected"] for s in key["scenarios"])
     assert len(result.events) == 34
-    assert [status for _, _, status in result.files] == ["matches"] * 6
+    assert [status for _, _, status in result.files] == ["matches"] * 7
     assert {e.time_kind for e in result.events} == {"within", "throughout"}
     assert result.offsets and result.custody
 

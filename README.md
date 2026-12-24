@@ -170,7 +170,31 @@ Exactly `T` counts as enough time. Before showing anything, the custody log and
 every recorded file are re-checked, and the stored events are compared with the
 files. If any check fails, no findings are shown.
 
+## Speed check
+
+A fixed camera sees two road marks a known distance apart. You pick the frame at
+which the vehicle reaches each mark. The result is the **average speed between
+the two marks**, as a range:
+
+- low = (distance - error) / ((frames + 2) / fps)
+- high = (distance + error) / ((frames - 2) / fps)
+
+(one frame out on each mark). The claim is a range written in `case.json`.
+
+| Verdict | Rule |
+|---|---|
+| `SUPPORTED` | the whole speed range is inside the claim |
+| `CONTRADICTED` | the speed range and the claim do not overlap |
+| `UNDETERMINED` | anything else, including 2 frames or fewer |
+
+No tolerance is added to the claim. The simulated video is an uncompressed AVI
+written by `caselens/videowriter.py`; OpenCV only reads it.
+
 ## Limits
+
+- The speed check assumes a steady frame rate and marks placed exactly the stated
+  distance apart (within the stated error). It says nothing about peak speed.
+- An uncompressed AVI stored bottom-up crashes OpenCV 5.1, the version used here.
 
 - Statement times are treated as **exact**. People remember times less precisely
   than that, so a `HARD` involving a statement may be a memory error.
@@ -181,7 +205,7 @@ files. If any check fails, no findings are shown.
 
 ## Not built yet
 
-Speed claim check, the screen, and the evaluation script.
+The screen and the evaluation script.
 
 ## Proposed only, not built
 

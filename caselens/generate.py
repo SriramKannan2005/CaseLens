@@ -12,6 +12,8 @@ import random
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from caselens.videowriter import avi_bytes
+
 DAY = datetime(2027, 1, 4)  # all true times below are Asia/Kolkata wall time
 IST = timedelta(hours=5, minutes=30)
 JITTER = 5  # seconds of random error on every logged reading
@@ -154,6 +156,69 @@ def _plant_shared_events(case):
             case.log(file, t, f"V{number}", "Main Gate", description, ref)
 
 
+VIDEO = "camera.avi"
+WIDTH, HEIGHT, FPS = 160, 48, 25
+MARKS = (20, 140)  # pixel columns of the two road marks
+FONT = {"S": "01111 10000 10000 01110 00001 00001 11110",
+        "I": "11111 00100 00100 00100 00100 00100 11111",
+        "M": "10001 11011 10101 10101 10001 10001 10001",
+        "U": "10001 10001 10001 10001 10001 10001 01110",
+        "L": "10000 10000 10000 10000 10000 10000 11111",
+        "A": "01110 10001 10001 11111 10001 10001 10001",
+        "T": "11111 00100 00100 00100 00100 00100 00100",
+        "E": "11111 10000 10000 11110 10000 10000 11111",
+        "D": "11110 10001 10001 10001 10001 10001 11110"}
+
+
+def _rectangle(image, left, top, right, bottom, colour):
+    left, right = max(left, 0), min(right, WIDTH)
+    for y in range(top, bottom):
+        if right > left:
+            image[(y * WIDTH + left) * 3:(y * WIDTH + right) * 3] = colour * (right - left)
+
+
+def _background():
+    image = bytearray(bytes((60, 60, 60)) * (WIDTH * HEIGHT))
+    for mark in MARKS:
+        _rectangle(image, mark, 14, mark + 1, HEIGHT, bytes((255, 255, 255)))
+    for i, letter in enumerate("SIMULATED"):
+        for y, bits in enumerate(FONT[letter].split()):
+            for x, bit in enumerate(bits):
+                if bit == "1":
+                    _rectangle(image, 4 + i * 6 + x, 3 + y, 5 + i * 6 + x, 4 + y,
+                               bytes((255, 255, 255)))
+    return image
+
+
+def _vehicle_video(rng):
+    """A block passing two marks at a steady speed. Return (video bytes, settings, truth)."""
+    true_kmh = rng.uniform(30, 60)
+    true_distance = 20.0 + rng.uniform(-0.4, 0.4)
+    pixels_per_frame = true_kmh / 3.6 * (MARKS[1] - MARKS[0]) / true_distance / FPS
+    start = 8 + rng.random() * pixels_per_frame
+
+    background, frames, reached = _background(), [], [None, None]
+    front = 0
+    while front < MARKS[1] + 10:
+        front = int(start + pixels_per_frame * len(frames))  # column of the front edge
+        for i, mark in enumerate(MARKS):
+            if reached[i] is None and front >= mark:
+                reached[i] = len(frames)
+        image = bytearray(background)
+        _rectangle(image, front - 9, 30, front + 1, 40, bytes((0, 255, 255)))  # yellow
+        frames.append(bytes(image))
+
+    kind = rng.choice(["SUPPORTED", "CONTRADICTED", "UNDETERMINED"])
+    low, high = {"SUPPORTED": (0.7, 1.3), "CONTRADICTED": (1.3, 1.6),
+                 "UNDETERMINED": (1.0, 1.5)}[kind]  # claim as a multiple of the truth
+    settings = {"video": VIDEO, "distance_m": 20.0, "distance_error_m": 0.5,
+                "claim_kmh_low": round(true_kmh * low, 1),
+                "claim_kmh_high": round(true_kmh * high, 1)}
+    truth = {"true_kmh": true_kmh, "true_distance_m": true_distance,
+             "start_frame": reached[0], "end_frame": reached[1], "expected": kind}
+    return avi_bytes(frames, WIDTH, HEIGHT, FPS), settings, truth
+
+
 def _csv_text(header, rows):
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
@@ -196,12 +261,16 @@ def generate_case(out_dir, seed):
     _write(out_dir / "travel_times.csv", _csv_text(
         ["from", "to", "min_seconds"], [[a, b, s] for (a, b), s in TRAVEL.items()]))
 
+    video, speed_settings, speed_truth = _vehicle_video(rng)
+    (out_dir / VIDEO).write_bytes(video)
+
     _write(out_dir / "case.json", json.dumps({
         "simulated": True,
         "name": f"SIMULATED case (seed {seed})",
         "reference_source": GATE,
         "travel_table": "travel_times.csv",
         "sources": SOURCES,
+        "speed_check": speed_settings,
     }, indent=2) + "\n")
 
     _write(out_dir / "answer_key.json", json.dumps({
@@ -210,6 +279,7 @@ def generate_case(out_dir, seed):
         "reference_source": GATE,
         "clock_offsets_seconds": offsets,
         "jitter_seconds": JITTER,
+        "speed": speed_truth,
         "scenarios": [
             {"id": name, "subject": subject, "expected": expected,
              "events": [{"file": file, "line": lines[(file, id(item))]}

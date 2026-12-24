@@ -57,6 +57,15 @@ class Record:
 
 
 @dataclass(frozen=True)
+class SpeedCheck:
+    video: str
+    distance_m: float
+    distance_error_m: float
+    claim_kmh_low: float
+    claim_kmh_high: float
+
+
+@dataclass(frozen=True)
 class Case:
     name: str
     reference_source: str
@@ -64,6 +73,7 @@ class Case:
     records: list
     travel: dict  # frozenset of two places -> minimum seconds
     files: list  # every file that was read
+    speed_check: SpeedCheck | None = None
 
 
 def parse_case(read):
@@ -71,23 +81,31 @@ def parse_case(read):
     problems = []
     files = []
 
-    def text_of(name):
+    def bytes_of(name):
         try:
             data = read(name)
             files.append(name)
-            return data.decode("utf-8-sig")
+            return data
         except FileNotFoundError:
             problems.append(Problem(name, None, "file is missing"))
-        except UnicodeDecodeError:
-            problems.append(Problem(name, None, "file is not UTF-8 text"))
         except ValueError as error:  # a path outside the case folder, or a link
             problems.append(Problem(name, None, str(error)))
         return None
 
+    def text_of(name):
+        data = bytes_of(name)
+        if data is None:
+            return None
+        try:
+            return data.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            problems.append(Problem(name, None, "file is not UTF-8 text"))
+            return None
+
     settings = _case_settings(text_of(CASE_FILE), problems)
     if settings is None:
         raise CaseError(problems)
-    name, reference, travel_file, sources = settings
+    name, reference, travel_file, sources, speed_check = settings
 
     travel = {}
     travel_text = text_of(travel_file)
@@ -101,10 +119,13 @@ def parse_case(read):
             parser = _csv_records if source.kind == "csv" else _statement_records
             records += parser(source, text, problems)
 
+    if speed_check:
+        bytes_of(speed_check.video)  # recorded and hashed; frames are read later
+
     _check_shared_refs(reference, records, problems)
     if problems:
         raise CaseError(problems)
-    return Case(name, reference, sources, records, travel, files)
+    return Case(name, reference, sources, records, travel, files, speed_check)
 
 
 def _case_settings(text, problems):
@@ -127,10 +148,13 @@ def _case_settings(text, problems):
         bad(f"needs name, reference_source, travel_table and sources; problem with {error}")
         return None
 
+    speed_check = _speed_check(case.get("speed_check"), bad)
     if case.get("simulated") is not True:
         bad('must say "simulated": true. CaseLens works on simulated data only')
     # One file, one spelling: otherwise it could be listed twice and counted twice.
     names = [s.file for s in sources] + [travel_file, CASE_FILE]
+    if speed_check:
+        names.append(speed_check.video)
     for name in names:
         if "\\" in name or ":" in name or any(
                 not part or part.endswith((".", " ")) for part in name.split("/")):
@@ -151,7 +175,23 @@ def _case_settings(text, problems):
         bad("reference_source must be one of the csv sources")
     if problems:
         return None
-    return name, reference, travel_file, sources
+    return name, reference, travel_file, sources, speed_check
+
+
+def _speed_check(settings, bad):
+    if settings is None:
+        return None
+    try:
+        check = SpeedCheck(str(settings["video"]), *(float(settings[k]) for k in (
+            "distance_m", "distance_error_m", "claim_kmh_low", "claim_kmh_high")))
+    except (KeyError, TypeError, ValueError) as error:
+        bad(f"speed_check needs video, distance and claim numbers; problem with {error}")
+        return None
+    if not 0 <= check.distance_error_m < check.distance_m < float("inf"):
+        bad("speed_check: distance must be positive and larger than its error")
+    if not 0 <= check.claim_kmh_low <= check.claim_kmh_high < float("inf"):
+        bad("speed_check: the claim must be a range from low to high, 0 or more")
+    return check
 
 
 def _to_utc(text, fmt, zone):
