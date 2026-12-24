@@ -268,6 +268,7 @@ def generate_case(out_dir, seed, jitter=JITTER):
     _write(out_dir / "case.json", json.dumps({
         "simulated": True,
         "name": f"SIMULATED case (seed {seed})",
+        "timezone": "Asia/Kolkata",  # how times are shown
         "reference_source": GATE,
         "travel_table": "travel_times.csv",
         "sources": SOURCES,

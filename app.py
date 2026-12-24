@@ -14,14 +14,11 @@ from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
 from caselens.evidence import read_evidence
+from caselens.localtime import local
 from caselens.parse import CaseError, safe
 from caselens.review import load_review
 from caselens.speed import action_text, check_speed
 from caselens.video import read_frames
-
-
-def when(value):
-    return "time unknown" if value is None else f"{value:%Y-%m-%d %H:%M:%S}"
 
 
 def run_import(conn, log, case_dir):
@@ -45,15 +42,17 @@ def show_files(review):
 
 
 def show_timeline(review):
-    st.caption("All times are UTC. 'within' is one moment in the range; "
-               "'throughout' is the whole of it.")
+    zone = review.zone
+    st.caption(f"All times are {zone}; they are stored in UTC. 'within' is one moment "
+               "in the range; 'throughout' is the whole of it.")
     if review.problems:
         st.warning("NOT VERIFIED: stored events shown as they are in the database.")
     ordered = sorted(review.events, key=lambda e: (
         e.start_time is None, e.start_time.timestamp() if e.start_time else 0,
         e.source_file, e.source_line))
     st.dataframe([{
-        "from": when(e.start_time), "to": when(e.end_time), "kind": e.time_kind or "",
+        f"from ({zone})": local(e.start_time, zone), f"to ({zone})": local(e.end_time, zone),
+        "kind": e.time_kind or "",
         "subject": safe(e.subject), "place": safe(e.location or "unknown place"),
         "source file": safe(e.source_file), "line": e.source_line, "module": safe(e.module),
         "description": safe(e.description)} for e in ordered], hide_index=True)
@@ -78,7 +77,7 @@ def show_conflicts(review):
     if not shown:
         st.text("No conflicts or gaps among the compared pairs.")
     for finding in shown:
-        st.text(format_finding(finding))
+        st.text(format_finding(finding, review.zone))
 
 
 @st.cache_data(show_spinner=False, max_entries=2)
@@ -136,7 +135,8 @@ def show_speed(review, log, case_dir):
 def show_custody(review):
     st.caption("Append-only and hash-chained: tamper-evident, not tamper-proof.")
     st.dataframe([{
-        "#": e.sequence, "time (UTC)": when(e.timestamp), "actor": safe(e.actor),
+        "#": e.sequence, f"time ({review.zone})": local(e.timestamp, review.zone),
+        "actor": safe(e.actor),
         "action": safe(e.action), "file": safe(e.file_path or ""),
         "file hash": e.file_hash or "", "entry hash": e.entry_hash}
         for e in review.custody], hide_index=True)

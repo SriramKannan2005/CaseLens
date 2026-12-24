@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from caselens.clock import Event
+from caselens.localtime import UTC, span
 from caselens.parse import safe
 
 HARD, SOFT, GAP, NONE = "HARD", "SOFT", "GAP", "NONE"
@@ -101,23 +102,23 @@ def compare(events, travel):
     return findings
 
 
-def describe(event):
+def describe(event, zone=UTC):
     """One record as text: where it came from, the place and the time compared."""
     if event.start_time is None:
         when = "time unknown"
     else:
         when = (f"{event.time_kind or 'kind not recorded'} "
-                f"{event.start_time:%Y-%m-%d %H:%M:%S} to {event.end_time:%H:%M:%S} UTC")
+                f"{span(event.start_time, event.end_time, zone)}")
     return safe(f"{event.source_file} line {event.source_line}: "
                 f"{event.location or 'unknown place'}, {when}")
 
 
-def format_finding(finding):
+def format_finding(finding, zone=UTC):
     travel = "none used" if finding.travel is None else f"{finding.travel} s"
     return "\n".join([
         f"{finding.label}  subject {safe(finding.a.subject)}",
-        f"  A: {describe(finding.a)}",
-        f"  B: {describe(finding.b)}",
+        f"  A: {describe(finding.a, zone)}",
+        f"  B: {describe(finding.b, zone)}",
         f"  travel time: {travel}",
         f"  rule: {finding.rule}",
     ])

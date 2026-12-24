@@ -99,3 +99,7 @@ Choices made while building, with the reason. "You" means the project owner.
   not always the gap with its sign removed. If one record is a single moment inside the
   other's period, the overlap is 0 s, so the text says the time falls inside the period.
   The labels and the gap values are unchanged.
+- The display zone is an optional `timezone` in `case.json`, not taken from the sources,
+  which may differ. It applies to the screen and the review command; storage, rules,
+  hashes and the import report stay in UTC. A zone with clock changes shows its UTC
+  offset on each range. Generated cases declare `Asia/Kolkata`.

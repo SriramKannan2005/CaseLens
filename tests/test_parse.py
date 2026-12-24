@@ -225,3 +225,17 @@ def test_control_characters_in_the_video_name_are_reported(folder):
     edit_case_json(folder, lambda c: c["speed_check"].update(video=f"cam{ESC}[2J.avi"))
     found = problems(folder)
     assert any(f == "case.json" and "control" in m for f, _, m in found)
+
+
+def test_the_display_time_zone_is_utc_unless_the_case_declares_one(folder):
+    edit_case_json(folder, lambda c: c.pop("timezone", None))
+    assert parse(folder).display_timezone == "UTC"  # not guessed from the sources
+    edit_case_json(folder, lambda c: c.update(timezone="Asia/Kolkata"))
+    assert parse(folder).display_timezone == "Asia/Kolkata"
+
+
+@pytest.mark.parametrize("zone", ["Mars/Olympus", "", 5, None])
+def test_an_unknown_display_time_zone_is_reported(folder, zone):
+    edit_case_json(folder, lambda c: c.update(timezone=zone))
+    with pytest.raises(CaseError, match="time zone"):
+        parse(folder)

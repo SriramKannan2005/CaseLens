@@ -18,6 +18,7 @@ from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
 from caselens.importer import ANCHOR_DIR, EVENT_COLUMNS
+from caselens.localtime import UTC
 from caselens.parse import CaseError, parse_case, safe
 
 LEGACY = ("these events were imported before time kinds were recorded and cannot be"
@@ -34,6 +35,11 @@ class Review:
     findings: list = field(default_factory=list)
     problems: list = field(default_factory=list)  # anything here withholds findings
     case: object = None
+
+    @property
+    def zone(self):
+        """The case's zone, but UTC when the case file has not passed the checks."""
+        return UTC if self.problems or self.case is None else self.case.display_timezone
 
 
 def stored_events(conn, case_id):
@@ -107,7 +113,7 @@ def format_review(review, show_all=False):
     lines.append("pairs compared: " + ", ".join(
         f"{counts[label]} {label}" for label in ("HARD", "SOFT", "GAP", "NONE")))
     for finding in shown:
-        lines += ["", format_finding(finding)]
+        lines += ["", format_finding(finding, review.zone)]
     return "\n".join(lines)
 
 

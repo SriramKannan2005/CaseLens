@@ -148,3 +148,28 @@ def test_it_never_speaks_of_guilt(screen, folder):
         for e in kind]).lower()
     for word in ("guilt", "innocen", "liar"):
         assert word not in everything, word
+
+
+def test_times_are_shown_in_the_case_time_zone(screen, folder):
+    open_case(screen, folder)
+    assert "Asia/Kolkata (UTC+05:30)" in texts(screen)  # conflicts
+    shown = tables(screen)
+    assert "from (Asia/Kolkata)" in shown and "time (Asia/Kolkata)" in shown
+    assert "(UTC)" not in shown
+
+
+def test_times_are_shown_in_utc_when_the_case_declares_no_zone(screen, folder):
+    path = folder / "case.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    del case["timezone"]
+    path.write_text(json.dumps(case), encoding="utf-8")
+    open_case(screen, folder)
+    assert "from (UTC)" in tables(screen) and "Kolkata" not in texts(screen)
+
+
+def test_times_are_shown_in_utc_when_the_checks_fail(screen, folder):
+    open_case(screen, folder)
+    path = folder / "cctv_log.csv"
+    path.write_bytes(path.read_bytes() + b"\n")
+    screen.run()
+    assert "from (UTC)" in tables(screen) and "Kolkata" not in tables(screen)

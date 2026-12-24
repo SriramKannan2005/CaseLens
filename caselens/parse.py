@@ -92,6 +92,7 @@ class Case:
     travel: dict  # frozenset of two places -> minimum seconds
     files: list  # every file that was read
     speed_check: SpeedCheck | None = None
+    display_timezone: str = "UTC"  # how times are shown; never used by a rule
 
 
 def parse_case(read):
@@ -123,7 +124,7 @@ def parse_case(read):
     settings = _case_settings(text_of(CASE_FILE), problems)
     if settings is None:
         raise CaseError(problems)
-    name, reference, travel_file, sources, speed_check = settings
+    name, reference, travel_file, sources, speed_check, zone = settings
 
     travel = {}
     travel_text = text_of(travel_file)
@@ -143,7 +144,7 @@ def parse_case(read):
     _check_shared_refs(reference, records, problems)
     if problems:
         raise CaseError(problems)
-    return Case(name, reference, sources, records, travel, files, speed_check)
+    return Case(name, reference, sources, records, travel, files, speed_check, zone)
 
 
 def _case_settings(text, problems):
@@ -193,11 +194,16 @@ def _case_settings(text, problems):
             ZoneInfo(source.timezone)
         except (KeyError, ValueError):
             bad(f"{source.file}: unknown time zone {source.timezone!r}")
+    zone = case.get("timezone", "UTC")
+    try:
+        ZoneInfo(zone)
+    except (KeyError, ValueError, TypeError):
+        bad(f"unknown time zone {zone!r}")
     if not any(s.file == reference and s.kind == "csv" for s in sources):
         bad("reference_source must be one of the csv sources")
     if problems:
         return None
-    return name, reference, travel_file, sources, speed_check
+    return name, reference, travel_file, sources, speed_check, zone
 
 
 def _speed_check(settings, bad):

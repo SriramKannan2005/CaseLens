@@ -133,6 +133,15 @@ command again. The command prints how each clock offset range was worked out.
 All times are stored in UTC. A statement with an unknown time is stored with no
 time at all; no range is invented.
 
+To show times in local time, declare the case's zone in `case.json`:
+`"timezone": "Asia/Kolkata"`. The screen and the review command then show that zone and
+name it. Without it, or if the checks fail, they show UTC. The zone is not guessed from
+the sources, and it changes no rule. The import report still prints UTC.
+
+A folder generated before this change has no zone. Regenerating it changes `case.json`,
+which an already imported case reports as a changed file, so generate into a **new**
+folder and use a new case id.
+
 Every time is one of two kinds. **within**: one moment somewhere in the range
 (all device clock readings). **throughout**: the person was there for the whole
 range. A statement line must say which; nothing is guessed:
