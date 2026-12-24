@@ -213,7 +213,12 @@ written by `caselens/videowriter.py`; OpenCV only reads it.
   just outside the range (1 of 100 simulated videos).
 - The speed check assumes a steady frame rate and marks placed exactly the stated
   distance apart (within the stated error). It says nothing about peak speed.
-- An uncompressed AVI stored bottom-up crashes OpenCV 5.1, the version used here.
+- **Videos OpenCV cannot read safely.** An uncompressed AVI stored bottom-up crashes
+  OpenCV 5.1, the version used here, so it is refused from its header before OpenCV
+  sees it. OpenCV also runs in a separate process, so another crash or a hang (over
+  120 s) refuses the video instead of stopping CaseLens. That process is not a sandbox:
+  it protects against crashes, not against a file built to take control through a flaw
+  in the decoder.
 
 - Statement times are treated as **exact**. People remember times less precisely
   than that, so a `HARD` involving a statement may be a memory error.

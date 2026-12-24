@@ -89,3 +89,9 @@ Choices made while building, with the reason. "You" means the project owner.
   and is not shown if it cannot be recorded. It goes in the existing `action` field, so
   the hashed form of older entries does not change and no SQL is needed. Pressing again
   records again. The actor is `analyst`, as for import.
+- A crash in OpenCV cannot be caught in Python, so frames are decoded in a second
+  Python process and passed back in a temporary `.npy` file (`allow_pickle=False`).
+  This imports numpy directly; it was already installed as part of OpenCV.
+- Bottom-up uncompressed AVI is also refused from the header, to give a clear reason.
+  The check reads only the usual AVI header layout; anything it misses still meets the
+  separate process.

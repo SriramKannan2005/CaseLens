@@ -1,6 +1,8 @@
 """The simulated video, and the speed check run on its frames."""
 
 import json
+import struct
+import sys
 
 import pytest
 
@@ -96,3 +98,31 @@ def test_a_video_that_decodes_too_large_is_refused(monkeypatch, limit, value):
     monkeypatch.setattr(video, limit, value)
     with pytest.raises(ValueError, match="too large"):
         read_frames(data)
+
+
+def bottom_up():
+    """A real uncompressed AVI stored bottom-up: the kind that crashes OpenCV 5.1."""
+    data = bytearray(avi_bytes([bytes(64 * 48 * 3)] * 5, 64, 48, 25))
+    height = data.index(b"strf") + 16  # tag, size, biSize, biWidth, then biHeight
+    assert struct.unpack_from("<i", data, height)[0] == -48
+    struct.pack_into("<i", data, height, 48)
+    return bytes(data)
+
+
+def test_a_bottom_up_uncompressed_video_is_refused_from_its_header():
+    with pytest.raises(ValueError, match="bottom-up"):
+        read_frames(bottom_up())
+
+
+def test_the_same_video_cannot_crash_this_process_without_the_header_check(monkeypatch):
+    monkeypatch.setattr(video, "_refuse_known_crash", lambda data: None)
+    with pytest.raises(ValueError, match="OpenCV stopped while reading"):
+        read_frames(bottom_up())
+
+
+@pytest.mark.parametrize("code", ["import os; os._exit(139)", "import time; time.sleep(30)"])
+def test_a_decoder_that_dies_or_hangs_is_reported_as_a_refused_video(monkeypatch, code):
+    monkeypatch.setattr(video, "DECODER", [sys.executable, "-c", code])
+    monkeypatch.setattr(video, "TIMEOUT", 3)
+    with pytest.raises(ValueError, match="refused"):
+        read_frames(avi_bytes([bytes(16 * 8 * 3)], 16, 8, 25))
