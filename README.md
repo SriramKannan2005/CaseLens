@@ -168,7 +168,8 @@ stated. Clock drift over time is not modelled.
 Only events of the same subject are compared, every pair of them, not only
 neighbours. `T` is the travel time from the case's table. **Best gap**: the most
 travel time any allowed choice of moments leaves. **Closest gap**: the distance
-between the two time ranges.
+between the two time ranges. When the best gap is negative, the result says how many
+seconds the periods overlap instead.
 
 | Result | Rule | Meaning |
 |---|---|---|

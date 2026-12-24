@@ -157,3 +157,22 @@ def test_printed_results_cannot_be_forged_by_text_in_a_record():
     text = format_finding(classify(a, b, TRAVEL))
     assert len(text.splitlines()) == 5
     assert all(c.isprintable() for line in text.splitlines() for c in line)
+
+
+@pytest.mark.parametrize("a, b, said", [
+    (("09:00", "09:20", "throughout"), ("09:10", "09:30", "throughout"),
+     "The periods overlap by 600 s"),
+    # one period inside the other: the overlap is 60 s, though the best gap is -600 s
+    (("09:00", "09:20", "throughout"), ("09:10", "09:11", "throughout"),
+     "The periods overlap by 60 s"),
+    (("09:00", "09:20", "throughout"), ("09:05", "09:15", "within"),
+     "The periods overlap by 600 s"),
+    (("09:00", "09:20", "throughout"), ("09:10", None, "within"),
+     "One record's time falls inside the other's period"),
+])
+def test_an_overlap_is_said_in_words_not_as_a_negative_gap(a, b, said):
+    first, second = pair(*a, *b)
+    for x, y in ((first, second), (second, first)):
+        finding = classify(x, y, TRAVEL)
+        assert finding.label == "HARD" and said in finding.rule
+        assert "Best gap" not in finding.rule and "-" not in finding.rule

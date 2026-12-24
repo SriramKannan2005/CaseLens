@@ -95,3 +95,7 @@ Choices made while building, with the reason. "You" means the project owner.
 - Bottom-up uncompressed AVI is also refused from the header, to give a clear reason.
   The check reads only the usual AVI header layout; anything it misses still meets the
   separate process.
+- A negative best gap is reported as the actual overlap of the two time ranges, which is
+  not always the gap with its sign removed. If one record is a single moment inside the
+  other's period, the overlap is 0 s, so the text says the time falls inside the period.
+  The labels and the gap values are unchanged.

@@ -63,9 +63,16 @@ def classify(first, second, travel):
                   (a.start_time - b.end_time).total_seconds())
 
     if best < seconds:
-        overlap = " (the periods overlap)" if best < 0 else ""
-        return result(HARD, f"Best gap {best:.0f} s{overlap} is less than the travel time {seconds} s,"
-                            f" so the two records cannot both be correct. {BLAMELESS}",
+        if best >= 0:
+            found = f"Best gap {best:.0f} s is less than the travel time {seconds} s"
+        else:
+            # not -best: one period can sit inside the other
+            shared = (min(a.end_time, b.end_time)
+                      - max(a.start_time, b.start_time)).total_seconds()
+            found = (f"The periods overlap by {shared:.0f} s" if shared > 0 else
+                     "One record's time falls inside the other's period")
+            found += f" and the travel time is {seconds} s"
+        return result(HARD, f"{found}, so the two records cannot both be correct. {BLAMELESS}",
                       best, closest)
     if closest < seconds:
         return result(SOFT, f"Some allowed times leave under {seconds} s to travel and others"
