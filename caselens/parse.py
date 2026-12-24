@@ -1,0 +1,264 @@
+"""Read a case folder and check every file before anything is stored.
+
+Nothing here touches the database. Files are read through the function given to
+parse_case, and only case.json, the travel table and the listed sources are read.
+Times are converted to UTC but not yet corrected for clock offsets.
+"""
+
+import csv
+import io
+import json
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+CASE_FILE = "case.json"
+CSV_COLUMNS = ["time", "subject", "location", "description", "ref"]
+TRAVEL_COLUMNS = ["from", "to", "min_seconds"]
+
+
+@dataclass(frozen=True)
+class Problem:
+    file: str
+    line: int | None
+    message: str
+
+    def __str__(self):
+        where = self.file if self.line is None else f"{self.file} line {self.line}"
+        return f"{where}: {self.message}"
+
+
+class CaseError(Exception):
+    def __init__(self, problems):
+        super().__init__("\n".join(str(p) for p in problems))
+        self.problems = problems
+
+
+@dataclass(frozen=True)
+class Source:
+    file: str
+    kind: str  # "csv" (a device clock) or "text" (times stated by a person)
+    timezone: str
+    module: str
+
+
+@dataclass(frozen=True)
+class Record:
+    source_file: str
+    source_line: int
+    module: str
+    description: str
+    subject: str
+    location: str
+    shown_start: datetime | None  # in UTC, as the source showed it
+    shown_end: datetime | None
+    ref: str = ""
+
+
+@dataclass(frozen=True)
+class Case:
+    name: str
+    reference_source: str
+    sources: list
+    records: list
+    travel: dict  # frozenset of two places -> minimum seconds
+    files: list  # every file that was read
+
+
+def parse_case(read):
+    """read(file name) returns bytes. Raise CaseError listing every problem found."""
+    problems = []
+    files = []
+
+    def text_of(name):
+        try:
+            data = read(name)
+            files.append(name)
+            return data.decode("utf-8-sig")
+        except FileNotFoundError:
+            problems.append(Problem(name, None, "file is missing"))
+        except UnicodeDecodeError:
+            problems.append(Problem(name, None, "file is not UTF-8 text"))
+        except ValueError as error:  # a path outside the case folder, or a link
+            problems.append(Problem(name, None, str(error)))
+        return None
+
+    settings = _case_settings(text_of(CASE_FILE), problems)
+    if settings is None:
+        raise CaseError(problems)
+    name, reference, travel_file, sources = settings
+
+    travel = {}
+    travel_text = text_of(travel_file)
+    if travel_text is not None:
+        travel = _travel_table(travel_file, travel_text, problems)
+
+    records = []
+    for source in sources:
+        text = text_of(source.file)
+        if text is not None:
+            parser = _csv_records if source.kind == "csv" else _statement_records
+            records += parser(source, text, problems)
+
+    _check_shared_refs(reference, records, problems)
+    if problems:
+        raise CaseError(problems)
+    return Case(name, reference, sources, records, travel, files)
+
+
+def _case_settings(text, problems):
+    if text is None:
+        return None
+
+    def bad(message):
+        problems.append(Problem(CASE_FILE, None, message))
+
+    try:
+        case = json.loads(text)
+        sources = [Source(**{k: str(s[k]) for k in ("file", "kind", "timezone", "module")})
+                   for s in case["sources"]]
+        name, reference = str(case["name"]), str(case["reference_source"])
+        travel_file = str(case["travel_table"])
+    except json.JSONDecodeError as error:
+        problems.append(Problem(CASE_FILE, error.lineno, f"not valid JSON: {error.msg}"))
+        return None
+    except (KeyError, TypeError) as error:
+        bad(f"needs name, reference_source, travel_table and sources; problem with {error}")
+        return None
+
+    if case.get("simulated") is not True:
+        bad('must say "simulated": true. CaseLens works on simulated data only')
+    names = [s.file for s in sources] + [travel_file, CASE_FILE]
+    for repeated in sorted({n for n in names if names.count(n) > 1}):
+        bad(f"{repeated} is listed twice")
+    for source in sources:
+        if source.kind not in ("csv", "text"):
+            bad(f"{source.file}: unknown kind {source.kind!r}")
+        if len(source.module) > 64 or not source.module:
+            bad(f"{source.file}: module must be 1 to 64 characters")
+        try:
+            ZoneInfo(source.timezone)
+        except (KeyError, ValueError):
+            bad(f"{source.file}: unknown time zone {source.timezone!r}")
+    if not any(s.file == reference and s.kind == "csv" for s in sources):
+        bad("reference_source must be one of the csv sources")
+    if problems:
+        return None
+    return name, reference, travel_file, sources
+
+
+def _to_utc(text, fmt, zone):
+    """Local wall time to UTC. Raise ValueError if the time is unclear."""
+    try:
+        naive = datetime.strptime(text, fmt)
+    except ValueError:
+        raise ValueError(f"time {text!r} is not in the expected form") from None
+    local = naive.replace(tzinfo=zone)
+    if local.utcoffset() != local.replace(fold=1).utcoffset():  # a daylight saving change
+        back = local.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None)
+        if back != naive:
+            raise ValueError(f"time {text!r} does not exist in {zone.key}")
+        raise ValueError(f"time {text!r} happens twice in {zone.key}")
+    return local.astimezone(timezone.utc)
+
+
+def _check_text(subject, location, description):
+    for label, value, limit in (("subject", subject, 128), ("location", location, 128),
+                                ("description", description, 10_000)):
+        if not value and label != "description":
+            raise ValueError(f"{label} is empty")
+        if len(value) > limit:
+            raise ValueError(f"{label} is too long (more than {limit} characters)")
+
+
+def _table(name, text, columns, problems):
+    """Yield (line number, row dict) for each data row of a CSV file."""
+    reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+    try:
+        if next(reader, None) != columns:
+            problems.append(Problem(name, 1, f"columns must be: {','.join(columns)}"))
+            return
+        line = reader.line_num + 1
+        for row in reader:
+            if len(row) == len(columns):
+                yield line, {k: v.strip() for k, v in zip(columns, row)}
+            elif row:  # an empty line holds no data
+                problems.append(Problem(name, line, f"needs {len(columns)} values"))
+            line = reader.line_num + 1
+    except csv.Error as error:
+        problems.append(Problem(name, reader.line_num, f"broken CSV: {error}"))
+
+
+def _csv_records(source, text, problems):
+    zone = ZoneInfo(source.timezone)
+    records, refs = [], set()
+    for line, row in _table(source.file, text, CSV_COLUMNS, problems):
+        try:
+            at = _to_utc(row["time"], "%Y-%m-%d %H:%M:%S", zone)
+            _check_text(row["subject"], row["location"], row["description"])
+            if row["ref"] in refs:
+                raise ValueError(f"ref {row['ref']} is used twice in this file")
+        except ValueError as error:
+            problems.append(Problem(source.file, line, str(error)))
+            continue
+        if row["ref"]:
+            refs.add(row["ref"])
+        records.append(Record(source.file, line, source.module, row["description"],
+                              row["subject"], row["location"], at, at, row["ref"]))
+    return records
+
+
+def _statement_records(source, text, problems):
+    zone = ZoneInfo(source.timezone)
+    records = []
+    for line, content in enumerate(text.splitlines(), start=1):
+        if not content.strip() or content.startswith("#"):
+            continue
+        parts = [part.strip() for part in content.split("|", 3)]
+        try:
+            if len(parts) != 4:
+                raise ValueError("needs 4 parts: when | subject | location | statement")
+            when, subject, location, description = parts
+            start = end = None
+            if when != "unknown":
+                first, separator, last = when.partition(" - ")
+                if not separator:
+                    raise ValueError(f"time {when!r} must be 'start - end' or 'unknown'")
+                start = _to_utc(first, "%Y-%m-%d %H:%M", zone)
+                end = _to_utc(f"{first[:10]} {last}", "%Y-%m-%d %H:%M", zone)
+                if end < start:
+                    raise ValueError("time range ends before it starts")
+            _check_text(subject, location, description)
+        except ValueError as error:
+            problems.append(Problem(source.file, line, str(error)))
+            continue
+        records.append(Record(source.file, line, source.module, description,
+                              subject, location, start, end))
+    return records
+
+
+def _travel_table(name, text, problems):
+    travel = {}
+    for line, row in _table(name, text, TRAVEL_COLUMNS, problems):
+        pair = frozenset((row["from"], row["to"]))
+        if len(pair) != 2 or "" in pair:
+            problems.append(Problem(name, line, "needs two different places"))
+        elif pair in travel:
+            problems.append(Problem(name, line, "this pair of places is listed twice"))
+        elif not row["min_seconds"].isdecimal():
+            problems.append(Problem(name, line, "min_seconds must be a whole number, 0 or more"))
+        else:
+            travel[pair] = int(row["min_seconds"])
+    return travel
+
+
+def _check_shared_refs(reference, records, problems):
+    """A ref says two sources saw one event, so subject and place must agree."""
+    known = {r.ref: r for r in records if r.ref and r.source_file == reference}
+    for record in records:
+        other = known.get(record.ref)
+        if other and (record.subject, record.location) != (other.subject, other.location):
+            problems.append(Problem(
+                record.source_file, record.source_line,
+                f"ref {record.ref} has another subject or place than {reference}"
+                f" line {other.source_line}"))

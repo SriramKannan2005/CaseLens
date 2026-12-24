@@ -3,7 +3,7 @@
 Evidence analysis workbench for cyber forensics. Final-year research prototype, one developer. Deadline: 13 January 2027.
 
 ## Stack
-Python 3.11+, MySQL 8, mysql-connector-python, pytest, Streamlit, OpenCV only for reading video frames. No LLM for this deadline. Ask before adding anything else.
+Python 3.11+, MySQL 8, mysql-connector-python, pytest, tzdata, Streamlit, OpenCV only for reading video frames. No LLM for this deadline. Ask before adding anything else.
 
 ## Scope
 Build: custody and hashing, one timeline with clock correction, rule-based contradiction typer, speed claim check, one Streamlit screen, evaluation script.
