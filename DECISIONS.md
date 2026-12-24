@@ -18,6 +18,7 @@ Choices made while building, with the reason. "You" means the project owner.
 - Differences spread over 20 s: the source's times are unknown, not widened (your rule).
 - All or nothing import. Events are inserted but not committed, files are recorded on a
   second connection, then events are committed.
+- An offset from one shared event is applied but shown as "unchecked" (your rule).
 - One import per case at a time, using a MySQL named lock (from security review).
 - Local times that daylight saving makes impossible or doubled are bad rows.
 

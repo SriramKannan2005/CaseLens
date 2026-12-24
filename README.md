@@ -142,7 +142,8 @@ Offset = a source's clock minus the reference clock, estimated from events both 
 2. **Each corrected reading is also uncertain by ±5 seconds**, added to the range.
    Reference-clock readings get ±5 seconds too.
 
-If one source's differences spread by more than 20 seconds, no single offset fits
+An offset resting on a single shared event is shown as **unchecked**: nothing
+could disagree with it. If one source's differences spread by more than 20 seconds, no single offset fits
 them. That is reported, and the source's event times are stored as unknown. The
 same happens to a source with no shared events. Statement times are used as
 stated. Clock drift over time is not modelled.

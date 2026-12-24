@@ -26,7 +26,7 @@ class SharedEvent:
 @dataclass(frozen=True)
 class Offset:
     source: str
-    status: str  # reference, estimated, stated, no shared events, disagreeing
+    status: str  # reference, estimated, unchecked, stated, no shared events, disagreeing
     low: int | None
     high: int | None
     shared: tuple = ()
@@ -80,9 +80,12 @@ def _from_shared(source, shared):
         return Offset(source, "disagreeing", None, None, shared,
                       f"shared events disagree by {largest - smallest} seconds (more than "
                       f"{MAX_SPREAD}), so no single offset fits and its times are unknown")
-    return Offset(source, "estimated", smallest - DIFFERENCE_ERROR,
-                  largest + DIFFERENCE_ERROR, shared,
-                  f"from {len(shared)} shared event(s)")
+    status, message = "estimated", f"from {len(shared)} shared events"
+    if len(shared) == 1:
+        status = "unchecked"
+        message = "from one shared event, with nothing to check it against"
+    return Offset(source, status, smallest - DIFFERENCE_ERROR,
+                  largest + DIFFERENCE_ERROR, shared, message)
 
 
 def to_events(case, offsets):

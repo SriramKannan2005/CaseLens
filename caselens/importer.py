@@ -161,7 +161,7 @@ def format_report(result):
     ]
     for offset in result.offsets:
         lines += ["", f"{offset.source}: {offset.status}"]
-        if offset.status == "estimated":
+        if offset.low is not None and offset.status != "reference":
             lines.append(f"  offset {offset.low:+d} s to {offset.high:+d} s")
         lines.append(f"  {offset.message}")
         for s in offset.shared:

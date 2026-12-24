@@ -97,3 +97,11 @@ def test_the_planted_clock_offset_is_always_inside_the_estimated_range(tmp_path,
         offset = offset_of(case, name)
         assert offset.status == "estimated"
         assert offset.low <= key["clock_offsets_seconds"][name] <= offset.high
+
+
+def test_an_offset_from_a_single_shared_event_is_unchecked():
+    case = case_with(100, extra=[record("cam.csv", 90, 1000)])
+    offset = offset_of(case)
+    assert (offset.status, offset.low, offset.high) == ("unchecked", 90, 110)
+    assert "nothing to check it against" in offset.message
+    assert event(case, "cam.csv", 90) == (at(1000 - 110 - 5), at(1000 - 90 + 5))
