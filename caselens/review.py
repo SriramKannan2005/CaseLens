@@ -1,0 +1,134 @@
+"""A checked view of an imported case, for the command line and the screen.
+
+    python -m caselens.review data/sample_case --case-id demo-1
+
+The custody log and every recorded file are checked on each read. If anything
+fails, no findings are shown, because they could rest on changed evidence.
+"""
+
+import argparse
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import timezone
+
+from caselens.clock import Event, estimate_offsets, to_events
+from caselens.config import load_settings
+from caselens.contradictions import NONE, compare, format_finding
+from caselens.custody import CustodyLog, TamperError
+from caselens.db import connect
+from caselens.evidence import INGEST, read_evidence
+from caselens.importer import ANCHOR_DIR, EVENT_COLUMNS
+from caselens.parse import CaseError, parse_case, read_travel_table
+
+LEGACY = ("These events were imported before time kinds were recorded. They could not be"
+          " re-checked against the files, and pairs needing a time kind are GAP.")
+
+
+@dataclass
+class Review:
+    case_id: str
+    custody: list = field(default_factory=list)
+    files: list = field(default_factory=list)  # (path, recorded hash, status)
+    events: list = field(default_factory=list)  # as stored in the database
+    offsets: list = field(default_factory=list)
+    findings: list = field(default_factory=list)
+    problems: list = field(default_factory=list)  # anything here withholds findings
+    notices: list = field(default_factory=list)
+    case: object = None
+
+
+def stored_events(conn, case_id):
+    columns = ", ".join(EVENT_COLUMNS)
+    with conn.cursor() as cursor:
+        cursor.execute(f"SELECT {columns} FROM `event` WHERE case_id = %s", (case_id,))
+        rows = cursor.fetchall()
+    events = []
+    for row in rows:
+        values = dict(zip(EVENT_COLUMNS, row))
+        for name in ("start_time", "end_time"):
+            if values[name] is not None:
+                values[name] = values[name].replace(tzinfo=timezone.utc)
+        events.append(Event(**values))
+    return events
+
+
+def load_review(conn, log, case_dir):
+    review = Review(log.case_id)
+    review.custody, review.problems = log.inspect()
+    log_damaged = bool(review.problems)
+
+    for entry in (e for e in review.custody if e.action == INGEST):
+        status = "not checked: the custody log is damaged"
+        if not log_damaged:
+            try:
+                read_evidence(log, case_dir, entry.file_path)
+                status = "matches"
+            except (TamperError, ValueError, OSError) as error:
+                status = str(error)
+                review.problems.append(status)
+        review.files.append((entry.file_path, entry.file_hash, status))
+
+    review.events = stored_events(conn, log.case_id)
+    if not review.events:
+        review.problems.append(f"nothing has been imported for case {log.case_id}")
+    if review.problems:
+        return review
+
+    def read(name):
+        return read_evidence(log, case_dir, name)
+
+    try:
+        if all(e.time_kind is None for e in review.events):
+            review.notices.append(LEGACY)
+            travel = read_travel_table(read)
+        else:
+            review.case = parse_case(read)
+            review.offsets = estimate_offsets(review.case)
+            if Counter(to_events(review.case, review.offsets)) != Counter(review.events):
+                # The app user can add rows, so the files have the last word.
+                review.problems.append("the stored events do not match the evidence files")
+                return review
+            travel = review.case.travel
+    except (CaseError, TamperError) as error:
+        review.problems.append(str(error))
+        return review
+
+    review.findings = compare(review.events, travel)
+    return review
+
+
+def format_review(review, show_all=False):
+    lines = ["SIMULATED DATA", f"case {review.case_id}"]
+    lines += [f"NOTICE: {n}" for n in review.notices]
+    if review.problems:
+        lines.append("CHECKS FAILED. No findings are shown.")
+        return "\n".join(lines + [f"  {p}" for p in review.problems])
+    shown = [f for f in review.findings if show_all or f.label != NONE]
+    counts = Counter(f.label for f in review.findings)
+    lines.append("pairs compared: " + ", ".join(
+        f"{counts[label]} {label}" for label in ("HARD", "SOFT", "GAP", "NONE")))
+    for finding in shown:
+        lines += ["", format_finding(finding)]
+    return "\n".join(lines)
+
+
+def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR):
+    parser = argparse.ArgumentParser(description="Show the findings for a SIMULATED case.")
+    parser.add_argument("case_dir")
+    parser.add_argument("--case-id", required=True)
+    parser.add_argument("--all", action="store_true", help="include consistent pairs")
+    args = parser.parse_args(argv)
+    settings = settings or load_settings()
+    conn, log_conn = connect(settings), connect(settings)
+    try:
+        log = CustodyLog(log_conn, args.case_id, anchor_dir)
+        result = load_review(conn, log, args.case_dir)
+        print(format_review(result, args.all))
+        return 1 if result.problems else 0
+    finally:
+        conn.close()
+        log_conn.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

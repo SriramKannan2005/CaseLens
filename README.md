@@ -52,6 +52,15 @@ Passwords are shown only when a user is first created. If you lose one, run
 | `caselens_app` | `SELECT` and `INSERT` only, in both databases |
 | `caselens_tamper` | `SELECT`, `UPDATE`, `DELETE` on the **test** custody log only, so tests can tamper with real rows |
 
+### Upgrading a database made before M3
+
+```powershell
+mysql -u root -p caselens -e "source migrate_m3.sql"
+mysql -u root -p caselens_test -e "source migrate_m3.sql"
+```
+
+A new install does not need this: `schema.sql` already has the columns.
+
 ## Tests
 
 ```powershell
@@ -113,6 +122,16 @@ command again. The command prints how each clock offset range was worked out.
 All times are stored in UTC. A statement with an unknown time is stored with no
 time at all; no range is invented.
 
+Every time is one of two kinds. **within**: one moment somewhere in the range
+(all device clock readings). **throughout**: the person was there for the whole
+range. A statement line must say which; nothing is guessed:
+
+```
+2027-01-04 11:00 - 11:05 | throughout | P3 | Canteen | I was having tea
+```
+
+A place written as `unknown` is stored empty.
+
 ### Clock correction: the assumptions
 
 Offset = a source's clock minus the reference clock, estimated from events both saw.
@@ -128,9 +147,40 @@ them. That is reported, and the source's event times are stored as unknown. The
 same happens to a source with no shared events. Statement times are used as
 stated. Clock drift over time is not modelled.
 
+## Contradictions
+
+```powershell
+.\.venv\Scripts\python -m caselens.review data/sample_case --case-id demo-1
+```
+
+Only events of the same subject are compared, every pair of them, not only
+neighbours. `T` is the travel time from the case's table. **Best gap**: the most
+travel time any allowed choice of moments leaves. **Closest gap**: the distance
+between the two time ranges.
+
+| Result | Rule | Meaning |
+|---|---|---|
+| `HARD` | best gap < `T` | The two records cannot both be correct. It does not say which is wrong or that anyone lied. |
+| `SOFT` | best gap >= `T` > closest gap | Some allowed times conflict, others do not. |
+| `GAP` | unknown time, time kind or place, or no travel time | Nothing is filled in by guessing. |
+| consistent | closest gap >= `T`, or the same place | |
+
+Exactly `T` counts as enough time. Before showing anything, the custody log and
+every recorded file are re-checked, and the stored events are compared with the
+files. If any check fails, no findings are shown.
+
+## Limits
+
+- Statement times are treated as **exact**. People remember times less precisely
+  than that, so a `HARD` involving a statement may be a memory error.
+- A device record places the **device**, not necessarily the person.
+- Pairs are judged one at a time. Three records can each fit in pairs and still
+  be impossible together; this is not detected.
+- Travel times are minimums from the case's table and are not checked.
+
 ## Not built yet
 
-Contradiction typer, speed claim check, the screen, and the evaluation script.
+Speed claim check, the screen, and the evaluation script.
 
 ## Proposed only, not built
 

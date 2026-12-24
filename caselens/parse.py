@@ -277,3 +277,16 @@ def _check_shared_refs(reference, records, problems):
                 record.source_file, record.source_line,
                 f"ref {record.ref} has another subject or place than {reference}"
                 f" line {other.source_line}"))
+
+
+def read_travel_table(read):
+    """Only the travel table, for events imported before time kinds were recorded."""
+    problems = []
+    try:
+        name = str(json.loads(read(CASE_FILE).decode("utf-8-sig"))["travel_table"])
+        travel = _travel_table(name, read(name).decode("utf-8-sig"), problems)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise CaseError([Problem(CASE_FILE, None, f"travel table not readable: {error}")])
+    if problems:
+        raise CaseError(problems)
+    return travel

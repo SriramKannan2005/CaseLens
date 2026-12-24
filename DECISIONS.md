@@ -1,0 +1,37 @@
+# Decisions
+
+Choices made while building, with the reason. "You" means the project owner.
+
+## M1: storage, hashing, custody
+
+- The GitHub repository uses SHA-256 object format, so the local one does too (your choice).
+- `file_path` was added to custody entries, relative to the case folder (approved).
+- A test-only database user can alter and delete rows in the test custody log only (approved).
+- The latest chain hash is saved in `<case_id>.anchor.json` outside the database (your rule).
+- Nothing is appended to a log that fails its check, so damage is not hidden.
+- `.env` is read by a few lines of our own code, to avoid a package.
+- One file has one name: other spellings and links are refused (from security review).
+
+## M2: import and clocks
+
+- Offset range: smallest difference - 10 s to largest + 10 s; each corrected reading +/-5 s (your rule).
+- Differences spread over 20 s: the source's times are unknown, not widened (your rule).
+- All or nothing import. Events are inserted but not committed, files are recorded on a
+  second connection, then events are committed.
+- One import per case at a time, using a MySQL named lock (from security review).
+- Local times that daylight saving makes impossible or doubled are bad rows.
+
+## M3: contradictions
+
+- Each event is "within" or "throughout"; clock readings are "within" (your rule).
+- Exactly the travel time counts as possible; one second less does not.
+- Same place is consistent, even with an unknown time: no travel is needed.
+- Missing travel time is GAP, even for overlapping "throughout" periods.
+- Subject `unknown` is never compared. Travel time must be at least 1 s.
+- Results are computed when asked and not stored.
+- Stored events are compared with the evidence files on every read, because the app
+  user can add rows. Any failed check withholds findings.
+- Events imported before time kinds (all `time_kind` empty) are not re-checked against
+  files and show GAP.
+- `migrate_m3.sql` adds the unique key in a second statement, so old duplicate test rows
+  cannot stop the new columns being added.
