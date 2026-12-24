@@ -167,7 +167,8 @@ def _case_settings(text, problems):
         return None
 
     speed_check = _speed_check(case.get("speed_check"), bad)
-    if _has_control_characters(name, travel_file, *(
+    video = speed_check.video if speed_check else ""
+    if _has_control_characters(name, travel_file, video, *(
             value for s in sources for value in (s.file, s.module))):
         bad("control characters are not allowed in names")
     if case.get("simulated") is not True:

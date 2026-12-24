@@ -219,3 +219,9 @@ def test_joiners_used_in_indic_scripts_are_allowed(folder):
 def test_control_characters_in_the_case_file_are_reported(folder):
     edit_case_json(folder, lambda c: c.update(name=f"Case{ESC}[2J"))
     assert any("control" in m for _, _, m in problems(folder))
+
+
+def test_control_characters_in_the_video_name_are_reported(folder):
+    edit_case_json(folder, lambda c: c["speed_check"].update(video=f"cam{ESC}[2J.avi"))
+    found = problems(folder)
+    assert any(f == "case.json" and "control" in m for f, _, m in found)

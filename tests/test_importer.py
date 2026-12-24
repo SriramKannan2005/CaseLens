@@ -224,3 +224,14 @@ def test_command_line_imports_and_lists_problems(settings, case_id, folder, tmp_
     (folder / "gate_access.csv").write_bytes(original)
     assert importer.main(args, on_test_db, tmp_path / "anchors") == 0
     assert "34 events" in capsys.readouterr().out
+
+
+def test_command_line_errors_are_escaped(settings, case_id, folder, tmp_path, capsys,
+                                         monkeypatch):
+    def fail(*args):
+        raise ValueError("bad" + chr(27) + "[2J")
+
+    monkeypatch.setattr(importer, "import_case", fail)
+    on_test_db = dataclasses.replace(settings, database=settings.test_database)
+    assert importer.main([str(folder), "--case-id", case_id], on_test_db, tmp_path) == 1
+    assert chr(27) not in capsys.readouterr().out

@@ -189,7 +189,7 @@ def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR):
         for problem in error.problems:
             print(f"  {problem}")
     except (AlreadyImported, ImportInProgress, TamperError, ValueError) as error:
-        print(f"Nothing was imported: {error}")
+        print(f"Nothing was imported: {safe(error)}")
     finally:
         conn.close()
         log_conn.close()
