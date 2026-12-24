@@ -128,8 +128,14 @@ def _case_settings(text, problems):
 
     if case.get("simulated") is not True:
         bad('must say "simulated": true. CaseLens works on simulated data only')
+    # One file, one spelling: otherwise it could be listed twice and counted twice.
     names = [s.file for s in sources] + [travel_file, CASE_FILE]
-    for repeated in sorted({n for n in names if names.count(n) > 1}):
+    for name in names:
+        if "\\" in name or ":" in name or any(
+                not part or part.endswith((".", " ")) for part in name.split("/")):
+            bad(f"{name!r} must be a plain path such as folder/file.csv")
+    folded = [n.casefold() for n in names]
+    for repeated in sorted({n for n in folded if folded.count(n) > 1}):
         bad(f"{repeated} is listed twice")
     for source in sources:
         if source.kind not in ("csv", "text"):

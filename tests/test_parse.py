@@ -139,6 +139,16 @@ def test_a_bad_case_file_is_reported(folder, change, word):
     assert any(f == "case.json" and word in m for f, _, m in problems(folder))
 
 
+@pytest.mark.parametrize("alias", [
+    "./gate_access.csv", "gate_access.csv/", ".\\gate_access.csv", "GATE_ACCESS.CSV",
+    "gate_access.csv.", "gate_access.csv ", "gate_access.csv::$DATA", "x/../gate_access.csv"])
+def test_one_file_cannot_be_listed_again_under_another_spelling(folder, alias):
+    """Its events would be counted twice."""
+    edit_case_json(folder, lambda c: c["sources"].append(dict(c["sources"][0], file=alias)))
+    found = problems(folder)
+    assert found and all(f == "case.json" for f, _, _ in found)
+
+
 @pytest.mark.parametrize("wall_time, word", [
     ("2027-03-28 01:30:00", "does not exist"),  # clocks jump forward
     ("2027-10-31 01:30:00", "twice"),           # clocks fall back
