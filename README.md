@@ -99,10 +99,38 @@ It is **tamper-evident, not tamper-proof**:
 - Two programs appending to one case at the same moment is not supported. The
   database refuses the duplicate, so the chain does not fork.
 
+## Import a case
+
+```powershell
+.\.venv\Scripts\python -m caselens.importer data/sample_case --case-id demo-1
+```
+
+This stores events in the main database. They cannot be deleted by the app, so a
+case id can be imported only once. Every file is checked first: if any row is bad,
+all bad rows are listed and **no** event is stored. Fix them and run the same
+command again. The command prints how each clock offset range was worked out.
+
+All times are stored in UTC. A statement with an unknown time is stored with no
+time at all; no range is invented.
+
+### Clock correction: the assumptions
+
+Offset = a source's clock minus the reference clock, estimated from events both saw.
+
+1. **Each clock reading is uncertain by ±5 seconds**, so the difference between
+   two readings is uncertain by ±10. The offset range runs from the smallest
+   difference minus 10 s to the largest difference plus 10 s.
+2. **Each corrected reading is also uncertain by ±5 seconds**, added to the range.
+   Reference-clock readings get ±5 seconds too.
+
+If one source's differences spread by more than 20 seconds, no single offset fits
+them. That is reported, and the source's event times are stored as unknown. The
+same happens to a source with no shared events. Statement times are used as
+stated. Clock drift over time is not modelled.
+
 ## Not built yet
 
-Import and clock correction, contradiction typer, speed claim check, the screen,
-and the evaluation script.
+Contradiction typer, speed claim check, the screen, and the evaluation script.
 
 ## Proposed only, not built
 

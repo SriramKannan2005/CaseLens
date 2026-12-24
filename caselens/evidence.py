@@ -39,8 +39,24 @@ def _same_name(a, b):
     return os.path.normcase(a) == os.path.normcase(b)  # ignores case on Windows
 
 
-def register_file(log, case_dir, file_path, actor):
-    """Record a file's SHA-256 in the custody log. A file is loaded only once."""
+def is_loaded(log, case_dir, file_path):
+    name = _locate(case_dir, file_path)[0]
+    return any(_same_name(e.file_path, name) for e in _loaded(log))
+
+
+def read_unloaded(case_dir, file_path):
+    """Bytes of a file that is not in the custody log yet, for checking before loading."""
+    name, full, linked = _locate(case_dir, file_path)
+    if linked:
+        raise ValueError(f"{name} goes through a link; load the file itself")
+    return full.read_bytes()
+
+
+def register_file(log, case_dir, file_path, actor, data=None):
+    """Record a file's SHA-256 in the custody log. A file is loaded only once.
+
+    Pass data to record exactly the bytes that were already read and checked.
+    """
     name, full, linked = _locate(case_dir, file_path)
     if linked:
         raise ValueError(f"{name} goes through a link; load the file itself")
@@ -50,7 +66,7 @@ def register_file(log, case_dir, file_path, actor):
         if _same_name(entry.file_path, name) or (
                 full.exists() and other.exists() and os.path.samefile(full, other)):
             raise ValueError(f"{name} is already in the custody log as {entry.file_path}")
-    digest = hashlib.sha256(full.read_bytes()).hexdigest()
+    digest = hashlib.sha256(full.read_bytes() if data is None else data).hexdigest()
     log.append(actor, INGEST, name, digest)
     return digest
 

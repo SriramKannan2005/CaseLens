@@ -1,0 +1,149 @@
+"""Import a SIMULATED case: check every file, then store all events or none.
+
+    python -m caselens.importer data/sample_case --case-id demo-1
+"""
+
+import argparse
+import hashlib
+from dataclasses import dataclass
+from pathlib import Path
+
+from caselens.clock import DIFFERENCE_ERROR, READING_ERROR, estimate_offsets, to_events
+from caselens.config import load_settings
+from caselens.custody import CustodyLog, TamperError
+from caselens.db import connect
+from caselens.evidence import is_loaded, read_evidence, read_unloaded, register_file
+from caselens.parse import CaseError, parse_case
+
+ANCHOR_DIR = Path(__file__).resolve().parent.parent / "data" / "anchors"
+EVENT_COLUMNS = ("source_file", "source_line", "module", "description", "subject",
+                 "location", "start_time", "end_time")
+
+
+class AlreadyImported(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class ImportResult:
+    case_id: str
+    name: str
+    events: int
+    unknown_times: int
+    offsets: list
+
+
+def import_case(conn, log, case_dir, actor):
+    """conn takes the events. log needs a connection of its own.
+
+    The events are inserted but not committed, then the files are recorded, then
+    the events are committed. So a failure leaves no events behind, and a file
+    is never recorded as loaded for events the database refused.
+    """
+    if log.conn is conn:
+        raise ValueError("the custody log needs its own database connection")
+    case_id = log.case_id
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT COUNT(*) FROM `event` WHERE case_id = %s", (case_id,))
+        if cursor.fetchone()[0]:
+            raise AlreadyImported(f"case {case_id} already has events; use a new case id")
+    log.entries()  # refuse to work on a damaged custody log
+
+    contents = {}
+
+    def read(name):
+        if is_loaded(log, case_dir, name):  # recorded before: the hash must still match
+            contents[name] = read_evidence(log, case_dir, name)
+        else:
+            contents[name] = read_unloaded(case_dir, name)
+        return contents[name]
+
+    try:
+        case = parse_case(read)
+    except CaseError as error:
+        for name in dict.fromkeys(p.file for p in error.problems):
+            data = contents.get(name)
+            log.append(actor, "IMPORT_FAILED", name[:512],
+                       None if data is None else hashlib.sha256(data).hexdigest())
+        raise
+
+    offsets = estimate_offsets(case)
+    events = to_events(case, offsets)
+    conn.start_transaction()
+    try:
+        _insert(conn, case_id, events)
+        for name in case.files:
+            if not is_loaded(log, case_dir, name):
+                register_file(log, case_dir, name, actor, data=contents[name])
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        log.append(actor, "IMPORT_FAILED")
+        raise
+    log.append(actor, "IMPORT_COMPLETE")
+    unknown = sum(1 for e in events if e.start_time is None)
+    return ImportResult(case_id, case.name, len(events), unknown, offsets)
+
+
+def _insert(conn, case_id, events):
+    def naive_utc(when):
+        return None if when is None else when.replace(tzinfo=None)
+
+    columns = ", ".join(("case_id",) + EVENT_COLUMNS)
+    marks = ", ".join(["%s"] * (len(EVENT_COLUMNS) + 1))
+    rows = [(case_id, e.source_file, e.source_line, e.module, e.description, e.subject,
+             e.location, naive_utc(e.start_time), naive_utc(e.end_time)) for e in events]
+    with conn.cursor() as cursor:
+        cursor.executemany(f"INSERT INTO `event` ({columns}) VALUES ({marks})", rows)
+
+
+def format_report(result):
+    """Plain text showing how each source's offset range was worked out."""
+    lines = [
+        "SIMULATED DATA",
+        f"{result.name} -> case {result.case_id}",
+        f"{result.events} events stored, {result.unknown_times} with unknown time",
+        "",
+        "Clock offset = source clock minus reference clock.",
+        f"Range = smallest difference - {DIFFERENCE_ERROR} s to largest difference"
+        f" + {DIFFERENCE_ERROR} s; each corrected reading then gets +/-{READING_ERROR} s.",
+    ]
+    for offset in result.offsets:
+        lines += ["", f"{offset.source}: {offset.status}"]
+        if offset.status == "estimated":
+            lines.append(f"  offset {offset.low:+d} s to {offset.high:+d} s")
+        lines.append(f"  {offset.message}")
+        for s in offset.shared:
+            lines.append(
+                f"    {s.ref}  line {s.source_line} at {s.source_time:%H:%M:%S}, reference line"
+                f" {s.reference_line} at {s.reference_time:%H:%M:%S} UTC:"
+                f" difference {s.difference:+d} s")
+    return "\n".join(lines)
+
+
+def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR):
+    parser = argparse.ArgumentParser(description="Import a SIMULATED case folder.")
+    parser.add_argument("case_dir")
+    parser.add_argument("--case-id", required=True)
+    parser.add_argument("--actor", default="analyst")
+    args = parser.parse_args(argv)
+    settings = settings or load_settings()
+    conn, log_conn = connect(settings), connect(settings)
+    try:
+        log = CustodyLog(log_conn, args.case_id, anchor_dir)
+        print(format_report(import_case(conn, log, args.case_dir, args.actor)))
+        return 0
+    except CaseError as error:
+        print("Nothing was imported. Problems found:")
+        for problem in error.problems:
+            print(f"  {problem}")
+    except (AlreadyImported, TamperError, ValueError) as error:
+        print(f"Nothing was imported: {error}")
+    finally:
+        conn.close()
+        log_conn.close()
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
