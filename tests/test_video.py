@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from caselens import video
 from caselens.generate import generate_case
 from caselens.parse import CaseError, parse_case
 from caselens.speed import check_speed
@@ -85,3 +86,13 @@ def test_a_bad_speed_check_in_the_case_file_is_reported(tmp_path, change, word):
     path.write_text(json.dumps(case), encoding="utf-8")
     with pytest.raises(CaseError, match=word):
         parse_case(lambda name: (tmp_path / "c" / name).read_bytes())
+
+
+@pytest.mark.parametrize("limit, value", [
+    ("MAX_WIDTH", 15), ("MAX_HEIGHT", 7), ("MAX_FRAMES", 2), ("MAX_BYTES", 16 * 8 * 3 * 2)])
+def test_a_video_that_decodes_too_large_is_refused(monkeypatch, limit, value):
+    data = avi_bytes([bytes(16 * 8 * 3)] * 3, 16, 8, 25)
+    assert len(read_frames(data)[1]) == 3
+    monkeypatch.setattr(video, limit, value)
+    with pytest.raises(ValueError, match="too large"):
+        read_frames(data)

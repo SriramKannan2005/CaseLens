@@ -5,6 +5,12 @@ import tempfile
 
 import cv2
 
+# A small file can decode into a huge one, so the decoded output is limited.
+MAX_WIDTH, MAX_HEIGHT = 1920, 1080
+MAX_FRAMES = 3000  # two minutes at 25 frames per second
+MAX_BYTES = 500_000_000
+TOO_LARGE = "this video is too large for the speed check"
+
 
 def read_frames(data):
     """Return (frames per second, list of frames) from a video's bytes.
@@ -19,11 +25,19 @@ def read_frames(data):
         capture = cv2.VideoCapture(path)
         try:
             fps = capture.get(cv2.CAP_PROP_FPS)
-            frames = []
+            if (capture.get(cv2.CAP_PROP_FRAME_WIDTH) > MAX_WIDTH
+                    or capture.get(cv2.CAP_PROP_FRAME_HEIGHT) > MAX_HEIGHT):
+                raise ValueError(TOO_LARGE)
+            frames, size = [], 0
             while True:
                 ok, frame = capture.read()
                 if not ok:
                     break
+                size += frame.nbytes
+                height, width = frame.shape[:2]
+                if (width > MAX_WIDTH or height > MAX_HEIGHT or size > MAX_BYTES
+                        or len(frames) >= MAX_FRAMES):
+                    raise ValueError(TOO_LARGE)
                 frames.append(frame)
         finally:
             capture.release()
