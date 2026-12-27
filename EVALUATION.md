@@ -1,7 +1,9 @@
 # Evaluation results
 
 **SIMULATED DATA.** One run of `python -m caselens.evaluate` on 24 December 2026:
-seeds 0 to 99, 20 tamper rounds, on a temporary MySQL 8.0.45 server.
+seeds 0 to 99, 20 tamper rounds, on a temporary MySQL 8.0.45 server. The near-boundary
+section was added on 27 December 2026 (seeds 1000 to 1099). The other label and speed
+figures were run again that day and did not change; the tamper rounds were not repeated.
 
 The expected answers come from facts the generator planted, and the generator was
 written around these rules. This shows the code follows its rules under its own
@@ -58,9 +60,55 @@ abstains for disagreement.
 - **This data cannot test the baseline's false contradictions.** Every clock-based
   `HARD` and consistent pair is planted at least 300 s from the travel-time boundary, so
   an offset wrong by tens of seconds cannot flip it. The 0 in that column says nothing
-  about cases near the boundary.
+  about cases near the boundary. The next section tests those.
 - An earlier version of this table had a "middle offset" row. It was not an independent
   baseline, because it also marked times unknown when shared events disagreed.
+
+## Near the boundary (a separate set, 7,500 pairs)
+
+100 new cases with 75 clock-based pairs each. The true gap runs from 60 s below to 60 s
+above the travel time, in steps of 5 s. Both methods are scored against the **planted
+true gap**, not against a label. Travel was possible in 3,900 pairs (a gap exactly equal
+to the travel time counts as possible) and impossible in 3,600.
+
+| Clock noise | Method | `HARD` although possible | Consistent although impossible | No firm answer (`SOFT` + `GAP`) | Firm and right |
+|---|---|---|---|---|---|
+| +/-5 s (assumed) | offset ranges | 0 (0.0%) | 0 (0.0%) | 3,533 (47.1%): 3,533 + 0 | 3,967 (52.9%) |
+| +/-5 s (assumed) | one median offset | 195 (5.0%) | 69 (1.9%) | 0 | 7,236 (96.5%) |
+| +/-10 s (outside) | offset ranges | 0 (0.0%) | 0 (0.0%) | 5,056 (67.4%): 2,431 + 2,625 | 2,444 (32.6%) |
+| +/-10 s (outside) | one median offset | 291 (7.5%) | 187 (5.2%) | 0 | 7,022 (93.6%) |
+| +/-30 s (outside) | offset ranges | 8 (0.2%) | 4 (0.1%) | 7,319 (97.6%): 144 + 7,175 | 169 (2.3%) |
+| +/-30 s (outside) | one median offset | 786 (20.2%) | 683 (19.0%) | 0 | 6,031 (80.4%) |
+
+The first percentage is of the possible pairs, the second of the impossible pairs, the
+last two of all 7,500.
+
+By distance between the true gap and the travel time, firm and wrong / no firm answer:
+
+| Clock noise | Method | 0 to 10 s | 15 to 30 s | 35 to 60 s |
+|---|---|---|---|---|
+| +/-5 s | offset ranges | 0.0% / 99.9% | 0.0% / 72.7% | 0.0% / 8.1% |
+| +/-5 s | one median offset | 17.5% / 0% | 0.1% / 0% | 0.0% / 0% |
+| +/-10 s | offset ranges | 0.0% / 98.8% | 0.0% / 82.1% | 0.0% / 44.5% |
+| +/-10 s | one median offset | 28.1% / 0% | 2.4% / 0% | 0.0% / 0% |
+| +/-30 s | offset ranges | 0.6% / 98.4% | 0.1% / 98.2% | 0.0% / 96.8% |
+| +/-30 s | one median offset | 42.7% / 0% | 25.0% / 0% | 6.3% / 0% |
+
+- **The single offset does give false `HARD` answers near the boundary**, which the first set
+  could not show: `HARD` for 5.0% of possible pairs at +/-5 s, and 20.2% at +/-30 s.
+- **The ranges avoid this by answering less.** Within the assumption they were never
+  firmly wrong, but gave no firm answer for 47.1% of pairs. No error at +/-5 s is what
+  the rules guarantee there, since the simulated noise is the noise they assume.
+- **The ranges are more cautious than this data needs.** From 15 s away at +/-5 s, the
+  single offset was wrong for 2 of 6,000 pairs, while the ranges withheld 2,034.
+- **The ranges can be firmly wrong outside the assumption.** At +/-30 s, 12 of their 181
+  firm answers were wrong (6.6%). The four shared events can agree within 20 s by chance
+  although the clocks are noisier than assumed, and then nothing warns of it.
+- At +/-30 s the ranges are close to useless here: 97.6% of pairs get no firm answer.
+- Which is better depends on the cost of a wrong `HARD` against the cost of no answer.
+  These figures do not settle that.
+- Pairs in one case share its clock-offset error, so the 7,500 pairs are not independent.
+  Treat this as 100 cases, not 7,500 trials.
 
 ## Speed verdicts (100 videos, 500 claims)
 

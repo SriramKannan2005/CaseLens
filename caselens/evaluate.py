@@ -22,7 +22,7 @@ from caselens.config import load_settings
 from caselens.contradictions import GAP, HARD, NONE, SOFT, compare
 from caselens.custody import CustodyLog, entry_hash
 from caselens.db import connect
-from caselens.generate import generate_case
+from caselens.generate import generate_boundary_case, generate_case
 from caselens.importer import import_case
 from caselens.parse import parse_case
 from caselens.review import load_review
@@ -63,8 +63,8 @@ def score_labels(pairs):
         [p for p in pairs if p[2] != p[3]])
 
 
-def _make(folder, seed, jitter=5):
-    generate_case(folder, seed, jitter=jitter)
+def _make(folder, seed, jitter=5, generate=generate_case):
+    generate(folder, seed, jitter=jitter)
     case = parse_case(lambda name: (folder / name).read_bytes())
     key = json.loads((folder / "answer_key.json").read_text(encoding="utf-8"))
     return case, key
@@ -89,6 +89,79 @@ def contradictions(seeds, jitter):
                 for label in found.values():  # compared, but nothing was planted there
                     pairs[mode].append((seed, "unplanted pair", None, label))
     return {mode: score_labels(p) for mode, p in pairs.items()}
+
+
+BOUNDARY_FIRST_SEED = 1000  # apart from the seeds used everywhere else
+BANDS = ((0, 10), (15, 30), (35, 60))  # seconds between the true gap and the travel time
+
+
+@dataclasses.dataclass
+class TruthScore:
+    possible: int  # pairs whose true gap is at least the travel time
+    impossible: int
+    hard_when_possible: int
+    consistent_when_impossible: int
+    soft: int
+    gap: int
+
+    @property
+    def total(self):
+        return self.possible + self.impossible
+
+
+def score_truth(answers):
+    """answers: (true gap, travel time, label given). Only planted facts decide."""
+    possible = [label for true, travel, label in answers if true >= travel]
+    impossible = [label for true, travel, label in answers if true < travel]
+    labels = possible + impossible
+    return TruthScore(len(possible), len(impossible), possible.count(HARD),
+                      impossible.count(NONE), labels.count(SOFT), labels.count(GAP))
+
+
+def _boundary_answers(seeds, jitter):
+    answers = {mode: [] for mode in ("ranges", "point")}
+    with tempfile.TemporaryDirectory() as temporary:
+        for seed in seeds:
+            case, key = _make(Path(temporary) / str(seed), seed, jitter,
+                              generate_boundary_case)
+            offsets = estimate_offsets(case)
+            for mode in answers:
+                found = {_pair(f): f.label for f in
+                         compare(to_events(case, offsets, mode), case.travel)}
+                for p in key["pairs"]:
+                    where = frozenset((e["file"], e["line"]) for e in p["events"])
+                    answers[mode].append(
+                        (p["true_gap_seconds"], p["travel_seconds"], found[where]))
+    return answers
+
+
+def near_boundary(seeds, jitter):
+    return {mode: score_truth(a) for mode, a in _boundary_answers(seeds, jitter).items()}
+
+
+def _of(number, total):
+    return f"{number} of {total} ({100 * number / total:.1f}%)" if total else "0 of 0"
+
+
+def _truth_lines(answers):
+    lines = []
+    for mode, given in answers.items():
+        score = score_truth(given)
+        lines += [
+            f"  {MODES[mode]}:",
+            "    HARD although travel was possible: "
+            + _of(score.hard_when_possible, score.possible),
+            "    consistent although travel was impossible: "
+            + _of(score.consistent_when_impossible, score.impossible),
+            f"    no firm answer: {_of(score.soft + score.gap, score.total)},"
+            f" SOFT {score.soft}, GAP {score.gap}"]
+        for low, high in BANDS:
+            band = score_truth([a for a in given if low <= abs(a[0] - a[1]) <= high])
+            wrong = band.hard_when_possible + band.consistent_when_impossible
+            lines.append(f"      true gap {low} to {high} s from the travel time:"
+                         f" firm and wrong {_of(wrong, band.total)},"
+                         f" no firm answer {_of(band.soft + band.gap, band.total)}")
+    return lines
 
 
 @dataclasses.dataclass
@@ -306,6 +379,14 @@ def report(seeds, tamper_seeds, settings):
                           (30, "OUTSIDE the assumption: +/-30 s")):
         lines += ["", f"Contradiction labels, clock noise {title}"]
         lines += _label_lines(contradictions(cases, jitter), jitter)
+    boundary = range(BOUNDARY_FIRST_SEED, BOUNDARY_FIRST_SEED + seeds)
+    lines += ["", "Near-boundary pairs, scored against the planted true gaps",
+              f"  Seeds {boundary[0]} to {boundary[-1]}, 75 pairs each, true gap from 60 s"
+              " below to 60 s above the travel time."]
+    for jitter in (5, 10, 30):
+        lines += ["", f" clock noise +/-{jitter} s"
+                      + ("" if jitter == 5 else ", OUTSIDE the assumption")]
+        lines += _truth_lines(_boundary_answers(boundary, jitter))
     for error, title in ((1, "up to 1 frame from the first frame at each mark"),
                          (3, "up to 3 frames off, OUTSIDE the assumption")):
         main_rule, wider = speeds(cases, error), speeds(cases, error, mark_error=2)

@@ -232,8 +232,7 @@ def _write(path, text):
     path.write_bytes(text.encode("utf-8"))  # same bytes on every platform
 
 
-def generate_case(out_dir, seed, jitter=JITTER):
-    out_dir = Path(out_dir)
+def _new_case(out_dir, seed, jitter):
     if out_dir.exists() and any(out_dir.iterdir()):
         raise FileExistsError(f"{out_dir} already has files; choose an empty folder")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -243,8 +242,11 @@ def generate_case(out_dir, seed, jitter=JITTER):
                STATEMENTS: 0}
     case = _Case(rng, offsets, jitter)
     _plant_shared_events(case)
-    scenarios = _plant(case)
+    return case
 
+
+def _write_sources(out_dir, case):
+    """Write the logs, statements and travel table. Return each item's line number."""
     lines = {}
     for file, rows in case.rows.items():
         rows.sort()
@@ -261,8 +263,20 @@ def generate_case(out_dir, seed, jitter=JITTER):
 
     _write(out_dir / "travel_times.csv", _csv_text(
         ["from", "to", "min_seconds"], [[a, b, s] for (a, b), s in TRAVEL.items()]))
+    return lines
 
-    video, speed_settings, speed_truth = _vehicle_video(rng)
+
+def _events(events, lines):
+    return [{"file": file, "line": lines[(file, id(item))]} for file, item in events]
+
+
+def generate_case(out_dir, seed, jitter=JITTER):
+    out_dir = Path(out_dir)
+    case = _new_case(out_dir, seed, jitter)
+    scenarios = _plant(case)
+    lines = _write_sources(out_dir, case)
+
+    video, speed_settings, speed_truth = _vehicle_video(case.rng)
     (out_dir / VIDEO).write_bytes(video)
 
     _write(out_dir / "case.json", json.dumps({
@@ -279,15 +293,59 @@ def generate_case(out_dir, seed, jitter=JITTER):
         "simulated": True,
         "seed": seed,
         "reference_source": GATE,
-        "clock_offsets_seconds": offsets,
+        "clock_offsets_seconds": case.offsets,
         "jitter_seconds": jitter,
         "speed": speed_truth,
         "scenarios": [
             {"id": name, "subject": subject, "expected": expected,
-             "events": [{"file": file, "line": lines[(file, id(item))]}
-                        for file, item in events]}
+             "events": _events(events, lines)}
             for name, subject, expected, events in scenarios
         ],
+    }, indent=2) + "\n")
+
+
+BOUNDARY_GAPS = range(-60, 61, 5)  # true gap minus travel time, in seconds
+
+
+def generate_boundary_case(out_dir, seed, jitter=JITTER):
+    """A separate set for the evaluation: true gaps close to the travel time.
+
+    The key holds only the true gap and the travel time. It holds no label, so
+    neither correction method is scored by its own idea of the answer.
+    """
+    out_dir = Path(out_dir)
+    case = _new_case(out_dir, seed, jitter)
+    rng = case.rng
+    pairs = []
+    for first, second in ((GATE, CCTV), (GATE, PHONE), (CCTV, PHONE)):
+        for difference in BOUNDARY_GAPS:
+            subject = f"N{len(pairs) + 1}"
+            a, b = rng.choice(list(TRAVEL))
+            travel = travel_seconds(a, b)
+            t = DAY.replace(hour=rng.randint(9, 20)) + timedelta(seconds=rng.randint(0, 3599))
+            gap = travel + difference
+            events = [case.log(first, t, subject, a, "Simulated record"),
+                      case.log(second, t + timedelta(seconds=gap), subject, b,
+                               "Simulated record")]
+            pairs.append((subject, gap, travel, events))
+    lines = _write_sources(out_dir, case)
+
+    _write(out_dir / "case.json", json.dumps({
+        "simulated": True,
+        "name": f"SIMULATED near-boundary case (seed {seed})",
+        "timezone": "Asia/Kolkata",
+        "reference_source": GATE,
+        "travel_table": "travel_times.csv",
+        "sources": SOURCES,
+    }, indent=2) + "\n")
+    _write(out_dir / "answer_key.json", json.dumps({
+        "simulated": True,
+        "seed": seed,
+        "clock_offsets_seconds": case.offsets,
+        "jitter_seconds": jitter,
+        "pairs": [{"subject": subject, "true_gap_seconds": gap, "travel_seconds": travel,
+                   "events": _events(events, lines)}
+                  for subject, gap, travel, events in pairs],
     }, indent=2) + "\n")
 
 

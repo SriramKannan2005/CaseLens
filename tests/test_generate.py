@@ -4,7 +4,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from caselens.generate import generate_case
+from caselens.generate import generate_boundary_case, generate_case
+from caselens.parse import parse_case
 
 ZONES = {"Asia/Kolkata": timedelta(hours=5, minutes=30), "UTC": timedelta(0)}
 
@@ -181,3 +182,22 @@ def test_each_drifting_clock_shares_events_with_the_reference(folder):
                 datetime.strptime(a["time"], fmt) - zones[key["reference_source"]])
             error = seen.total_seconds() - key["clock_offsets_seconds"][name]
             assert abs(error) <= 2 * key["jitter_seconds"]
+
+
+def test_near_boundary_cases_plant_true_gaps_on_both_sides_of_the_travel_time(tmp_path):
+    generate_boundary_case(tmp_path / "c", seed=1000, jitter=0)
+    key = json.loads((tmp_path / "c" / "answer_key.json").read_text(encoding="utf-8"))
+    offsets = key["clock_offsets_seconds"]
+    case = parse_case(lambda name: (tmp_path / "c" / name).read_bytes())
+    shown = {(r.source_file, r.source_line): r for r in case.records}
+    assert len(key["pairs"]) == 75
+    assert len({p["subject"] for p in key["pairs"]}) == 75
+    assert {p["true_gap_seconds"] - p["travel_seconds"] for p in key["pairs"]} == set(
+        range(-60, 61, 5))
+    assert "label" not in json.dumps(key) and "expected" not in json.dumps(key)
+    for p in key["pairs"]:  # with no noise, removing the true offset gives the true gap
+        a, b = (shown[(e["file"], e["line"])] for e in p["events"])
+        true = [r.shown_start.timestamp() - offsets[r.source_file] for r in (a, b)]
+        assert true[1] - true[0] == p["true_gap_seconds"]
+        assert case.travel[frozenset((a.location, b.location))] == p["travel_seconds"]
+        assert a.subject == b.subject == p["subject"]

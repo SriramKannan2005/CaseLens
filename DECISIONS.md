@@ -103,3 +103,13 @@ Choices made while building, with the reason. "You" means the project owner.
   which may differ. It applies to the screen and the review command; storage, rules,
   hashes and the import report stay in UTC. A zone with clock changes shows its UTC
   offset on each range. Generated cases declare `Asia/Kolkata`.
+
+## Near-boundary set (27 December 2026)
+
+- Added as a separate set with its own seeds (from 1000). The original cases are
+  byte-identical and no rule changed.
+- True gaps run from -60 to +60 s around the travel time in steps of 5 s, for each pair of
+  the three clocks: 75 pairs a case.
+- The key holds the true gap and travel time and no label. Travel is possible when the
+  true gap is at least the travel time. `SOFT` and `GAP` both count as no firm answer.
+- Uncorrected clocks are left out of this set: offsets of minutes swamp a 60 s margin.

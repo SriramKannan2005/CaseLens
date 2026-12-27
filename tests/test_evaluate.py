@@ -78,3 +78,23 @@ def test_the_stress_report_shows_gap_errors_by_expected_label():
 def test_a_soft_pair_answered_hard_counts_as_overstated():
     score = evaluate.score_labels([("s", "soft", "SOFT", "HARD"), ("s", "hard", "HARD", "HARD")])
     assert score.overstated == 1 and score.false_contradictions == 0
+
+
+def test_firm_answers_are_scored_against_the_true_gap_not_a_label():
+    score = evaluate.score_truth([
+        (600, 600, "HARD"),  # exactly the travel time is possible
+        (599, 600, "NONE"),
+        (599, 600, "HARD"), (600, 600, "NONE"),
+        (590, 600, "SOFT"), (610, 600, "GAP")])
+    assert (score.possible, score.impossible) == (3, 3)
+    assert score.hard_when_possible == 1 and score.consistent_when_impossible == 1
+    assert (score.soft, score.gap) == (1, 1)
+
+
+def test_near_boundary_cases_score_both_methods_on_the_same_pairs():
+    result = evaluate.near_boundary(seeds=range(1000, 1003), jitter=5)
+    assert set(result) == {"ranges", "point"}
+    for score in result.values():
+        assert score.possible == 3 * 39 and score.impossible == 3 * 36
+    text = evaluate.report(seeds=2, tamper_seeds=0, settings=None)
+    assert "Near-boundary" in text and "Seeds 1000 to 1001" in text

@@ -243,7 +243,8 @@ written by `caselens/videowriter.py`; OpenCV only reads it.
 .\.venv\Scripts\python -m caselens.evaluate
 ```
 
-Uses 100 seeded cases, and 20 rounds of each tampering method against the test
+Uses 100 seeded cases, 100 separate near-boundary cases scored against their planted
+true times, and 20 rounds of each tampering method against the test
 database (`--tamper-seeds 0` skips those). The report is printed and saved to
 `data/evaluation.txt`. See [EVALUATION.md](EVALUATION.md) for one run's results
 and what they do and do not show.
