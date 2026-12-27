@@ -369,6 +369,53 @@ checking quotes. The passage on screen is always the text as extracted.
 
 Capitals and punctuation stay; only search ignores them.
 
+### Answers
+
+Press **Answer with quotes** under a search. A model on this computer (`mistral:7b`,
+through [Ollama](https://ollama.com)) gets your question and the passages found, nothing
+else, and must copy quotes from them. The first answer after a while can take minutes,
+because the model has to load.
+
+- **Quotes come first.** Each was checked by CaseLens: at least 8 words, and word for word
+  in the passage it cites, after the normalisation above. Capitals and punctuation must
+  match too. It must start and end at whole words. Quotes are shown in the normalised form,
+  with the original passage below.
+- **No checked quote means "Not found in the sources."** Quotes that failed are counted
+  but not shown. The model sometimes changes a word while claiming to quote, so a right
+  answer can be lost this way.
+- **"model's summary, not checked"** marks anything in the model's own words. It is shown
+  only beside a checked quote, and withheld if it speaks of guilt or innocence.
+- A checked quote is really on that page. That does not show that it answers the question
+  or is all the page says, so read the page.
+- Every answer is saved in `data/knowledge` with the question, the passages, the model's
+  name and digest, its options and the commit id. Its hash goes into the knowledge base
+  log, and it is shown only after that.
+- Only `127.0.0.1` is called, at temperature 0, and a model that runs elsewhere is refused.
+  Text in a PDF is passed as data, but a model can still be misled by it. The quote check
+  does not depend on the model.
+
+### Testing on questions
+
+```powershell
+.\.venv\Scripts\python -m caselens.evaluate_answers docs/questions.csv
+```
+
+The file has three columns. `page` counts from the start of the PDF, and several right
+pages are written `3;4`:
+
+```
+question,document,page
+How is a wet item packaged?,guide,12
+Who won the match?,unanswerable,
+```
+
+The report counts how often search found the right page, how often a checked quote came
+from it, and how often an unanswerable question got "not found". It lists every miss by
+line number and never repeats a question. It records the commit id, the model's digest,
+its options, the prompt's hash, the document versions and the SHA-256 of the questions
+file. It is saved in `data/knowledge`, and each completed run is an entry in the knowledge
+base log, so repeated runs on held-out questions would show.
+
 ## Limits
 
 - For own clips, the frame times are the phone's own and are not checked against another
@@ -407,5 +454,5 @@ and what they do and do not show.
 ## Proposed only, not built
 
 LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic
-tracking, CARLA, optional modules. Planned next: answers with checked quotes and a
-scene checklist from the knowledge base, a scene entry screen, and similar simulated past cases.
+tracking, CARLA, optional modules. Planned next: a scene checklist from the
+knowledge base, a scene entry screen, and similar simulated past cases.

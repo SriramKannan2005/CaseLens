@@ -9,7 +9,7 @@ import hashlib
 import mysql.connector
 import streamlit as st
 
-from caselens import config, importer, knowledge
+from caselens import answers, config, importer, knowledge, ollama
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
@@ -245,6 +245,29 @@ def show_sources(base):
             st.rerun()
 
 
+def show_answer(base, question, found):
+    """Ask the local model. An answer is shown only once it is recorded."""
+    # It belongs to this question and these documents only.
+    state = (question, tuple(d.sha256 for d in base.documents()), len(found.not_searched))
+    if st.button("Answer with quotes (local model)", key="kb_ask"):
+        st.session_state.pop("answer", None)
+        try:
+            with st.spinner("Asking the model on this computer"):
+                answer = answers.make_answer(base, ollama.Ollama(), question, found)
+            answers.AnswerLog(base.log, answers.KEPT_ANSWERS).record(answer, "analyst")
+        except (ollama.Unavailable, ollama.BadReply, TamperError, ValueError, OSError,
+                mysql.connector.Error) as error:
+            st.error("No answer. The pages found are still shown below.")
+            st.text(safe(error))
+            return
+        st.session_state["answer"] = (state, answers.format_answer(answer))
+    recorded = st.session_state.get("answer")
+    if recorded and recorded[0] == state:
+        st.text(recorded[1])
+        st.caption("Each quote was checked word for word against its page. That does not show"
+                   " that it answers the question: read the page.")
+
+
 def show_search(base):
     question = st.text_input("Search the approved sources", key="kb_question")
     st.caption("This matches words, not meaning. Quotes and operators are read as plain words."
@@ -256,13 +279,13 @@ def show_search(base):
         st.warning("NOT SEARCHED: an approved document failed its check.")
         st.text(safe(f"{document.document}: {document.problem}"))
     if not found.results:
-        st.text("Not found in the sources.")
+        st.text(answers.NOT_FOUND)
+        return
+    show_answer(base, question, found)
+    st.caption("Pages found by the search:")
     for result in found.results:
-        printed = "" if result.label == str(result.page) else f" (printed as {result.label})"
-        heading = (f"{result.document.title}, version {result.document.version},"
-                   f" page {result.page}{printed}")
         passage = "\n".join(f"  {safe(line)}" for line in result.passage.splitlines())
-        st.text(f"{safe(heading)}\n\n{passage}")
+        st.text(f"{safe(answers.cite(result))}\n\n{passage}")
 
 
 def show_knowledge(base):

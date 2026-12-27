@@ -8,9 +8,10 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from caselens import config, importer, knowledge
+from caselens import answers, config, importer, knowledge, ollama
 from caselens.custody import CustodyLog
 from caselens.generate import generate_case
+from fakemodel import DIGEST, FakeModel, quoting
 from ownclip import write_own_case
 from pdfmaker import pdf_bytes
 
@@ -301,15 +302,19 @@ def library(screen, tmp_path, monkeypatch):
     return screen.sidebar.radio(key="view").set_value("Knowledge base").run()
 
 
+def approve_guide(screen):
+    for key, value in (("document", "guide"), ("title", "Scene guide"), ("source", "Made up"),
+                       ("version", "1"), ("date", "2026"), ("licence", "Test only")):
+        screen.text_input(key=f"kb_{key}").set_value(value)
+    screen.button(key="kb_approve").click().run()
+
+
 def test_a_source_is_checked_approved_and_then_searched(library):
     screen = library
     assert not screen.exception and screen.warning[0].value.startswith("KNOWLEDGE BASE")
     assert "SIMULATED" not in everything(screen)
     assert "Pages without text, which cannot be searched: 2" in texts(screen)
-    for key, value in (("document", "guide"), ("title", "Scene guide"), ("source", "Made up"),
-                       ("version", "1"), ("date", "2026"), ("licence", "Test only")):
-        screen.text_input(key=f"kb_{key}").set_value(value)
-    screen.button(key="kb_approve").click().run()
+    approve_guide(screen)
     assert not screen.exception and not screen.error
     assert "current" in tables(screen) and "KB_APPROVE" in tables(screen)
     screen.text_input(key="kb_question").set_value("scene photographs").run()
@@ -323,3 +328,40 @@ def test_missing_details_are_shown_and_nothing_is_approved(library):
     library.button(key="kb_approve").click().run()
     assert any("Not approved" in e.value for e in library.error)
     assert "KB_APPROVE" not in tables(library)
+
+
+FIRST = "Photograph the whole scene first, before anything in it is moved."
+
+
+def test_an_answer_is_recorded_and_shows_quotes_before_the_summary(
+        library, tmp_path, monkeypatch):
+    screen = library
+    monkeypatch.setattr(answers, "KEPT_ANSWERS", tmp_path / "kb")
+    monkeypatch.setattr(ollama, "Ollama", lambda: FakeModel(quoting((1, FIRST), summary="Do it.")))
+    (tmp_path / "sources" / "guide.pdf").write_bytes(pdf_bytes([FIRST]))
+    screen.run()
+    approve_guide(screen)
+    screen.text_input(key="kb_question").set_value("photograph the scene").run()
+    assert "Do it." not in texts(screen)  # the model is asked only on request
+    screen.button(key="kb_ask").click().run()
+    assert not screen.exception and "KB_ANSWER" in tables(screen)
+    shown = next(t.value for t in screen.text if "Do it." in t.value)
+    assert shown.index(FIRST) < shown.index("model's summary, not checked") < shown.index("Do it.")
+    assert DIGEST in shown
+    screen.text_input(key="kb_question").set_value("photograph").run()
+    assert "Do it." not in texts(screen)  # an answer belongs to its own question
+
+
+def test_a_missing_model_is_reported_and_search_still_works(library, monkeypatch):
+    def gone():
+        raise ollama.Unavailable("Ollama is not running")
+
+    model = FakeModel()
+    model.identify = gone
+    monkeypatch.setattr(ollama, "Ollama", lambda: model)
+    approve_guide(library)
+    library.text_input(key="kb_question").set_value("scene").run()
+    library.button(key="kb_ask").click().run()
+    assert not library.exception
+    assert any("No answer" in e.value for e in library.error)
+    assert "Ollama is not running" in texts(library)

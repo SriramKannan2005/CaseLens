@@ -198,10 +198,27 @@ Choices made while building, with the reason. "You" means the project owner.
   into a plain 2 and change a meaning.
 - One result per page, from passages of 150 words that share 30 with the next.
 
-Decided for part 3b (your rules, not built yet):
+Decided for part 3b (your rules):
 
 - Verified quotes come first. The model's own words are apart, labelled "model's summary, not
   checked". A quote counts only from 8 words, after the normalisation in the README.
 - The model's name and digest are recorded with every answer; temperature 0; localhost only.
-- Of the 30 questions, 10 are for tuning and 20 are held out. The held-out set runs only
-  after search and prompts are fixed, and is reported separately.
+- Of the 30 questions, 10 are for tuning, in `docs/questions.csv`. You keep the 20 held-out
+  ones outside the project and give the path only for the final run, after search, prompts
+  and model are fixed. They are reported separately.
+
+## Knowledge base, part 3b: answers with checked quotes
+
+- A quote is checked against the passage the model was shown, which is stricter than its
+  page. A quote that cites the wrong passage does not count, even if it is right elsewhere.
+- Without a checked quote no summary is shown, because nothing would stand behind it.
+- In a trial on made-up PDFs, mistral:7b changed "Package" to "Pack" inside a quote. The
+  check refused it and the answer was "not found". The rule was not loosened.
+- The Ollama client uses a plain connection to 127.0.0.1, since Python's usual one obeys
+  proxy settings. The model's digest is read before and after each answer.
+- Evaluation reports name misses by line number only, so held-out questions are not copied
+  into the project. Every completed run is logged with the report's hash.
+- Nothing has been tuned. Prompt, passage size and number of passages are first choices, and
+  the owner's PDFs and questions have not been used.
+- Fixed after an automated security review of 3a: a very long run of letters made the
+  hyphen rule extremely slow, and printed page labels in a crafted PDF could be huge.

@@ -156,3 +156,11 @@ hash file can rewrite history unnoticed.
 them. Rule: +/-2 frames per mark, timed from each frame's stored time.
 
 None recorded yet.
+
+# Knowledge base results
+
+Tuning questions and held-out questions are reported separately. The held-out questions
+are run once search, prompts and model are fixed.
+
+- **Tuning (10 questions):** none run yet.
+- **Held out (20 questions):** none run yet.
