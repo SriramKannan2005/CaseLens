@@ -365,3 +365,49 @@ def test_a_missing_model_is_reported_and_search_still_works(library, monkeypatch
     assert not library.exception
     assert any("No answer" in e.value for e in library.error)
     assert "Ollama is not running" in texts(library)
+
+
+def test_a_checklist_item_is_added_then_confirmed_beside_its_quote(
+        library, tmp_path, monkeypatch):
+    screen = library
+    monkeypatch.setattr(answers, "KEPT_ANSWERS", tmp_path / "kb")
+    (tmp_path / "sources" / "guide.pdf").write_bytes(pdf_bytes([FIRST]))
+    screen.run()
+    assert "no verified checklist items" in texts(screen)
+    assert "may be incomplete" in texts(screen)
+    approve_guide(screen)
+    for key, value in (("text", "Take pictures first"), ("case_type", "burglary"),
+                       ("device_type", "any"), ("by", "Asha")):
+        screen.text_input(key=f"item_{key}").set_value(value)
+    screen.text_area(key="item_quote").set_value(FIRST)
+    screen.button(key="item_add").click().run()
+    assert not screen.exception and not screen.error
+    assert "no verified checklist items" in texts(screen)  # added is not verified
+    beside = [[t.value for t in column.text] for column in screen.columns]
+    assert ["Take pictures first"] in beside
+    assert any(FIRST in " ".join(c) and "page 1" in " ".join(c) for c in beside)
+    screen.button(key="item_confirm").click().run()  # no name given
+    assert any("Not confirmed" in e.value for e in screen.error)
+    screen.text_input(key="confirm_by").set_value("Ravi")
+    screen.button(key="item_confirm").click().run()
+    assert not screen.exception
+    assert "confirmed by Ravi" in texts(screen) and "KB_ITEM_CONFIRM" in tables(screen)
+    assert "no verified checklist items" not in texts(screen)
+
+
+def test_an_item_cannot_be_confirmed_while_its_quote_is_not_on_the_page(
+        library, tmp_path, monkeypatch):
+    screen = library
+    monkeypatch.setattr(answers, "KEPT_ANSWERS", tmp_path / "kb")
+    (tmp_path / "sources" / "guide.pdf").write_bytes(pdf_bytes([FIRST]))
+    screen.run()
+    approve_guide(screen)
+    for key, value in (("text", "Take pictures first"), ("case_type", "any"),
+                       ("device_type", "any"), ("by", "Asha")):
+        screen.text_input(key=f"item_{key}").set_value(value)
+    screen.text_area(key="item_quote").set_value(FIRST)
+    screen.button(key="item_add").click().run()
+    edited = next(a for a in screen.text_area if a.key.startswith("confirm_quote"))
+    edited.set_value(FIRST.replace("before", "after")).run()
+    assert "is not on page 1" in texts(screen)
+    assert "item_confirm" not in [b.key for b in screen.button]

@@ -222,3 +222,17 @@ Decided for part 3b (your rules):
   the owner's PDFs and questions have not been used.
 - Fixed after an automated security review of 3a: a very long run of letters made the
   hyphen rule extremely slow, and printed page labels in a crafted PDF could be huge.
+
+## Knowledge base, part 3c: checklist
+
+- "Verified" is worked out on each read and never stored: a confirmation must exist for the
+  document's current version, and the quote must still be on the page.
+- A quote is checked when an item is added as well as when it is confirmed, so a typing
+  mistake shows at once.
+- A confirmation is tied to the version that was on screen. If another was approved in the
+  meantime it is refused.
+- Names are typed and not checked, because roles and accounts are out of scope.
+- Withdrawing was added beyond the plan: a verified item found to be wrong needs a way off
+  the list. The log keeps everything, and names the item, so a damaged withdrawal does not
+  bring it back.
+- Case and device types are free words, not a fixed list, because a list would be invented.

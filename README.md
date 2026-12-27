@@ -394,6 +394,26 @@ because the model has to load.
   Text in a PDF is passed as data, but a model can still be misled by it. The quote check
   does not depend on the model.
 
+### Checklist
+
+Under **Checklist** you write items for a scene in your own words, each with a document,
+page, quote (8 words or more), case type and device type.
+
+- An item is **unverified** until a person confirms it. The screen shows the item's words
+  beside the quote and page, with the whole page below. The button to confirm appears only
+  when the quote is really on that page.
+- CaseLens checks the quote. **Whether the item says the same as the page is your
+  judgement.** The log records the name given and the time. Names are typed, not checked:
+  CaseLens has no accounts.
+- Approving a new version of a document makes its items unverified again. If the text has
+  moved, change the page or the quote while confirming.
+- Only verified items are listed as the checklist. If there are none it says "no verified
+  checklist items. This does not mean that there is nothing to do." Every list says that it
+  may be incomplete.
+- Case and device types are free words, with capitals ignored. `any` is for items that
+  always apply.
+- A wrong item can be withdrawn. Its records stay in the log.
+
 ### Testing on questions
 
 ```powershell
@@ -454,5 +474,4 @@ and what they do and do not show.
 ## Proposed only, not built
 
 LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic
-tracking, CARLA, optional modules. Planned next: a scene checklist from the
-knowledge base, a scene entry screen, and similar simulated past cases.
+tracking, CARLA, optional modules. Planned next: a scene entry screen and similar simulated past cases.

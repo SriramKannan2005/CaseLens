@@ -10,6 +10,7 @@ import mysql.connector
 import streamlit as st
 
 from caselens import answers, config, importer, knowledge, ollama
+from caselens.checklist import Checklist, format_checklist
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
@@ -288,11 +289,110 @@ def show_search(base):
         st.text(f"{safe(answers.cite(result))}\n\n{passage}")
 
 
+def attempt(done, action, *args, **kwargs):
+    """Run a change to the checklist, then show the new state, or say why it failed."""
+    try:
+        action(*args, **kwargs)
+    except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
+        st.error(f"Not {done}.")
+        st.text(safe(error))
+    else:
+        st.rerun()
+
+
+def show_checklist(book):
+    state = book.read()
+    for problem in state.problems:
+        st.warning("A checklist record failed its check.")
+        st.text(safe(problem))
+    st.text(format_checklist(state.items))
+    documents = {d.document: d for d in book.base.documents()
+                 if d.status == knowledge.CURRENT and not d.problem}
+    waiting = {i.id: i for i in state.items if not i.verified}
+    if waiting:
+        st.subheader("Unverified items")
+        st.dataframe([{"item": safe(i.text), "why": safe(i.why), "case type": safe(i.case_type),
+                       "device type": safe(i.device_type), "document": i.document,
+                       "page": i.page, "added by": safe(i.added_by),
+                       "added (UTC)": local(i.added_at)} for i in waiting.values()],
+                     hide_index=True)
+        show_confirm(book, waiting, documents)
+    show_add(book, documents)
+    if state.items:
+        st.subheader("Withdraw an item")
+        st.caption("It leaves the list. Its records stay in the log.")
+        texts = {i.id: i.text for i in state.items}
+        chosen = st.selectbox("Item to withdraw", list(texts), key="withdraw_item",
+                              format_func=lambda k: safe(texts[k]))
+        name = st.text_input("Withdrawn by (your name)", key="withdraw_by")
+        if st.button("Withdraw", key="item_withdraw"):
+            attempt("withdrawn", book.withdraw, chosen, name)
+
+
+def show_confirm(book, waiting, documents):
+    st.subheader("Confirm an item against the page")
+    chosen = st.selectbox("Item to check", list(waiting), key="confirm_item",
+                          format_func=lambda k: safe(waiting[k].text))
+    item, document = waiting[chosen], documents.get(waiting[chosen].document)
+    if document is None:
+        st.text("Its document failed its check, so it cannot be confirmed.")
+        return
+    # New keys for each version, so the fields start from what was last recorded.
+    key = f"{item.id}_{document.sha256[:8]}"
+    page = st.number_input("Page, counted from the start of the PDF", 1, document.pages,
+                           min(item.page, document.pages), key=f"confirm_page_{key}")
+    quote = st.text_area("Quote", item.quote, key=f"confirm_quote_{key}")
+    problem = book.quote_problem(document, page, quote)
+    words, source = st.columns(2)
+    with words:
+        st.caption("The item, in its author's own words")
+        st.text(safe(item.text))
+    with source:
+        st.caption("The quote and its page")
+        st.text(safe(f"{document.title}, version {document.version}, page {page}") + "\n\n"
+                + "\n".join(safe(line) for line in quote.splitlines()))
+    st.caption("The whole page, as extracted. Check the PDF itself too.")
+    st.text("\n".join(safe(line) for line in book.page_text(document, page).splitlines()))
+    if problem:
+        st.warning("This item cannot be confirmed.")
+        st.text(safe(problem))
+        return
+    st.text("CaseLens found the quote on this page. Whether the item says the same as the page"
+            " is for you to judge.")
+    name = st.text_input("Confirmed by (your name)", key="confirm_by")
+    if st.button("I checked this item against the page: confirm", key="item_confirm"):
+        attempt("confirmed", book.confirm, item.id, page, quote, document.sha256, name)
+
+
+def show_add(book, documents):
+    st.subheader("Add an item")
+    if not documents:
+        st.text("Approve a document first.")
+        return
+    document = st.selectbox("Document", list(documents), key="item_document")
+    page = st.number_input("Page, counted from the start of the PDF", 1,
+                           documents[document].pages, 1, key=f"item_page_{document}")
+    quote = st.text_area("Quote from that page, word for word, 8 words or more",
+                         key="item_quote")
+    text = st.text_input("The item, in your own words", key="item_text")
+    st.caption("Case type and device type are for the scene screen. Use the same words each"
+               " time, or 'any'.")
+    case_type = st.text_input("Case type", key="item_case_type")
+    device_type = st.text_input("Device type", key="item_device_type")
+    name = st.text_input("Added by (your name)", key="item_by")
+    if st.button("Add as unverified", key="item_add"):
+        attempt("added", book.add, text=text, document=document, page=page, quote=quote,
+                case_type=case_type, device_type=device_type, actor=name)
+
+
 def show_knowledge(base):
     try:
-        search, sources, record = st.tabs(["Search", "Sources", "Approval log"])
+        search, checklist, sources, record = st.tabs(
+            ["Search", "Checklist", "Sources", "Knowledge base log"])
         with search:
             show_search(base)
+        with checklist:
+            show_checklist(Checklist(base, answers.KEPT_ANSWERS))
         with sources:
             st.dataframe([{
                 "document": d.document, "title": safe(d.title), "version": safe(d.version),
@@ -305,7 +405,7 @@ def show_knowledge(base):
         with record:
             show_entries(base.log.entries(), UTC)
     except TamperError as error:
-        st.error("The knowledge base log failed its check. Nothing is searched.")
+        st.error("The knowledge base log failed its check. Nothing is shown.")
         st.text(safe(error))
 
 

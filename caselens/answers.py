@@ -69,13 +69,18 @@ class Answer:
     summary: str = ""
 
 
+def long_enough(quote):
+    words = normalise(quote).split()
+    return sum(any(c.isalnum() for c in word) for word in words) >= MIN_WORDS
+
+
 def verify(quote, passage):
     """The normalised quote if it counts, or None.
 
     It has to start and end at whole words, so "5 m" is not found in "0.5 m".
     """
     quote = normalise(quote)
-    if sum(any(c.isalnum() for c in word) for word in quote.split()) < MIN_WORDS:
+    if not long_enough(quote):
         return None
     opening, closing = r"\s(\[\"'\u201c\u2018", r".,;:!?)\]\"'\u201d\u2019"
     whole = rf"(?<![^{opening}]){re.escape(quote)}(?=[{closing}]*(?:\s|$))"
