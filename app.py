@@ -25,6 +25,7 @@ from caselens.suggest import (CASE_NOTES, SPEED_NOTES, format_suggestions, sugge
                               suggest_speed)
 from caselens.video import read_frames, read_timed_frames
 
+ADDRESS = "127.0.0.1"
 CLIP_ONLY = "This case holds only a speed clip, so there are no events."
 
 
@@ -417,6 +418,11 @@ def show_label(place, label):
 def main():
     st.set_page_config(page_title="CaseLens", layout="wide")
     st.title("CaseLens")
+    # There is no login, so no other computer or phone may open this.
+    if st.get_option("server.address") != ADDRESS:
+        st.error(f"CaseLens runs on {ADDRESS} only, so nothing is shown. Stop it, then start it"
+                 f" with: streamlit run app.py --server.address {ADDRESS}")
+        return
     label = st.empty()  # filled again once the kind of data is known
     show_label(label, "NO CASE OPEN")
     with st.sidebar:

@@ -77,7 +77,10 @@ because the app user cannot delete them.
 .\.venv\Scripts\streamlit run app.py
 ```
 
-Opens on `127.0.0.1` only. Enter the case folder and a case id, then press
+Opens on `127.0.0.1` only, from whichever folder it is started. If a command option,
+an environment variable or a missing `.streamlit` folder gives it any other address,
+it shows an error and nothing else, because CaseLens has no login. It cannot detect a
+tunnel or proxy on this computer that passes the page on. Enter the case folder and a case id, then press
 **Import this folder**. It shows files and hashes, the timeline, conflicts with
 their sources, the speed verdict and the custody log. It sends no usage
 statistics. If any integrity check fails, findings are withheld.

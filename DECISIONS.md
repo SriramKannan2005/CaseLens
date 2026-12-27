@@ -53,6 +53,7 @@ Choices made while building, with the reason. "You" means the project owner.
 ## M5: screen
 
 - Streamlit usage statistics and the email prompt are turned off; it listens on 127.0.0.1 only.
+  The screen also refuses to show anything if its address is set to anything else.
 - Findings and the speed verdict are withheld when any check fails. The timeline is then
   labelled NOT VERIFIED.
 - Both frame sliders start at 0, so no verdict appears until frames are picked.
