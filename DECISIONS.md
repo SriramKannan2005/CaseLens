@@ -167,3 +167,16 @@ Choices made while building, with the reason. "You" means the project owner.
 - A claim narrower than the measured range is not questioned; the screen says that, with
   these marks, the footage cannot support it (your rule).
 - A new case id does not link to the old custody log. This is stated, not solved.
+
+## Report builder
+
+- One HTML file, so no package is needed; a PDF comes from the browser's print command. The
+  recorded hash covers the HTML only (your rule, stated in the report).
+- Every recorded speed attempt is listed, so choosing only a favourable one would show.
+- A speed result that no longer matches its log entry fails the checks, worded without a
+  cause: file, log or software version (your rule).
+- The commit id says "with uncommitted changes" when the code differs from the commit, and
+  "unknown" without Git or when the code only sits inside another project's repository.
+- The hash is in `file_hash` of a `REPORT` entry; no database change was needed.
+- Custody log times are in UTC, the form that is hashed. Event times use the case's zone.
+- The screen stops offering an earlier report once the case, its log or its checks change.

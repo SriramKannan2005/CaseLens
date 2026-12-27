@@ -16,6 +16,7 @@ from caselens.db import connect
 from caselens.evidence import read_evidence
 from caselens.localtime import local
 from caselens.parse import OWN_EXPERIMENT, CaseError, safe
+from caselens.report import HASH_COVERS, build_report, file_name
 from caselens.review import load_review
 from caselens.speed import (MARK_ERROR_FRAMES, OWN_MARK_ERROR_FRAMES, action_text,
                             check_speed, check_timed_speed)
@@ -161,6 +162,36 @@ def show_speed(review, log, case_dir):
         st.caption(" ".join(SPEED_NOTES))
 
 
+def show_report(conn, log, case_dir, review):
+    """Build a report, and offer it only while the case is as it was when built."""
+    def state():
+        return (log.case_id, case_dir, review.custody[-1].entry_hash if review.custody else "",
+                tuple(review.problems))
+
+    if st.button("Build report", key="build_report"):
+        st.session_state.pop("report", None)
+        try:
+            with st.spinner("Checking everything again and building the report"):
+                made = build_report(conn, log, case_dir, "analyst")
+        except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
+            st.error("No report was built.")
+            st.text(safe(error))
+        else:
+            review.custody = log.inspect()[0]  # include the REPORT entry
+            st.session_state["report"] = (state(), made)
+    offered = st.session_state.get("report")
+    if offered is None or offered[0] != state():
+        return
+    made = offered[1]
+    if not made.passed:
+        st.warning("CHECKS FAILED: this report has no findings.")
+    if not made.recorded:
+        st.warning("NOT RECORDED: the custody log is damaged.")
+    st.download_button("Download report (HTML)", made.data, file_name(log.case_id, made),
+                       "text/html", key="download_report")
+    st.caption(f"SHA-256 {made.sha256}. {HASH_COVERS}")
+
+
 def show_custody(review):
     st.caption("Append-only and hash-chained: tamper-evident, not tamper-proof.")
     st.dataframe([{
@@ -208,6 +239,7 @@ def main():
         if review.problems:
             st.error("Checks failed. No findings are shown.")
             st.text("\n".join(safe(p) for p in review.problems))
+        show_report(conn, log, case_dir, review)
         files, timeline, conflicts, speed, custody = st.tabs(
             ["Files and hashes", "Timeline", "Conflicts", "Speed check", "Custody log"])
         with files:

@@ -260,3 +260,30 @@ def test_no_suggestions_when_a_check_fails(screen, folder, tmp_path, damage):
     screen.run()
     assert any("No findings" in e.value for e in screen.error)
     assert HEADING not in everything(screen) and "new case id" not in everything(screen)
+
+
+def downloads(screen):
+    return screen.get("download_button")
+
+
+def test_a_report_is_offered_once_built_and_recorded(screen, folder):
+    open_case(screen, folder)
+    assert not downloads(screen)
+    screen.button(key="build_report").click().run()
+    assert not screen.exception and len(downloads(screen)) == 1
+    made = screen.session_state["report"][1]
+    assert made.passed and made.sha256 in tables(screen) and "REPORT" in tables(screen)
+    assert any("not a printed PDF" in c.value for c in screen.caption)
+    screen.run()
+    assert len(downloads(screen)) == 1
+
+
+def test_an_earlier_report_is_not_offered_after_a_check_fails(screen, folder):
+    open_case(screen, folder)
+    screen.button(key="build_report").click().run()
+    path = folder / "travel_times.csv"
+    path.write_bytes(path.read_bytes() + b"\n")
+    screen.run()
+    assert not screen.exception and not downloads(screen)
+    screen.button(key="build_report").click().run()
+    assert len(downloads(screen)) == 1 and not screen.session_state["report"][1].passed

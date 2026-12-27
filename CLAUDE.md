@@ -9,7 +9,7 @@ Python 3.11+, MySQL 8, mysql-connector-python, pytest, tzdata, Streamlit, OpenCV
 Build: custody and hashing, one timeline with clock correction, rule-based contradiction typer, speed claim check, one Streamlit screen, evaluation script.
 Then, in this order, one at a time, each planned and approved before building:
 1. Next-evidence suggestions (built).
-2. Report builder: findings, suggestions, sources, hashes, custody result, data label. No findings if a check fails.
+2. Report builder: findings, suggestions, sources, hashes, custody result, data label. No findings if a check fails (built).
 3. Knowledge base with local RAG over approved PDFs in docs/sources, with a scene checklist.
 4. Scene entry screen using verified checklists, recorded in the custody log.
 5. Similar past cases from simulated records only; they may add checklist items, never remove them.

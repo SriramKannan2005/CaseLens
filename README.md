@@ -294,6 +294,32 @@ this way, so do not use converters that set a frame rate, and keep the original 
 clip edited or sent through a messaging app: the stored times may not be real time, and
 CaseLens cannot tell.
 
+## Report
+
+Press **Build report** on the screen, or run:
+
+```powershell
+.\.venv\Scripts\python -m caselens.report data/sample_case --case-id demo-1
+```
+
+This makes one HTML file: checks, files and hashes, clock offsets, findings with their
+source file and line, suggestions, every recorded speed result, the timeline, the custody
+log and the limits. The command saves it in `data/reports`, which Git ignores. It loads
+nothing from outside, runs no scripts and is black and white. To get a PDF, print it from
+the browser. The data label and the software's commit id are at the top of each page.
+
+- **If any check fails**, the report has no findings, suggestions, speed results, offsets
+  or timeline, and every custody log entry is marked `NOT VERIFIED`.
+- Each recorded speed result is worked out again. If one does not match its log entry,
+  that is a failed check. The file, the log or the software version may differ; the
+  report does not say which.
+- Building a report adds a `REPORT` entry with the file's SHA-256 to the custody log. The
+  latest hash shown in the report is from before that entry. **The recorded hash covers
+  the HTML file only, not a printed PDF.**
+- A damaged log accepts no entries, so that report is marked `NOT RECORDED`.
+
+To check a saved report, compare `Get-FileHash <file>` with the `REPORT` entry.
+
 ## Limits
 
 - For own clips, the frame times are the phone's own and are not checked against another
@@ -331,5 +357,6 @@ and what they do and do not show.
 
 ## Proposed only, not built
 
-LLM answers, 3D scene, guide agent, roles, phase gates, report builder, automatic
-tracking, CARLA, optional modules.
+LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic
+tracking, CARLA, optional modules. Planned next: a knowledge base with a scene checklist,
+a scene entry screen, and similar simulated past cases.
