@@ -19,6 +19,8 @@ from caselens.parse import OWN_EXPERIMENT, CaseError, safe
 from caselens.review import load_review
 from caselens.speed import (MARK_ERROR_FRAMES, OWN_MARK_ERROR_FRAMES, action_text,
                             check_speed, check_timed_speed)
+from caselens.suggest import (CASE_NOTES, SPEED_NOTES, format_suggestions, suggest_pair,
+                              suggest_speed)
 from caselens.video import read_frames, read_timed_frames
 
 CLIP_ONLY = "This case holds only a speed clip, so there are no events."
@@ -85,8 +87,11 @@ def show_conflicts(review):
              if show_all or f.label != NONE]
     if not shown:
         st.text("No conflicts or gaps among the compared pairs.")
+    if any(f.label in (GAP, SOFT) for f in shown):
+        st.caption(" ".join(CASE_NOTES))
     for finding in shown:
-        st.text(format_finding(finding, review.zone))
+        advice = format_suggestions(suggest_pair(finding, review.offsets))
+        st.text(format_finding(finding, review.zone) + (f"\n\n{advice}" if advice else ""))
 
 
 @st.cache_data(show_spinner=False, max_entries=2)
@@ -150,6 +155,10 @@ def show_speed(review, log, case_dir):
         return
     st.subheader(recorded[1].verdict)
     st.text(recorded[1].reason)
+    advice = format_suggestions(suggest_speed(recorded[1], check))
+    if advice:
+        st.text(advice)
+        st.caption(" ".join(SPEED_NOTES))
 
 
 def show_custody(review):

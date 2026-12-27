@@ -19,6 +19,12 @@ MARK_ERROR_FRAMES = 1  # simulated video
 OWN_MARK_ERROR_FRAMES = 2  # own experiment clips
 KMH_PER_MS = 3.6
 
+# Why a result is UNDETERMINED.
+NOT_LATER = "the second frame is not after the first"
+FEW_FRAMES = "too few frames"
+NO_SPARE_FRAMES = "no spare frames at an end of the clip"
+PARTIAL = "partial overlap"
+
 
 @dataclass(frozen=True)
 class SpeedResult:
@@ -27,6 +33,9 @@ class SpeedResult:
     high: float | None
     frames: int
     reason: str
+    cause: str | None = None  # one of the four above, only when UNDETERMINED
+    shortest: float | None = None  # seconds between the marks
+    longest: float | None = None
 
 
 def check_speed(start_frame, end_frame, fps, distance_m, distance_error_m,
@@ -66,27 +75,32 @@ def _judge(frames, frame_error, seconds, distance_m, distance_error_m,
     if frames <= frame_error:
         return SpeedResult("UNDETERMINED", None, None, frames,
                            f"{frames} frames between the marks is too few: more than"
-                           f" {frame_error} are needed to give a speed range.")
+                           f" {frame_error} are needed to give a speed range.",
+                           NOT_LATER if frames <= 0 else FEW_FRAMES)
 
     limits = seconds()
     if limits is None:
         margin = frame_error // 2
         return SpeedResult("UNDETERMINED", None, None, frames,
                            f"The clip needs at least {margin} frames before the first mark"
-                           f" and {margin} after the second to give a speed range.")
+                           f" and {margin} after the second to give a speed range.",
+                           NO_SPARE_FRAMES)
     shortest, longest = limits
     low = (distance_m - distance_error_m) / longest * KMH_PER_MS
     high = (distance_m + distance_error_m) / shortest * KMH_PER_MS
     claim = f"the claimed {claim_low_kmh:.1f} to {claim_high_kmh:.1f} km/h"
+    cause = None
     if claim_low_kmh <= low and high <= claim_high_kmh:
         verdict, rule = "SUPPORTED", f"the whole range is inside {claim}"
     elif high < claim_low_kmh or low > claim_high_kmh:
         verdict, rule = "CONTRADICTED", f"the range does not overlap {claim}"
     else:
+        cause = PARTIAL
         verdict, rule = "UNDETERMINED", f"the range only partly overlaps {claim}"
     return SpeedResult(verdict, low, high, frames,
                        f"The average speed between the two marks was {low:.1f} to"
-                       f" {high:.1f} km/h; {rule}.")
+                       f" {high:.1f} km/h; {rule}.",
+                       cause, shortest, longest)
 
 
 def action_text(start_frame, end_frame, result, own=False):

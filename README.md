@@ -192,6 +192,21 @@ Exactly `T` counts as enough time. Before showing anything, the custody log and
 every recorded file are re-checked, and the stored events are compared with the
 files. If any check fails, no findings are shown.
 
+### Suggestions
+
+Under each `GAP` and `SOFT` pair, and each recorded `UNDETERMINED` speed result, the
+screen lists evidence or measurements that **could** help settle it, and why. They come
+from fixed rules in `caselens/suggest.py`, using the records and numbers behind the
+result. They may not settle it and could point either way. They are not stored, and none
+are shown when a custody or file check fails.
+
+- Every missing item of a `GAP` is named, not only the first.
+- A time range is **wide** when it is a "within" range longer than 10 s. A record on the
+  reference clock still has a 10 s range, because the 5 s reading error of each clock is
+  assumed and cannot be narrowed. A single moment or a "throughout" period is never wide.
+- New evidence changes the case files, so it needs a new case id. The new case has its own
+  custody log, which **does not link** to the old one.
+
 ## Speed check
 
 A fixed camera sees two road marks a known distance apart. You pick the frame at

@@ -143,3 +143,27 @@ Choices made while building, with the reason. "You" means the project owner.
   neighbours the answer is UNDETERMINED, since assuming their times would assume a rate.
 - Own results are logged as `OWN SPEED` and reported in their own section of EVALUATION.md.
 - Fixed on the way: the import report showed the video's file name as the case name.
+
+## Added scope (approved 27 December 2026)
+
+- Five features may now be built, in this order: next-evidence suggestions, report builder,
+  knowledge base with scene checklist, scene entry screen, similar simulated past cases.
+- The report builder was "proposed only" before. Everything else on that list stays there.
+- The knowledge base (feature 3) may use a local model through Ollama, over PDFs you
+  approve. This replaces "no LLM". The other features use rules only.
+- Each feature is planned, approved, built, tested and pushed before the next.
+
+## Next-evidence suggestions
+
+- Worked out from the records, offsets and numbers behind a result, not its wording. Shown
+  on the screen only, not stored, and withheld when any check fails.
+- "Wide" means a "within" range over 10 s, because the reference clock's own reading error
+  leaves 10 s. Shorter ranges, single moments and "throughout" periods are never asked to
+  be narrowed (your rule; the 10 s limit is my definition).
+- More shared events cannot narrow a corrected time: the offset range runs from the smallest
+  to the largest difference, so it only grows. A second one is suggested only as a check.
+- The travel time advice gives no thresholds and says to re-measure without looking at the
+  result, so that nobody measures towards an answer (your rule).
+- A claim narrower than the measured range is not questioned; the screen says that, with
+  these marks, the footage cannot support it (your rule).
+- A new case id does not link to the old custody log. This is stated, not solved.

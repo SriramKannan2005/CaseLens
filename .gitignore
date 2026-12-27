@@ -6,6 +6,7 @@
 # Data, case files and database dumps
 data/
 cases/
+docs/sources/
 *.sql.gz
 *.dump
 *dump*.sql

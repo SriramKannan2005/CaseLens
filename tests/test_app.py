@@ -212,3 +212,51 @@ def test_times_are_shown_in_utc_when_the_checks_fail(screen, folder):
     path.write_bytes(path.read_bytes() + b"\n")
     screen.run()
     assert "from (UTC)" in tables(screen) and "Kolkata" not in tables(screen)
+
+
+HEADING = "Could help settle this. It may not, and it could point either way."
+
+
+def test_suggestions_are_shown_under_gaps_and_soft_pairs_only(screen, folder):
+    open_case(screen, folder)
+    screen.checkbox(key="show_all").check().run()
+    blocks = [t.value for t in screen.text if "  rule: " in t.value]
+    for block in blocks:
+        assert (HEADING in block) == block.startswith(("GAP", "SOFT")), block
+    assert any(HEADING in b for b in blocks)
+    notes = [c.value for c in screen.caption if "new case id" in c.value]
+    assert len(notes) == 1 and "does not link" in notes[0] and "5 s" in notes[0]
+
+
+def test_an_undetermined_speed_shows_suggestions_only_once_recorded(screen, folder):
+    open_case(screen, folder)
+    before = texts(screen)
+    assert "Check the two picked frames" not in before
+    screen.button(key="check_speed").click().run()  # both sliders at 0
+    assert verdicts(screen) == ["UNDETERMINED"]
+    assert "Check the two picked frames" in texts(screen)
+
+
+def test_a_firm_speed_result_shows_no_suggestion(screen, tmp_path):
+    open_case(screen, write_own_case(tmp_path / "own"))
+    screen.slider(key="start_frame").set_value(2)
+    screen.slider(key="end_frame").set_value(12)
+    screen.run()
+    screen.button(key="check_speed").click().run()
+    assert verdicts(screen) == ["SUPPORTED"] and HEADING not in texts(screen)
+
+
+@pytest.mark.parametrize("damage", ["file", "log"])
+def test_no_suggestions_when_a_check_fails(screen, folder, tmp_path, damage):
+    open_case(screen, folder)
+    screen.button(key="check_speed").click().run()
+    assert HEADING in texts(screen)
+    if damage == "file":
+        path = folder / "travel_times.csv"
+        path.write_bytes(path.read_bytes() + b"\n")
+    else:
+        for anchor in (tmp_path / "anchors").iterdir():
+            anchor.unlink()
+    screen.run()
+    assert any("No findings" in e.value for e in screen.error)
+    assert HEADING not in everything(screen) and "new case id" not in everything(screen)
