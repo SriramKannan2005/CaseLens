@@ -13,6 +13,7 @@ Then, in this order, one at a time, each planned and approved before building:
 3. Knowledge base over approved PDFs in docs/sources: 3a sources and search (built), 3b answers with verified quotes (built), 3c scene checklist (built).
 4. Scene entry screen using verified checklists, recorded in the custody log (built).
 5. Similar past cases from simulated records only; they may add checklist items, never remove them.
+Before 5: a screen redesign (approved): home screen with a demo case, overview, steps, timeline chart, conflict cards. Streamlit only, no new packages, and no change to analysis, custody or checking logic. The demo works without Ollama. The data label stays in view on every screen, failed checks withhold findings everywhere, and no wording or colour suggests who is at fault.
 Proposed only, do not build: LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic tracking, CARLA, optional modules.
 
 ## Rules

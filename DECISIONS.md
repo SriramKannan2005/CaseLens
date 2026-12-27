@@ -258,3 +258,11 @@ Decided for part 3b (your rules):
   original file name is not recorded either, since phones put dates in it.
 - Scene entries are not timeline events: their time is when they were typed.
 - `software_version` moved to its own module to avoid an import loop.
+
+## Screen redesign
+
+- The data label sticks to the top while scrolling, with a hazard-tape edge, so its meaning
+  does not depend on colour alone.
+- No colour is given to HARD, SOFT or GAP: a colour could suggest that someone is at fault.
+- The theme uses fonts already on the computer. Nothing is loaded from the internet.
+- The page's own style is fixed text. Text from a case file is never put into HTML.

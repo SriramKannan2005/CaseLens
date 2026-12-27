@@ -7,3 +7,22 @@ showEmailPrompt = false
 address = "127.0.0.1"
 # Megabytes. Only scene photos are uploaded, and they stay on this computer.
 maxUploadSize = 20
+
+[client]
+toolbarMode = "viewer"  # no Deploy button: CaseLens runs on this computer only
+
+# Nothing here is loaded from the internet. Bahnschrift comes with Windows.
+[theme]
+base = "light"
+primaryColor = "#1F5A6B"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EDF2F4"
+textColor = "#16252C"
+borderColor = "#C3D0D5"
+baseRadius = "small"
+headingFont = "Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif"
+metricValueFontSize = "1.7rem"
+
+[theme.sidebar]
+backgroundColor = "#E3EBEE"
+secondaryBackgroundColor = "#FFFFFF"
