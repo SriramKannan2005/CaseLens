@@ -1,16 +1,22 @@
-"""What the home screen needs: a demo case, and the cases that can be opened.
+"""For the home screen and the overview: a demo case, the known cases, and a case's counts.
 
 The demo is made by the case generator and stored by the real import code, so
 everything shown about it was worked out from its files.
 """
 
 import uuid
+from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from caselens import importer
+from caselens.checklist import NOT_NOTHING
+from caselens.contradictions import GAP, HARD, SOFT
 from caselens.custody import KNOWLEDGE_LOG, CustodyLog
 from caselens.generate import generate_case
+from caselens.parse import OWN_EXPERIMENT
+from caselens.scene import NOT_MARKED
 
 DEMOS = Path(__file__).resolve().parent.parent / "data" / "demo"
 DEMO_SEED = 1  # the same made-up case each time, under a new case id
@@ -46,3 +52,50 @@ def check_new(conn, case_id):
         raise ValueError(f"the case id {KNOWLEDGE_LOG} is reserved for the knowledge base")
     if CustodyLog(conn, case_id, importer.ANCHOR_DIR).inspect()[0]:
         raise ValueError(f"case {case_id} is already in use; open it, or choose another id")
+
+
+@dataclass(frozen=True)
+class Fact:
+    label: str
+    value: str
+    note: str = ""
+
+
+WITHHELD = "Withheld"
+PAIRS = {HARD: "Pairs of records that cannot both be correct. It does not say which is wrong.",
+         SOFT: "Pairs that fit for only some of the possible times.",
+         GAP: "Pairs that could not be compared, because a time or travel time is unknown."}
+
+
+def overview(review):
+    """Counts from a review that was already checked. A failed check withholds them all."""
+    counts = Counter(f.label for f in review.findings)
+    values = [("Events", len(review.events), ""),
+              ("Sources", len({e.source_file for e in review.events}), "")]
+    values += [(label, counts[label], note) for label, note in PAIRS.items()]
+    if review.problems:
+        facts = [Fact(label, WITHHELD) for label, _, _ in values]
+        return facts + [Fact("Unmarked scene items", WITHHELD),
+                        Fact("Custody and file checks", "FAILED", "The reasons are listed below.")]
+    if not review.imported:
+        facts = [Fact(label, "Not yet", "No evidence imported.") for label, _, _ in values]
+    elif review.data_label == OWN_EXPERIMENT:
+        facts = [Fact(label, "None", "Speed clip only.") for label, _, _ in values]
+    else:
+        facts = [Fact(label, str(value), note) for label, value, note in values]
+    return facts + [_unmarked(review), Fact(
+        "Custody and file checks", "Passed", "Checked just now. Tamper-evident, not tamper-proof.")]
+
+
+def _unmarked(review):
+    label = "Unmarked scene items"
+    if review.data_label == OWN_EXPERIMENT:
+        return Fact(label, "None", "Speed clip only.")
+    if review.scene is None:
+        return Fact(label, "No scene", "No scene record was started.")
+    rows = review.scene.rows
+    if not rows:
+        return Fact(label, "No items", f"No verified checklist items were listed. {NOT_NOTHING}")
+    unmarked = sum(r.status == NOT_MARKED for r in rows)
+    return Fact(label, f"{unmarked} of {len(rows)}",
+                "It does not say whether the work was done.")

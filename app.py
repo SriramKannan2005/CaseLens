@@ -19,7 +19,7 @@ from caselens.evidence import read_evidence
 from caselens.localtime import UTC, local
 from caselens.parse import OWN_EXPERIMENT, CaseError, safe
 from caselens.report import HASH_COVERS, build_report, file_name
-from caselens.review import load_review
+from caselens.review import NO_EVIDENCE, NOT_VERIFIED, load_review
 from caselens.speed import (MARK_ERROR_FRAMES, OWN_MARK_ERROR_FRAMES, action_text,
                             check_speed, check_timed_speed)
 from caselens.suggest import (CASE_NOTES, SPEED_NOTES, format_suggestions, suggest_pair,
@@ -40,6 +40,11 @@ div:has(> .st-key-data_label), .st-key-data_label {
   content: ""; position: absolute; inset: 0 auto 0 0; width: 1.5rem;
   background: repeating-linear-gradient(135deg, #16252C 0 8px, #F7D775 8px 16px);
 }
+.st-key-overview {
+  background: #EDF2F4; border-left: 4px solid #1F5A6B; padding: 1rem 1.25rem;
+}
+[data-testid="stCaptionContainer"] { color: #44575F; opacity: 1; }
+[data-testid="stCaptionContainer"] p { color: #44575F; }
 .st-key-data_label p { color: #16252C; }
 </style>"""
 CLIP_ONLY = "This case holds only a speed clip, so there are no events."
@@ -137,6 +142,16 @@ def show_import(conn, log):
             open_case(log.case_id, case_dir)
             note("success", f"Imported {result.events} events.")
         st.rerun()
+
+
+def show_overview(review):
+    facts = cases.overview(review)
+    pairs = [f for f in facts if f.label in cases.PAIRS]
+    with st.container(key="overview"):
+        for row in ([f for f in facts if f not in pairs], pairs):
+            for column, fact in zip(st.columns(4), row):
+                column.metric(fact.label, fact.value)
+                column.caption(fact.note)
 
 
 def show_files(review):
@@ -665,6 +680,8 @@ def main():
                 st.caption("Case folder")
                 st.text(safe(case_dir))
             st.button("Close case", key="close_case", on_click=close_case)
+    if case_id:
+        show_label(label, NOT_VERIFIED)  # until the checks below have run
     if library:
         show_label(label, "KNOWLEDGE BASE: approved reference documents, not case evidence")
     try:
@@ -685,6 +702,7 @@ def main():
         log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
         review = load_review(conn, log, case_dir)
         if review.empty and not log.inspect()[1]:
+            show_label(label, NO_EVIDENCE.upper())
             st.info("No evidence imported for this case id yet. Start a scene record, or import"
                     " a case folder.")
             show_scene(log, review)
@@ -694,6 +712,7 @@ def main():
                 show_custody(review)
             return
         show_label(label, review.data_label)
+        show_overview(review)
         if review.problems:
             st.error("Checks failed. No findings are shown.")
             st.text("\n".join(safe(p) for p in review.problems))

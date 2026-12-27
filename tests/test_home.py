@@ -113,6 +113,7 @@ def test_the_wrong_folder_withholds_findings_and_says_what_to_do(home, tmp_path)
 def test_a_new_scene_opens_an_empty_case_that_says_what_to_do_next(home):
     new_case(home, f"test-{uuid.uuid4().hex}")
     assert not home.error and "No evidence imported" in shown(home)
+    assert home.warning[0].value.startswith("NO EVIDENCE IMPORTED")  # the case is open
     keys = {b.key for b in home.button}
     assert {"scene_start", "import"} <= keys
 

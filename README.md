@@ -93,8 +93,10 @@ The home screen has three ways in:
 - **New scene** opens a new case id, where you can start a scene record, press **Import this
   folder**, or do both.
 
-An open case shows files and hashes, the timeline, conflicts with their sources, the speed
-verdict, the scene record and the custody log. If any integrity check fails, findings are
+An open case starts with an overview: events, sources, the number of HARD, SOFT and GAP
+pairs, unmarked scene items, and whether the custody and file checks passed. If a check
+fails, every number says "Withheld". Below it are files and hashes, the
+timeline, conflicts with their sources, the speed verdict, the scene record and the custody log. If any integrity check fails, findings are
 withheld. Reloading the page in the browser closes the case; open it again from the list.
 
 ## Simulated case

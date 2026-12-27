@@ -272,3 +272,7 @@ Decided for part 3b (your rules):
   code. A demo case's folder has a fixed place, so it can be filled in.
 - A new scene refuses an id that already has log entries, so that it cannot open another
   case by mistake.
+- The overview only counts what the checked review already holds. After a failed check even
+  the number of events is withheld there.
+- It never shows "0 of 0" scene items, which would read as finished work: it says that there
+  is no scene, or no items.
