@@ -10,7 +10,8 @@ import mysql.connector
 import streamlit as st
 
 from caselens import answers, config, importer, knowledge, ollama
-from caselens.checklist import Checklist, format_checklist
+from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, Checklist, format_checklist,
+                                type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
@@ -343,7 +344,8 @@ def show_confirm(book, waiting, documents):
     page = st.number_input("Page, counted from the start of the PDF", 1, document.pages,
                            min(item.page, document.pages), key=f"confirm_page_{key}")
     quote = st.text_area("Quote", item.quote, key=f"confirm_quote_{key}")
-    problem = book.quote_problem(document, page, quote)
+    problem = (type_problem(item.case_type, item.device_type)
+               or book.quote_problem(document, page, quote))
     words, source = st.columns(2)
     with words:
         st.caption("The item, in its author's own words")
@@ -376,14 +378,15 @@ def show_add(book, documents):
     quote = st.text_area("Quote from that page, word for word, 8 words or more",
                          key="item_quote")
     text = st.text_input("The item, in your own words", key="item_text")
-    st.caption("Case type and device type are for the scene screen. Use the same words each"
-               " time, or 'any'.")
-    case_type = st.text_input("Case type", key="item_case_type")
-    device_type = st.text_input("Device type", key="item_device_type")
+    st.caption("Case type and device type are for the scene screen. 'any' is for an item that"
+               " always applies.")
+    case_type = st.selectbox("Case type", (*CASE_TYPES, ANY), index=None, key="item_case_type")
+    device_type = st.selectbox("Device type", (*DEVICE_TYPES, ANY), index=None,
+                               key="item_device_type")
     name = st.text_input("Added by (your name)", key="item_by")
     if st.button("Add as unverified", key="item_add"):
         attempt("added", book.add, text=text, document=document, page=page, quote=quote,
-                case_type=case_type, device_type=device_type, actor=name)
+                case_type=case_type or "", device_type=device_type or "", actor=name)
 
 
 def show_knowledge(base):

@@ -236,4 +236,6 @@ Decided for part 3b (your rules):
 - Withdrawing was added beyond the plan: a verified item found to be wrong needs a way off
   the list. The log keeps everything, and names the item, so a damaged withdrawal does not
   bring it back.
-- Case and device types are free words, not a fixed list, because a list would be invented.
+- Case and device types were free words at first. They are now fixed lists approved by the
+  owner, so an item cannot be missed at a scene over a spelling. Records from before are never
+  rewritten: a type not on the list makes its item unverified, and no near match is guessed.

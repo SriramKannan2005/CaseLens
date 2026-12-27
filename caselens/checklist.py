@@ -27,7 +27,14 @@ from caselens.parse import has_control_characters, safe
 
 ADD, CONFIRM, WITHDRAW = "KB_ITEM_ADD", "KB_ITEM_CONFIRM", "KB_ITEM_WITHDRAW"
 ABOUT_ITEM = re.compile(r"items/([0-9a-f]{16})/[^/]+")
-MAX_TEXT, MAX_TYPE, MAX_NAME = 500, 64, 128
+MAX_TEXT, MAX_NAME = 500, 128
+
+# Removing or renaming a value makes the items that use it unverified.
+CASE_TYPES = ("road incident", "theft or burglary", "assault", "online fraud",
+              "unauthorised access", "data theft or leak", "other")
+DEVICE_TYPES = ("mobile phone", "computer", "storage device", "camera or video recorder",
+                "vehicle unit or dashcam", "network device", "online or cloud account", "other")
+ANY = "any"  # for items that always apply
 
 NONE_VERIFIED = "no verified checklist items"
 NOT_NOTHING = "This does not mean that there is nothing to do."
@@ -65,6 +72,15 @@ def _plain(value, name, limit):
     if not value or len(value) > limit or has_control_characters(value):
         raise ValueError(f"{name} must be 1 to {limit} ordinary characters")
     return value
+
+
+def type_problem(case_type, device_type):
+    """Why these types cannot be used, or None. A near match is never guessed."""
+    for name, value, allowed in (("case type", case_type, CASE_TYPES),
+                                 ("device type", device_type, DEVICE_TYPES)):
+        if value != ANY and value not in allowed:
+            return f"the {name} {value!r} is not on the list"
+    return None
 
 
 class Checklist:
@@ -133,6 +149,10 @@ class Checklist:
                     state.problems.append(f"{error}. That confirmation does not count")
                     continue
                 item = self._confirmed(item, confirmed, found, by_hash, current)
+            problem = type_problem(item.case_type, item.device_type)
+            if problem:
+                item = replace(item, verified=False, why=f"{problem}; withdraw this item and"
+                                                         " add it again")
             state.items.append(item)
         return state
 
@@ -153,8 +173,10 @@ class Checklist:
         """Write an unverified item. Return its id."""
         actor = _plain(actor, "your name", MAX_NAME)
         text = _plain(text, "the item", MAX_TEXT)
-        case_type = _plain(case_type, "the case type", MAX_TYPE).lower()
-        device_type = _plain(device_type, "the device type", MAX_TYPE).lower()
+        case_type, device_type = case_type.strip().lower(), device_type.strip().lower()
+        problem = type_problem(case_type, device_type)
+        if problem:
+            raise ValueError(problem)
         source = self._current().get(document)
         if source is None:
             raise ValueError(f"{document} is not an approved document")
@@ -178,6 +200,9 @@ class Checklist:
         item = self._find(identifier)
         if item.verified:
             raise ValueError("this item is already verified")
+        problem = type_problem(item.case_type, item.device_type)
+        if problem:
+            raise ValueError(problem)
         source = self._current()[item.document]
         if source.sha256 != document_sha256:
             raise ValueError("the document has changed since it was shown; look at it again")

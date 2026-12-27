@@ -5,7 +5,9 @@ import json
 
 import pytest
 
-from caselens.checklist import INCOMPLETE, NONE_VERIFIED, Checklist, format_checklist
+from caselens import checklist
+from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
+                                Checklist, format_checklist)
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
 from caselens.knowledge import KnowledgeBase
@@ -40,7 +42,7 @@ def book(log, tmp_path):
 
 def add(book, **changes):
     return book.add(**{**dict(text="Use paper for wet things", document="guide", page=2,
-                              quote=PAPER, case_type="Burglary", device_type="any",
+                              quote=PAPER, case_type="Theft or burglary", device_type="any",
                               actor="Asha"), **changes})
 
 
@@ -64,7 +66,7 @@ def test_a_new_item_is_unverified_and_keeps_its_types(book, log):
     item = only(book)
     assert (item.id, item.verified, item.why) == (identifier, False, "not confirmed yet")
     assert (item.text, item.page, item.quote) == ("Use paper for wet things", 2, PAPER)
-    assert (item.case_type, item.device_type) == ("burglary", "any")  # capitals do not matter
+    assert (item.case_type, item.device_type) == ("theft or burglary", "any")  # capitals do not matter
     assert (item.added_by, item.confirmed_by) == ("Asha", None)
     assert log.entries()[-1].action == "KB_ITEM_ADD"
 
@@ -72,7 +74,8 @@ def test_a_new_item_is_unverified_and_keeps_its_types(book, log):
 @pytest.mark.parametrize("change, word", [
     ({"text": " "}, "item"), ({"text": "x" * 501}, "item"), ({"text": "a\u202eb"}, "item"),
     ({"case_type": ""}, "case type"), ({"device_type": " "}, "device type"),
-    ({"device_type": "x" * 65}, "device type"), ({"actor": ""}, "name"),
+    ({"device_type": "x" * 65}, "device type"),
+    ({"case_type": "burglary"}, "case type"), ({"device_type": "mobile"}, "device type"), ({"actor": ""}, "name"),
     ({"document": "other"}, "not an approved"), ({"page": 3}, "no page"), ({"page": 0}, "no page"),
     ({"page": 1}, "not on page 1"),
     ({"quote": "Package each wet item in plastic, never in paper."}, "not on page 2"),
@@ -88,8 +91,8 @@ def test_a_bad_item_is_refused(book, log, change, word):
 def test_the_same_item_cannot_be_added_twice(book):
     add(book)
     with pytest.raises(ValueError, match="already"):
-        add(book, case_type="BURGLARY ")
-    add(book, case_type="theft")
+        add(book, case_type="THEFT OR BURGLARY ")
+    add(book, case_type="assault")
     assert len(book.read().items) == 2
 
 
@@ -124,6 +127,36 @@ def test_a_verified_item_is_not_confirmed_again(book):
     confirm(book, identifier)
     with pytest.raises(ValueError, match="already"):
         confirm(book, identifier)
+
+
+# Fixed lists
+
+def test_the_lists_are_the_approved_ones():
+    assert CASE_TYPES == ("road incident", "theft or burglary", "assault", "online fraud",
+                          "unauthorised access", "data theft or leak", "other")
+    assert DEVICE_TYPES == ("mobile phone", "computer", "storage device",
+                            "camera or video recorder", "vehicle unit or dashcam",
+                            "network device", "online or cloud account", "other")
+    assert ANY == "any"
+
+
+@pytest.mark.parametrize("name, old", [("CASE_TYPES", "burglary"), ("DEVICE_TYPES", "mobile")])
+def test_an_item_from_before_the_lists_is_unverified_and_not_guessed(
+        book, log, monkeypatch, name, old):
+    field = {"CASE_TYPES": "case_type", "DEVICE_TYPES": "device_type"}[name]
+    with monkeypatch.context() as before:
+        before.setattr(checklist, name, (old,) + getattr(checklist, name))
+        identifier = add(book, **{field: old})
+        confirm(book, identifier)
+        assert only(book).verified
+    count, item = len(log.entries()), only(book)
+    assert not item.verified and "is not on the list" in item.why and old in item.why
+    assert getattr(item, field) == old  # kept as it was written
+    with pytest.raises(ValueError, match="is not on the list"):
+        confirm(book, identifier)
+    assert len(log.entries()) == count and NONE_VERIFIED in format_checklist([item])
+    book.withdraw(identifier, "Ravi")
+    assert book.read().items == []
 
 
 # New versions
@@ -224,5 +257,5 @@ def test_verified_items_are_shown_with_source_and_the_incomplete_warning(book):
     text = format_checklist(book.read().items)
     assert NONE_VERIFIED not in text and INCOMPLETE in text
     for part in ("Use paper for wet things", PAPER, "Scene guide, version 1, page 2",
-                 "case type: burglary", "device type: any", "confirmed by Ravi", "UTC"):
+                 "case type: theft or burglary", "device type: any", "confirmed by Ravi", "UTC"):
         assert part in text

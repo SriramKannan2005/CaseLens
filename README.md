@@ -413,8 +413,13 @@ page, quote (8 words or more), case type and device type.
 - Only verified items are listed as the checklist. If there are none it says "no verified
   checklist items. This does not mean that there is nothing to do." Every list says that it
   may be incomplete.
-- Case and device types are free words, with capitals ignored. `any` is for items that
-  always apply.
+- Case type is one of: road incident, theft or burglary, assault, online fraud, unauthorised
+  access, data theft or leak, other. Device type is one of: mobile phone, computer, storage
+  device, camera or video recorder, vehicle unit or dashcam, network device, online or cloud
+  account, other. `any` is for items that always apply.
+- An older item whose type is not on these lists keeps its words and records but becomes
+  unverified. CaseLens does not guess that "mobile" means "mobile phone": withdraw the item,
+  add it again and confirm it.
 - A wrong item can be withdrawn. Its records stay in the log.
 
 ### Testing on questions

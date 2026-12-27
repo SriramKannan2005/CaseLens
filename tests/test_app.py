@@ -367,6 +367,14 @@ def test_a_missing_model_is_reported_and_search_still_works(library, monkeypatch
     assert "Ollama is not running" in texts(library)
 
 
+def fill_item(screen, case_type):
+    for key, value in (("text", "Take pictures first"), ("by", "Asha")):
+        screen.text_input(key=f"item_{key}").set_value(value)
+    for key, value in (("case_type", case_type), ("device_type", "any")):
+        assert screen.selectbox(key=f"item_{key}").value is None  # nothing is preselected
+        screen.selectbox(key=f"item_{key}").set_value(value)
+
+
 def test_a_checklist_item_is_added_then_confirmed_beside_its_quote(
         library, tmp_path, monkeypatch):
     screen = library
@@ -376,9 +384,7 @@ def test_a_checklist_item_is_added_then_confirmed_beside_its_quote(
     assert "no verified checklist items" in texts(screen)
     assert "may be incomplete" in texts(screen)
     approve_guide(screen)
-    for key, value in (("text", "Take pictures first"), ("case_type", "burglary"),
-                       ("device_type", "any"), ("by", "Asha")):
-        screen.text_input(key=f"item_{key}").set_value(value)
+    fill_item(screen, "theft or burglary")
     screen.text_area(key="item_quote").set_value(FIRST)
     screen.button(key="item_add").click().run()
     assert not screen.exception and not screen.error
@@ -402,9 +408,7 @@ def test_an_item_cannot_be_confirmed_while_its_quote_is_not_on_the_page(
     (tmp_path / "sources" / "guide.pdf").write_bytes(pdf_bytes([FIRST]))
     screen.run()
     approve_guide(screen)
-    for key, value in (("text", "Take pictures first"), ("case_type", "any"),
-                       ("device_type", "any"), ("by", "Asha")):
-        screen.text_input(key=f"item_{key}").set_value(value)
+    fill_item(screen, "any")
     screen.text_area(key="item_quote").set_value(FIRST)
     screen.button(key="item_add").click().run()
     edited = next(a for a in screen.text_area if a.key.startswith("confirm_quote"))
