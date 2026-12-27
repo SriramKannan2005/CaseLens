@@ -113,3 +113,12 @@ Choices made while building, with the reason. "You" means the project owner.
 - The key holds the true gap and travel time and no label. Travel is possible when the
   true gap is at least the travel time. `SOFT` and `GAP` both count as no firm answer.
 - Uncorrected clocks are left out of this set: offsets of minutes swamp a 60 s margin.
+
+## Speed rule for real footage (decided 27 December 2026)
+
+- **+/-2 frames per mark will be the main speed rule for real footage.** This was decided
+  before any real footage was recorded, so no real result influenced it.
+- Simulated results keep +/-1 as the main rule, with +/-2 reported beside it.
+- Not built yet: the screen applies +/-1 to every video, and CaseLens accepts only cases
+  marked as simulated.
+- numpy is an approved dependency. It is installed with OpenCV.
