@@ -58,11 +58,11 @@ def add_item(book, text, device_type="any", confirmed=True):
 
 def open_case(case_dir="none", imported=False):
     screen = AppTest.from_file(APP, default_timeout=60).run()
-    screen.sidebar.text_input(key="case_dir").set_value(str(case_dir))
-    screen.sidebar.text_input(key="case_id").set_value(f"test-{uuid.uuid4().hex}")
-    screen.run()
+    screen.text_input(key="new_id").set_value(f"test-{uuid.uuid4().hex}")
+    screen.button(key="new_scene").click().run()
+    screen.text_input(key="case_dir").set_value(str(case_dir)).run()
     if imported:
-        screen.sidebar.button(key="import").click().run()
+        screen.button(key="import").click().run()
     assert not screen.exception
     return screen
 
@@ -142,7 +142,7 @@ def test_evidence_is_imported_after_the_scene(book, tmp_path):
     generate_case(tmp_path / "case", seed=1)
     screen = open_case(tmp_path / "case")
     start(screen)
-    screen.sidebar.button(key="import").click().run()
+    screen.button(key="import").click().run()
     assert not screen.exception and not screen.error
     assert "No evidence imported" not in shown(screen)
     assert "HARD  subject P1" in shown(screen) and "SCENE_LIST" in shown(screen)

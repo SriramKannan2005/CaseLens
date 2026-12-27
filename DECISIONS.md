@@ -266,3 +266,9 @@ Decided for part 3b (your rules):
 - No colour is given to HARD, SOFT or GAP: a colour could suggest that someone is at fault.
 - The theme uses fonts already on the computer. Nothing is loaded from the internet.
 - The page's own style is fixed text. Text from a case file is never put into HTML.
+- The demo is generated and imported on each press by the existing generator and import code.
+  Nothing about it is written by hand, and the answer key is not read by the screen.
+- The folder of a case is asked for, not stored: recording it would have changed the custody
+  code. A demo case's folder has a fixed place, so it can be filled in.
+- A new scene refuses an id that already has log entries, so that it cannot open another
+  case by mistake.

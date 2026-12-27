@@ -9,7 +9,7 @@ import hashlib
 import mysql.connector
 import streamlit as st
 
-from caselens import answers, config, importer, knowledge, ollama, scene
+from caselens import answers, cases, config, importer, knowledge, ollama, scene
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -45,18 +45,98 @@ div:has(> .st-key-data_label), .st-key-data_label {
 CLIP_ONLY = "This case holds only a speed clip, so there are no events."
 
 
-def run_import(conn, log, case_dir):
+def note(kind, *lines):
+    """Keep a message for the next run, which shows the state after the change."""
+    st.session_state["notes"] = (kind, lines)
+
+
+def show_notes():
+    kind, lines = st.session_state.pop("notes", (None, ()))
+    if kind:
+        getattr(st, kind)(lines[0])  # fixed words; the rest may hold text from files
+        for line in lines[1:]:
+            st.text(safe(line))
+
+
+def open_case(case_id, case_dir):
+    close_case()
+    st.session_state["case"] = (case_id, str(case_dir))
+
+
+def close_case():
+    for key in ("case", "speed", "report"):
+        st.session_state.pop(key, None)
+
+
+def importing(action, *args):
+    """Run an import. Return its result, or None after noting why it failed."""
     try:
-        result = importer.import_case(conn, log, case_dir, "analyst")
+        with st.spinner("Checking every file, then storing the events"):
+            return action(*args)
     except CaseError as error:
-        st.error("Nothing was imported. Problems found:")
-        st.text("\n".join(str(p) for p in error.problems))
+        note("error", "Nothing was imported. Problems found:", *map(str, error.problems))
     except (importer.AlreadyImported, importer.ImportInProgress, TamperError,
             ValueError, OSError) as error:
-        st.error("Nothing was imported.")
-        st.text(safe(error))
-    else:
-        st.success(f"Imported {result.events} events.")
+        note("error", "Nothing was imported.", str(error))
+    return None
+
+
+def show_home(conn, log_conn):
+    with st.container(key="demo"):
+        st.header("See it work on a made-up case")
+        st.write("This generates a simulated case with camera, gate and phone records, witness"
+                 " statements and a vehicle video. It is then checked and imported like any"
+                 " other case, under a new case id.")
+        if st.button("Load demo case", key="load_demo", type="primary"):
+            made = importing(cases.load_demo, conn, log_conn, "analyst")
+            if made:
+                case_id, folder, result = made
+                open_case(case_id, folder)
+                note("success", f"Imported {result.events} events.")
+            st.rerun()
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.subheader("Open case")
+        known = dict(cases.known_cases(conn))
+        if not known:
+            st.write("There are no cases yet. Load the demo case, or start a new scene.")
+        else:
+            chosen = st.selectbox("Case id, latest first", list(known), key="open_id",
+                                  format_func=safe)
+            st.caption(f"Latest entry {local(known[chosen], UTC)} UTC")
+            folder = st.text_input("Case folder", cases.usual_folder(chosen),
+                                   key=f"open_dir_{chosen}",
+                                   help="The folder its evidence was imported from. Leave it"
+                                        " empty for a case that holds only a scene.")
+            if st.button("Open case", key="open_case"):
+                open_case(chosen, folder)
+                st.rerun()
+    with right:
+        st.subheader("New scene")
+        st.write("Record a made-up scene first, and import its evidence later. You can also"
+                 " import a case folder without recording a scene.")
+        case_id = st.text_input("New case id", key="new_id",
+                                help="Letters, digits, '-' and '_'.").strip()
+        if st.button("New scene", key="new_scene"):
+            try:
+                cases.check_new(log_conn, case_id)
+            except ValueError as error:
+                note("error", "This case id cannot be used.", str(error))
+            else:
+                open_case(case_id, "")
+            st.rerun()
+
+
+def show_import(conn, log):
+    st.subheader("Import evidence")
+    case_dir = st.text_input("Case folder", st.session_state["case"][1], key="case_dir",
+                             help="The folder that holds case.json and the files it lists.")
+    if st.button("Import this folder", key="import"):
+        result = importing(importer.import_case, conn, log, case_dir, "analyst")
+        if result:
+            open_case(log.case_id, case_dir)
+            note("success", f"Imported {result.events} events.")
+        st.rerun()
 
 
 def show_files(review):
@@ -574,35 +654,41 @@ def main():
         return
     label = st.container(key="data_label").empty()  # filled again once the kind of data is known
     show_label(label, "NO CASE OPEN")
+    show_notes()
+    case_id, case_dir = st.session_state.get("case", (None, ""))
     with st.sidebar:
         library = st.radio("View", ["Case", "Knowledge base"], key="view") != "Case"
-        case_dir = st.text_input("Case folder", "data/sample_case", key="case_dir")
-        case_id = st.text_input("Case id", "", key="case_id",
-                                help="Letters, digits, '-' and '_'.")
-        wanted = st.button("Import this folder", key="import")
+        if case_id and not library:
+            st.caption("Open case")
+            st.text(safe(case_id))
+            if case_dir:
+                st.caption("Case folder")
+                st.text(safe(case_dir))
+            st.button("Close case", key="close_case", on_click=close_case)
     if library:
         show_label(label, "KNOWLEDGE BASE: approved reference documents, not case evidence")
-    elif not case_id:
-        st.info("Enter a case id on the left.")
-        return
     try:
         settings = config.load_settings()
         conn, log_conn = connect(settings), connect(settings)
     except Exception as error:  # no .env, or the database is not reachable
         st.error("Cannot connect to the database.")
         st.text(safe(error))
+        st.write("Check that MySQL is running and that .env is filled in, then reload this page.")
         return
     try:
         if library:
             show_knowledge(knowledge_base(log_conn))
             return
+        if not case_id:
+            show_home(conn, log_conn)
+            return
         log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
-        if wanted:
-            run_import(conn, log, case_dir)
         review = load_review(conn, log, case_dir)
         if review.empty and not log.inspect()[1]:
-            st.info("No evidence imported for this case id yet.")
+            st.info("No evidence imported for this case id yet. Start a scene record, or import"
+                    " a case folder.")
             show_scene(log, review)
+            show_import(conn, log)
             if review.custody:
                 st.subheader("Custody log")
                 show_custody(review)
@@ -611,8 +697,13 @@ def main():
         if review.problems:
             st.error("Checks failed. No findings are shown.")
             st.text("\n".join(safe(p) for p in review.problems))
+            if review.imported:
+                st.write("If this is the wrong folder, close the case and open it again with the"
+                         " folder it was imported from.")
         elif not review.imported:
             st.info("No evidence imported. This case holds only a scene record.")
+        if not review.imported:
+            show_import(conn, log)
         show_report(conn, log, case_dir, review)
         if not review.imported and not review.problems:
             on_scene, custody = st.tabs(["Scene", "Custody log"])

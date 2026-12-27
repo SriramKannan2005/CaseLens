@@ -33,10 +33,10 @@ def screen(settings, tmp_path, monkeypatch):
 
 
 def open_case(screen, folder):
-    screen.sidebar.text_input(key="case_dir").set_value(str(folder))
-    screen.sidebar.text_input(key="case_id").set_value(f"test-{uuid.uuid4().hex}")
-    screen.run()
-    screen.sidebar.button(key="import").click().run()
+    screen.text_input(key="new_id").set_value(f"test-{uuid.uuid4().hex}")
+    screen.button(key="new_scene").click().run()
+    screen.text_input(key="case_dir").set_value(str(folder))
+    screen.button(key="import").click().run()
     assert not screen.exception
     return screen
 
@@ -190,6 +190,7 @@ def test_it_never_speaks_of_guilt(screen, folder):
     everything = " ".join([texts(screen), tables(screen)] + [
         e.value for kind in (screen.warning, screen.markdown, screen.subheader, screen.caption)
         for e in kind]).lower()
+    everything = everything.replace(str(folder).lower(), "")  # named after this test
     for word in ("guilt", "innocen", "liar"):
         assert word not in everything, word
 

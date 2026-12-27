@@ -80,10 +80,22 @@ because the app user cannot delete them.
 Opens on `127.0.0.1` only, from whichever folder it is started. If a command option,
 an environment variable or a missing `.streamlit` folder gives it any other address,
 it shows an error and nothing else, because CaseLens has no login. It cannot detect a
-tunnel or proxy on this computer that passes the page on. Enter the case folder and a case id, then press
-**Import this folder**. It shows files and hashes, the timeline, conflicts with
-their sources, the speed verdict and the custody log. It sends no usage
-statistics. If any integrity check fails, findings are withheld.
+tunnel or proxy on this computer that passes the page on. It sends no usage statistics.
+
+The home screen has three ways in:
+
+- **Load demo case** generates the simulated case (seed 1) in `data/demo`, imports it with
+  the same import code as any other case, under a new case id, and opens it. Every press
+  makes a new case, and cases cannot be deleted in CaseLens. It does not need Ollama.
+- **Open case** lists the case ids in the database. The custody log does not record which
+  folder a case came from, so give the folder yourself; only a demo case's is filled in. A
+  wrong folder shows as failed checks.
+- **New scene** opens a new case id, where you can start a scene record, press **Import this
+  folder**, or do both.
+
+An open case shows files and hashes, the timeline, conflicts with their sources, the speed
+verdict, the scene record and the custody log. If any integrity check fails, findings are
+withheld. Reloading the page in the browser closes the case; open it again from the list.
 
 ## Simulated case
 
