@@ -11,7 +11,7 @@ from pathlib import Path
 
 from caselens.clock import DIFFERENCE_ERROR, READING_ERROR, estimate_offsets, to_events
 from caselens.config import load_settings
-from caselens.custody import CustodyLog, TamperError
+from caselens.custody import KNOWLEDGE_LOG, CustodyLog, TamperError
 from caselens.db import connect
 from caselens.evidence import (read_evidence, read_unloaded, recorded_hash,
                                register_file)
@@ -74,6 +74,8 @@ def import_case(conn, log, case_dir, actor):
     the events are committed. So a failure leaves no events behind, and a file
     is never recorded as loaded for events the database refused.
     """
+    if log.case_id.lower() == KNOWLEDGE_LOG:  # the database ignores capitals
+        raise ValueError(f"the case id {KNOWLEDGE_LOG} is reserved for the knowledge base")
     if log.conn is conn:
         raise ValueError("the custody log needs its own database connection")
     with _only_one_import(conn, log.case_id):

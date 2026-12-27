@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 GENESIS = "0" * 64  # previous hash of the first entry
+KNOWLEDGE_LOG = "knowledge-base"  # the log of approved sources; no case may use this id
 CASE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 COLUMNS = ("case_id", "sequence", "timestamp", "actor", "action", "file_path",

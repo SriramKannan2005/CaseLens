@@ -8,10 +8,11 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from caselens import config, importer
+from caselens import config, importer, knowledge
 from caselens.custody import CustodyLog
 from caselens.generate import generate_case
 from ownclip import write_own_case
+from pdfmaker import pdf_bytes
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -287,3 +288,38 @@ def test_an_earlier_report_is_not_offered_after_a_check_fails(screen, folder):
     assert not screen.exception and not downloads(screen)
     screen.button(key="build_report").click().run()
     assert len(downloads(screen)) == 1 and not screen.session_state["report"][1].passed
+
+
+@pytest.fixture
+def library(screen, tmp_path, monkeypatch):
+    """The knowledge base view, with a log and a folder of its own."""
+    folder = tmp_path / "sources"
+    folder.mkdir()
+    (folder / "guide.pdf").write_bytes(pdf_bytes(["Photograph the *scene* first.", ""]))
+    monkeypatch.setattr(knowledge, "SOURCES", folder)
+    monkeypatch.setattr(knowledge, "KNOWLEDGE_LOG", f"test-{uuid.uuid4().hex}")
+    return screen.sidebar.radio(key="view").set_value("Knowledge base").run()
+
+
+def test_a_source_is_checked_approved_and_then_searched(library):
+    screen = library
+    assert not screen.exception and screen.warning[0].value.startswith("KNOWLEDGE BASE")
+    assert "SIMULATED" not in everything(screen)
+    assert "Pages without text, which cannot be searched: 2" in texts(screen)
+    for key, value in (("document", "guide"), ("title", "Scene guide"), ("source", "Made up"),
+                       ("version", "1"), ("date", "2026"), ("licence", "Test only")):
+        screen.text_input(key=f"kb_{key}").set_value(value)
+    screen.button(key="kb_approve").click().run()
+    assert not screen.exception and not screen.error
+    assert "current" in tables(screen) and "KB_APPROVE" in tables(screen)
+    screen.text_input(key="kb_question").set_value("scene photographs").run()
+    shown = texts(screen)
+    assert "Scene guide, version 1, page 1" in shown and "Photograph the *scene* first." in shown
+    screen.text_input(key="kb_question").set_value("helicopter").run()
+    assert "Not found in the sources." in texts(screen)
+
+
+def test_missing_details_are_shown_and_nothing_is_approved(library):
+    library.button(key="kb_approve").click().run()
+    assert any("Not approved" in e.value for e in library.error)
+    assert "KB_APPROVE" not in tables(library)

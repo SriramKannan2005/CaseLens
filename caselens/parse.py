@@ -34,7 +34,7 @@ def safe(text):
                    for c in str(text))
 
 
-def _has_control_characters(*values):
+def has_control_characters(*values):
     return any(_unsafe(c) for value in values for c in value)
 
 
@@ -198,7 +198,7 @@ def _case_settings(text, problems):
             bad("an own experiment needs a speed_check")
     speed_check = _speed_check(case.get("speed_check"), bad)
     video = speed_check.video if speed_check else ""
-    if _has_control_characters(name, travel_file or "", video, *(
+    if has_control_characters(name, travel_file or "", video, *(
             value for s in sources for value in (s.file, s.module))):
         bad("control characters are not allowed in names")
     # One file, one spelling: otherwise it could be listed twice and counted twice.
@@ -267,7 +267,7 @@ def _to_utc(text, fmt, zone):
 
 
 def _check_text(subject, location, description, ref=""):
-    if _has_control_characters(subject, location, description, ref):
+    if has_control_characters(subject, location, description, ref):
         raise ValueError("control or hidden direction characters are not allowed")
     for label, value, limit in (("subject", subject, 128), ("location", location, 128),
                                 ("description", description, 10_000)):

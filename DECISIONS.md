@@ -180,3 +180,28 @@ Choices made while building, with the reason. "You" means the project owner.
 - The hash is in `file_hash` of a `REPORT` entry; no database change was needed.
 - Custody log times are in UTC, the form that is hashed. Event times use the case's zone.
 - The screen stops offering an earlier report once the case, its log or its checks change.
+
+## Knowledge base, part 3a: sources and search
+
+- pypdf 7.4.2 (BSD licence, no dependencies) and mistral:7b are approved. `docs/questions.csv`
+  may be committed; PDFs may not.
+- Approvals use the custody log table under the reserved id `knowledge-base`, so no database
+  change was needed. The logged path names the document, so a damaged newest version cannot
+  let the old one back into search.
+- Approved PDFs are copied to `docs/sources/approved` under their hash, so replacing or
+  deleting the original cannot lose an old version.
+- The index is rebuilt in memory from checked text on each search. There is no index file to
+  go stale or be altered.
+- Questions become plain words before search (your rule). Each is quoted for FTS5 and passed
+  as a parameter.
+- Ligatures are mapped one by one. Unicode's general conversion would also turn a raised 2
+  into a plain 2 and change a meaning.
+- One result per page, from passages of 150 words that share 30 with the next.
+
+Decided for part 3b (your rules, not built yet):
+
+- Verified quotes come first. The model's own words are apart, labelled "model's summary, not
+  checked". A quote counts only from 8 words, after the normalisation in the README.
+- The model's name and digest are recorded with every answer; temperature 0; localhost only.
+- Of the 30 questions, 10 are for tuning and 20 are held out. The held-out set runs only
+  after search and prompts are fixed, and is reported separately.

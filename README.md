@@ -320,6 +320,55 @@ the browser. The data label and the software's commit id are at the top of each 
 
 To check a saved report, compare `Get-FileHash <file>` with the `REPORT` entry.
 
+## Knowledge base
+
+Choose **Knowledge base** at the top of the sidebar. It searches reference PDFs that you
+have approved. It is not case evidence, and a match does not mean that anything complies
+with a law or a standard.
+
+1. Put a PDF in `docs/sources`. Git ignores that folder and every PDF.
+2. Under **Sources**, check its page count and SHA-256, fill in a short name, title,
+   source, version, date and licence, and press **Approve this PDF**. Nothing is searched
+   before that.
+3. Under **Search**, type a question. Each result shows the document, version, page and
+   passage.
+
+- **New versions:** approve the new PDF under the same short name with another version. It
+  replaces the old one in search. The old PDF and its record stay in
+  `docs/sources/approved` for audit.
+- **Checks:** approvals are entries in a hash-chained log of their own (`knowledge-base`,
+  an id no case can use). The entry covers the details, the PDF and the text taken from
+  it. A document that fails its check is not searched, the screen says so, and an older
+  version does not take its place. A damaged log stops all searching.
+- **Pages** are counted from the start of the PDF. The number printed on the page is
+  added when the PDF's own numbering gives a different one.
+- **Pages without text**, such as scans, cannot be searched. They are listed before you
+  approve. A PDF with no text at all is refused.
+- **Case evidence** is never indexed: only `docs/sources` is read, and a file whose hash is
+  recorded as evidence in any case in the database is refused. CaseLens cannot recognise
+  evidence that was never imported, so do not put any there.
+- PDFs are read by pypdf in a separate process. As with videos, this protects against
+  crashes, not against a file built to take control.
+
+**How search works.** The question is split into plain words, so quotes and operators in
+it do nothing. Very common words are dropped. Pages with any of the other words are
+ranked by SQLite's full-text search, which also matches simple English word forms
+(photograph, photographs). It matches words, not meaning, so a page that uses other words
+is missed, and a page that shares only one word is still shown.
+
+**How text is normalised.** Text is compared in one form, for search and later for
+checking quotes. The passage on screen is always the text as extracted.
+
+1. Joined letters (ligatures such as the single character for "fi") become separate
+   letters. Nothing else is converted: a raised 2 does not become a 2.
+2. A word split by a hyphen at a line end is joined, but only between letters, so a range
+   such as 5-10 never becomes 510. Search also finds the two parts, because the hyphen may
+   belong to the word.
+3. Soft hyphens and zero-width characters are removed.
+4. Any run of spaces, tabs and line breaks becomes one space.
+
+Capitals and punctuation stay; only search ignores them.
+
 ## Limits
 
 - For own clips, the frame times are the phone's own and are not checked against another
@@ -358,5 +407,5 @@ and what they do and do not show.
 ## Proposed only, not built
 
 LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic
-tracking, CARLA, optional modules. Planned next: a knowledge base with a scene checklist,
-a scene entry screen, and similar simulated past cases.
+tracking, CARLA, optional modules. Planned next: answers with checked quotes and a
+scene checklist from the knowledge base, a scene entry screen, and similar simulated past cases.

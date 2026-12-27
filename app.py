@@ -9,12 +9,12 @@ import hashlib
 import mysql.connector
 import streamlit as st
 
-from caselens import config, importer
+from caselens import config, importer, knowledge
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
 from caselens.evidence import read_evidence
-from caselens.localtime import local
+from caselens.localtime import UTC, local
 from caselens.parse import OWN_EXPERIMENT, CaseError, safe
 from caselens.report import HASH_COVERS, build_report, file_name
 from caselens.review import load_review
@@ -193,13 +193,97 @@ def show_report(conn, log, case_dir, review):
 
 
 def show_custody(review):
+    show_entries(review.custody, review.zone)
+
+
+def show_entries(entries, zone):
     st.caption("Append-only and hash-chained: tamper-evident, not tamper-proof.")
     st.dataframe([{
-        "#": e.sequence, f"time ({review.zone})": local(e.timestamp, review.zone),
+        "#": e.sequence, f"time ({zone})": local(e.timestamp, zone),
         "actor": safe(e.actor),
         "action": safe(e.action), "file": safe(e.file_path or ""),
         "file hash": e.file_hash or "", "entry hash": e.entry_hash}
-        for e in review.custody], hide_index=True)
+        for e in entries], hide_index=True)
+
+
+@st.cache_data(show_spinner=False, max_entries=5)
+def preview(_base, folder, name, sha256):
+    return _base.preview(name)
+
+
+def show_sources(base):
+    """Approve a new PDF. Nothing is searched until this is done."""
+    waiting = base.pending()
+    if not waiting:
+        st.text("No PDF in docs/sources is waiting for approval.")
+        return
+    files = {p.file: p for p in waiting}
+    name = st.selectbox("PDF waiting for approval", list(files), format_func=safe,
+                        key="kb_file")
+    try:
+        seen = preview(base, str(base.folder), name, files[name].sha256)
+    except (ValueError, OSError) as error:
+        st.error("This PDF cannot be used.")
+        st.text(safe(error))
+        return
+    missing = ", ".join(map(str, seen.without_text)) or "none"
+    st.text(f"SHA-256: {seen.sha256}\nPages: {seen.pages}\n"
+            f"Pages without text, which cannot be searched: {missing}")
+    st.caption("A new version of a document needs the same short name and another version."
+               " It then replaces the old one in search; the old one is kept.")
+    details = {key: st.text_input(label, key=f"kb_{key}") for key, label in (
+        ("document", "Short name (small letters, digits, '-' and '_')"), ("title", "Title"),
+        ("source", "Source: who published it, or where it came from"), ("version", "Version"),
+        ("date", "Date (YYYY, YYYY-MM or YYYY-MM-DD)"), ("licence", "Licence"))}
+    if st.button("Approve this PDF", key="kb_approve"):
+        try:
+            base.approve(name, seen.sha256, "owner", **details)
+        except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
+            st.error("Not approved.")
+            st.text(safe(error))
+        else:
+            st.rerun()
+
+
+def show_search(base):
+    question = st.text_input("Search the approved sources", key="kb_question")
+    st.caption("This matches words, not meaning. Quotes and operators are read as plain words."
+               " A match is not an answer: read the page.")
+    if not question.strip():
+        return
+    found = base.search(question)
+    for document in found.not_searched:
+        st.warning("NOT SEARCHED: an approved document failed its check.")
+        st.text(safe(f"{document.document}: {document.problem}"))
+    if not found.results:
+        st.text("Not found in the sources.")
+    for result in found.results:
+        printed = "" if result.label == str(result.page) else f" (printed as {result.label})"
+        heading = (f"{result.document.title}, version {result.document.version},"
+                   f" page {result.page}{printed}")
+        passage = "\n".join(f"  {safe(line)}" for line in result.passage.splitlines())
+        st.text(f"{safe(heading)}\n\n{passage}")
+
+
+def show_knowledge(base):
+    try:
+        search, sources, record = st.tabs(["Search", "Sources", "Approval log"])
+        with search:
+            show_search(base)
+        with sources:
+            st.dataframe([{
+                "document": d.document, "title": safe(d.title), "version": safe(d.version),
+                "status": d.status, "check now": safe(d.problem or "matches"),
+                "date": d.date, "source": safe(d.source), "licence": safe(d.licence),
+                "pages": d.pages, "without text": ", ".join(map(str, d.without_text)),
+                "SHA-256": d.sha256, "approved (UTC)": local(d.approved_at),
+                "by": safe(d.approved_by)} for d in base.documents()], hide_index=True)
+            show_sources(base)
+        with record:
+            show_entries(base.log.entries(), UTC)
+    except TamperError as error:
+        st.error("The knowledge base log failed its check. Nothing is searched.")
+        st.text(safe(error))
 
 
 def show_label(place, label):
@@ -213,11 +297,14 @@ def main():
     label = st.empty()  # filled again once the kind of data is known
     show_label(label, "NO CASE OPEN")
     with st.sidebar:
+        library = st.radio("View", ["Case", "Knowledge base"], key="view") != "Case"
         case_dir = st.text_input("Case folder", "data/sample_case", key="case_dir")
         case_id = st.text_input("Case id", "", key="case_id",
                                 help="Letters, digits, '-' and '_'.")
         wanted = st.button("Import this folder", key="import")
-    if not case_id:
+    if library:
+        show_label(label, "KNOWLEDGE BASE: approved reference documents, not case evidence")
+    elif not case_id:
         st.info("Enter a case id on the left.")
         return
     try:
@@ -228,6 +315,11 @@ def main():
         st.text(safe(error))
         return
     try:
+        if library:
+            show_knowledge(knowledge.KnowledgeBase(
+                CustodyLog(log_conn, knowledge.KNOWLEDGE_LOG, importer.ANCHOR_DIR),
+                knowledge.SOURCES))
+            return
         log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
         if wanted:
             run_import(conn, log, case_dir)
@@ -260,7 +352,7 @@ def main():
         with custody:
             show_custody(review)
     except ValueError as error:  # for example a case id that is not allowed
-        st.error("Cannot open this case.")
+        st.error("Cannot open the knowledge base." if library else "Cannot open this case.")
         st.text(safe(error))
     finally:
         conn.close()
