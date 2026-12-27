@@ -96,7 +96,8 @@ def test_it_shows_files_timeline_conflicts_speed_and_custody(screen, folder):
     open_case(screen, folder)
     assert not screen.error
     assert [t.label for t in screen.tabs] == [
-        "Files and hashes", "Timeline", "Conflicts", "Speed check", "Custody log"]
+        "Files and hashes", "Timeline", "Conflicts", "Speed check", "Scene",
+        "Custody log"]
     shown = tables(screen)
     for expected in ("camera.avi", "matches", "gate_access.csv", "Lab Block",
                      "time unknown", "IMPORT_COMPLETE", "cctv_log.csv,estimated"):
@@ -113,7 +114,9 @@ def test_consistent_pairs_are_shown_only_on_request(screen, folder):
 
 
 def verdicts(screen):
-    return [s.value for s in screen.subheader]
+    """The results in the Speed check tab; other tabs have headings of their own."""
+    speed, = (t for t in screen.tabs if t.label == "Speed check")
+    return [s.value for s in speed.subheader]
 
 
 def pick(screen, folder):

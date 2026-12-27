@@ -9,9 +9,9 @@ import hashlib
 import mysql.connector
 import streamlit as st
 
-from caselens import answers, config, importer, knowledge, ollama
-from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, Checklist, format_checklist,
-                                type_problem)
+from caselens import answers, config, importer, knowledge, ollama, scene
+from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
+                                NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
@@ -292,7 +292,7 @@ def show_search(base):
 
 
 def attempt(done, action, *args, **kwargs):
-    """Run a change to the checklist, then show the new state, or say why it failed."""
+    """Run a change to the checklist or a scene, then show the new state, or say why it failed."""
     try:
         action(*args, **kwargs)
     except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
@@ -389,6 +389,136 @@ def show_add(book, documents):
                 case_type=case_type or "", device_type=device_type or "", actor=name)
 
 
+def knowledge_base(log_conn):
+    return knowledge.KnowledgeBase(
+        CustodyLog(log_conn, knowledge.KNOWLEDGE_LOG, importer.ANCHOR_DIR), knowledge.SOURCES)
+
+
+def show_table(table):
+    columns, rows = table
+    st.dataframe([{c: safe(v) for c, v in zip(columns, row)} for row in rows], hide_index=True)
+
+
+def pick_devices(key, start):
+    """Device types and how many of each. start: what is already recorded."""
+    kinds = st.multiselect("Devices at the scene", DEVICE_TYPES, list(start), key=f"{key}_devices")
+    return {kind: st.number_input(f"How many: {kind}", 1, scene.MAX_DEVICES, start.get(kind, 1),
+                                  key=f"{key}_count_{kind}") for kind in kinds}
+
+
+def show_scene(log, review):
+    if review.problems and not review.empty:
+        st.text("Withheld until the checks pass.")
+        return
+    if review.data_label == OWN_EXPERIMENT:
+        st.text("An own experiment holds only a speed clip, so it has no scene record.")
+        return
+    try:
+        checklist = Checklist(knowledge_base(log.conn), answers.KEPT_ANSWERS).read()
+    except TamperError as error:
+        st.error("The knowledge base log failed its check, so no checklist item can be used.")
+        st.text(safe(error))
+        items = []
+    else:
+        items = checklist.items
+        if checklist.problems:
+            st.warning("A checklist record failed its check, so an item may be missing.")
+            st.text("\n".join(safe(p) for p in checklist.problems))
+    book, state = scene.Scene(log), review.scene
+    if state is None:
+        st.subheader("Start a scene record")
+        st.caption("Simulated scenes only. Evidence can be imported into the same case id later.")
+        name = st.text_input("Officer (your name)", key="scene_by")
+        case_type = st.selectbox("Case type", CASE_TYPES, index=None, key="scene_case_type")
+        devices = pick_devices("scene", {})
+        simulated = st.checkbox("This is a made-up, simulated scene", key="scene_simulated")
+        if st.button("Start and record the list of items", key="scene_start"):
+            attempt("started", book.start, review, case_type, devices, name, simulated, items)
+        return
+    st.text(scene.count_unmarked(state))
+    st.caption(f"{INCOMPLETE} {scene.ENTRY_TIMES}")
+    if not state.rows:
+        st.text(f"{NONE_VERIFIED}. {NOT_NOTHING}")
+    if scene.outdated(state, items):
+        st.warning("The checklist has changed since this list was recorded. Items that are no"
+                   " longer verified as listed cannot be marked. Update the list below.")
+    show_table(scene.item_table(state))
+    name = st.text_input("Officer (your name)", key="scene_by")
+    show_mark(book, state, items, name)
+    show_photos(book, state, name)
+    st.subheader("Update the list")
+    latest = state.lists[-1]
+    st.caption("This records the list again with the items verified now. Devices can be added,"
+               " not removed. Earlier marks stay.")
+    case_type = st.selectbox("Case type", CASE_TYPES, CASE_TYPES.index(latest.case_type),
+                             key=f"scene_new_type_{latest.sequence}")
+    devices = pick_devices(f"scene_new_{latest.sequence}", latest.devices)
+    if st.button("Update and record the list", key="scene_update"):
+        attempt("updated", book.update, case_type, devices, name, items)
+    st.subheader("Record")
+    for title, table in (("Lists", scene.list_table(state)),
+                         ("Every mark, corrections included", scene.mark_table(state)),
+                         ("Photos (staged)", scene.photo_table(state))):
+        if table[1]:
+            st.caption(title)
+            show_table(table)
+
+
+def row_name(row):
+    return safe(row.item["text"] + (f" ({row.device})" if row.device else ""))
+
+
+def show_mark(book, state, items, name):
+    st.subheader("Mark an item")
+    rows = {(r.item["id"], r.device): r for r in scene.usable(state, items)}
+    chosen = st.selectbox("Item", list(rows), index=None, key="scene_row",
+                          format_func=lambda k: f"{row_name(rows[k])}: {rows[k].status}")
+    if chosen is None:
+        return
+    row = rows[chosen]
+    st.text(safe(f"{row.item['title']}, version {row.item['version']}, page {row.item['page']}")
+            + "\n" + safe(" ".join(row.item["quote"].split())))
+    # New keys after each mark, so nothing is carried over into the next one.
+    key = f"{row.item['id']}_{row.device}_{row.seen}"
+    choices = scene.STATUSES + ((scene.NOT_MARKED,) if row.marks else ())
+    status = st.radio("Status", choices, index=None, key=f"scene_status_{key}")
+    reason = st.text_input("Reason (needed for not found and not applicable)",
+                           key=f"scene_reason_{key}")
+    why = st.text_input("Why the earlier mark is corrected",
+                        key=f"scene_why_{key}") if row.marks else ""
+    if st.button("Record this mark", key="scene_mark"):
+        attempt("recorded", book.mark, *chosen, status, name, reason, why, row.seen, items)
+
+
+def show_photos(book, state, name):
+    st.subheader("Add a staged photo")
+    st.caption(f"{scene.STAGED_RULE} {scene.METADATA}")
+    rows = {(r.item["id"], r.device): r for r in state.rows if r.listed}
+    of = st.selectbox("Photo of", [None, *rows], key="scene_photo_of",
+                      format_func=lambda k: row_name(rows[k]) if k else "the whole scene")
+    key = len(state.photos)  # an empty field after each photo
+    file = st.file_uploader("JPEG or PNG, up to 20 MB", ["jpg", "jpeg", "png"],
+                            key=f"scene_photo_file_{key}")
+    staged = st.checkbox("This photo is staged and follows the rule above",
+                         key=f"scene_staged_{key}")
+    if file is not None:
+        data = file.getvalue()
+        st.text(f"{safe(file.name)}, {len(data)} bytes\n"
+                f"SHA-256 {hashlib.sha256(data).hexdigest()}\n"
+                "The picture is not opened here, so check that it is the right file.")
+        if st.button("Record this photo", key="scene_add_photo"):
+            attempt("recorded", book.add_photo, data, *(of or (None, "")), name, staged)
+    photos = {p.sequence: p for p in state.photos if not p.withdrawn}
+    if photos:
+        st.caption("A photo recorded by mistake can be withdrawn. The file and its entry stay.")
+        chosen = st.selectbox("Photo to withdraw", list(photos), index=None,
+                              key="scene_withdraw",
+                              format_func=lambda n: f"entry {n}, SHA-256 {photos[n].sha256}")
+        reason = st.text_input("Reason for withdrawing", key="scene_withdraw_reason")
+        if chosen and st.button("Withdraw this photo", key="scene_withdraw_photo"):
+            attempt("withdrawn", book.withdraw_photo, chosen, name, reason)
+
+
 def show_knowledge(base):
     try:
         search, checklist, sources, record = st.tabs(
@@ -448,24 +578,36 @@ def main():
         return
     try:
         if library:
-            show_knowledge(knowledge.KnowledgeBase(
-                CustodyLog(log_conn, knowledge.KNOWLEDGE_LOG, importer.ANCHOR_DIR),
-                knowledge.SOURCES))
+            show_knowledge(knowledge_base(log_conn))
             return
         log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
         if wanted:
             run_import(conn, log, case_dir)
         review = load_review(conn, log, case_dir)
-        if not review.custody and not review.events:
-            st.info("Nothing has been imported for this case id yet.")
+        if review.empty and not log.inspect()[1]:
+            st.info("No evidence imported for this case id yet.")
+            show_scene(log, review)
+            if review.custody:
+                st.subheader("Custody log")
+                show_custody(review)
             return
         show_label(label, review.data_label)
         if review.problems:
             st.error("Checks failed. No findings are shown.")
             st.text("\n".join(safe(p) for p in review.problems))
+        elif not review.imported:
+            st.info("No evidence imported. This case holds only a scene record.")
         show_report(conn, log, case_dir, review)
-        files, timeline, conflicts, speed, custody = st.tabs(
-            ["Files and hashes", "Timeline", "Conflicts", "Speed check", "Custody log"])
+        if not review.imported and not review.problems:
+            on_scene, custody = st.tabs(["Scene", "Custody log"])
+            with on_scene:
+                show_scene(log, review)
+            with custody:
+                show_custody(review)
+            return
+        files, timeline, conflicts, speed, on_scene, custody = st.tabs(
+            ["Files and hashes", "Timeline", "Conflicts", "Speed check", "Scene",
+             "Custody log"])
         with files:
             show_files(review)
         with timeline:
@@ -481,6 +623,8 @@ def main():
             else:
                 show_speed(review, log, case_dir)
                 review.custody = log.inspect()[0]  # include what was just recorded
+        with on_scene:
+            show_scene(log, review)
         with custody:
             show_custody(review)
     except ValueError as error:  # for example a case id that is not allowed

@@ -10,7 +10,6 @@ files and the database goes through safe() and HTML escaping.
 import argparse
 import hashlib
 import re
-import subprocess
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -19,6 +18,9 @@ from pathlib import Path
 
 import mysql.connector
 
+from caselens import scene
+
+from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import load_settings
 from caselens.contradictions import GAP, HARD, NONE, SOFT, describe
 from caselens.custody import CustodyLog, TamperError
@@ -32,12 +34,14 @@ from caselens.speed import (MARK_ERROR_FRAMES, OWN_MARK_ERROR_FRAMES, action_tex
                             check_speed, check_timed_speed)
 from caselens.suggest import (CASE_NOTES, HEADING, SPEED_NOTES, suggest_pair,
                               suggest_speed)
+from caselens.version import software_version
 from caselens.video import read_frames, read_timed_frames
 
 ROOT = Path(__file__).resolve().parent.parent
 REPORT_DIR = ROOT / "data" / "reports"
 ACTION = "REPORT"
 SPEED_ACTION = re.compile(r"(?:OWN )?SPEED [A-Z]+ f(\d{1,9})-(\d{1,9})(?: \S+)?")
+NO_EVIDENCE = "NO EVIDENCE IMPORTED"
 HASH_COVERS = "The recorded SHA-256 covers this HTML file only, not a printed PDF of it."
 
 # Black and white only: meaning is carried by words and borders, never by colour.
@@ -74,6 +78,8 @@ LIMITS = (
     " on the stated distance and on the picked frames.",
     "The custody log is tamper-evident, not tamper-proof. Someone who can change both the"
     " database and the saved latest hash can rewrite it without being noticed.",
+    "A scene record shows what was entered. It cannot show that an entry is true or that the"
+    " checklist was complete.",
 )
 
 
@@ -83,24 +89,8 @@ class Report:
     sha256: str
     passed: bool
     recorded: bool
+    imported: bool
     built_at: datetime
-
-
-def software_version(root=ROOT):
-    """The commit id of this code, or "unknown". Uncommitted changes are mentioned."""
-    def git(*args):
-        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
-                              encoding="utf-8", timeout=10, check=True).stdout.strip()
-
-    try:
-        # The code may sit inside another project's repository: that id would be wrong.
-        if Path(git("rev-parse", "--show-toplevel")).resolve() != Path(root).resolve():
-            return "unknown"
-        commit = git("rev-parse", "HEAD")
-        changed = git("status", "--porcelain", "--untracked-files=no")
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return "unknown"
-    return f"{commit} with uncommitted changes" if changed else commit
 
 
 def _speed_results(review, log, case_dir):
@@ -117,7 +107,7 @@ def _speed_results(review, log, case_dir):
                 " one worked out again for this report. The file, the log or the software"
                 " version may differ")
 
-    check = review.case.speed_check
+    check = review.case and review.case.speed_check
     if check is None:
         return [], [differs(e) for e in entries]
     own = review.data_label == OWN_EXPERIMENT
@@ -179,12 +169,16 @@ def _advice(suggestions):
 def _checks(review, problems, log_damaged):
     if problems:
         verdict = '<p class="verdict failed">CHECKS FAILED</p>' + _p(
-            "Findings, suggestions, speed results, clock offsets and the timeline are left out,"
-            " because they could rest on changed evidence.") + _bullets(problems)
+            "Findings, suggestions, speed results, clock offsets, the timeline and any scene"
+            " record are left out, because they could rest on changed evidence.") + _bullets(problems)
+    elif not review.imported:
+        verdict = f'<p class="verdict">{NO_EVIDENCE}</p>' + _p(
+            "The custody log and the scene record were checked again for this report, and passed."
+            " There is no evidence yet, so there is nothing to compare.")
     else:
         verdict = '<p class="verdict">ALL CHECKS PASSED</p>' + _p(
-            "The custody log, every recorded file, the stored events and every recorded speed"
-            " result were checked again for this report.")
+            "The custody log, every recorded file, the stored events, every recorded speed"
+            " result and any scene record were checked again for this report.")
     latest = review.custody[-1].entry_hash if review.custody else "none"
     if log_damaged:
         recorded = ("NOT RECORDED: the custody log is damaged and accepts no entries, so this"
@@ -276,6 +270,24 @@ def _timeline(review):
           f"{e.source_file} line {e.source_line}", e.module, e.description) for e in ordered])
 
 
+def _scene(review):
+    state = review.scene
+    if state is None:
+        return _p("No scene was recorded for this case.")
+    parts = [_p(scene.count_unmarked(state)), _p(scene.ENTRY_TIMES),
+             _p("Reasons are the officer's own words, not checked."), _p(INCOMPLETE)]
+    if not state.rows:
+        parts.append(_p(f"{NONE_VERIFIED}. {NOT_NOTHING}"))
+    for title, (columns, rows) in (
+            ("What was chosen, and when the list was made", scene.list_table(state)),
+            ("Items", scene.item_table(state)),
+            ("Every mark, corrections included", scene.mark_table(state)),
+            ("Photos. They are staged, are not shown here, and were never opened",
+             scene.photo_table(state))):
+        parts.append(_p(f"{title}:") + (_table(columns, rows) if rows else _p("none")))
+    return "".join(parts)
+
+
 def _custody(review, failed):
     columns = ("#", "time", "actor", "action", "file", "file hash", "entry hash")
     rows = [(e.sequence, f"{local(e.timestamp)} {UTC}", e.actor, e.action, e.file_path or "",
@@ -289,14 +301,18 @@ def render(review, speeds, problems, log_damaged, commit, built_at):
     """The whole page as text. problems: every failed check, including speed results."""
     sections = [("Checks", _checks(review, problems, log_damaged)),
                 ("Files", _table(("file", "SHA-256 recorded on load", "check"), review.files))]
-    if not problems:
+    if not problems and review.imported:
         sections += [("Clock offsets", _offsets(review)), ("Findings", _findings(review)),
                      ("Speed results", _speed(review, speeds)), ("Timeline", _timeline(review))]
+    if not problems:
+        sections += [("Scene record", _scene(review))]
     sections += [("Custody log", _custody(review, bool(problems))), ("Limits", _bullets(LIMITS))]
     body = "".join(f"<h2>{title}</h2>{content}" for title, content in sections)
-    name = "" if problems else _p(f"Case name: {review.case.name}")
+    name = "" if problems or not review.imported else _p(f"Case name: {review.case.name}")
     failed = ('<p class="verdict failed">CHECKS FAILED: this report has no findings</p>'
               if problems else "")
+    if not problems and not review.imported:
+        failed = f'<p class="verdict">{NO_EVIDENCE}</p>'
     # A table head is repeated by browsers at the top of every printed page.
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
@@ -321,7 +337,8 @@ def build_report(conn, log, case_dir, actor):
     """
     review = load_review(conn, log, case_dir)
     log_damaged = bool(log.inspect()[1])
-    if not log_damaged and not any(e.action == INGEST for e in review.custody):
+    if (not log_damaged and review.scene is None
+            and not any(e.action == INGEST for e in review.custody)):
         raise ValueError(f"nothing has been imported for case {log.case_id}")
     problems, speeds = list(review.problems), []
     if not problems:
@@ -336,7 +353,7 @@ def build_report(conn, log, case_dir, actor):
             raise ValueError("the custody log changed while the report was built;"
                              " build the report again")
         log.append(actor, ACTION, None, digest)
-    return Report(data, digest, not problems, not log_damaged, built_at)
+    return Report(data, digest, not problems, not log_damaged, review.imported, built_at)
 
 
 def file_name(case_id, report):
@@ -363,7 +380,11 @@ def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR, report_dir=REPORT_DIR)
     finally:
         conn.close()
         log_conn.close()
-    print("ALL CHECKS PASSED" if report.passed else "CHECKS FAILED. The report has no findings.")
+    if not report.passed:
+        print("CHECKS FAILED. The report has no findings.")
+    else:
+        print("ALL CHECKS PASSED" if report.imported else
+              f"{NO_EVIDENCE}. The report holds only the scene record.")
     print(f"saved to {path}\nSHA-256 {report.sha256}"
           + ("" if report.recorded else "\nNOT RECORDED: the custody log is damaged"))
     print(HASH_COVERS)

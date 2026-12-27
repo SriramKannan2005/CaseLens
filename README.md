@@ -297,6 +297,43 @@ this way, so do not use converters that set a frame rate, and keep the original 
 clip edited or sent through a messaging app: the stored times may not be real time, and
 CaseLens cannot tell.
 
+## Scene record
+
+The **Scene** tab records what was done at a **made-up, simulated** scene. It can be
+started under a new case id before anything is imported. The evidence can then be imported
+into the same id, so there is one custody log. Until then the screen and the report say "no
+evidence imported". Own experiments have no scene record.
+
+1. Enter your name, the case type and how many of each device there are, and confirm that
+   the scene is simulated. Two phones become "mobile phone 1" and "mobile phone 2".
+2. Only **verified** checklist items for that case type and those devices are listed, and
+   the list is recorded. If there are none it says "no verified checklist items", which does
+   not mean that there is nothing to do.
+3. Mark each item **collected**, **not found** or **not applicable**. The last two need a
+   reason. Every item starts as **NOT MARKED** and nothing is chosen for you.
+
+- **Corrections are new entries** and say why. The earlier mark stays in the record. A mark
+  can also be set back to NOT MARKED this way.
+- If the checklist changes, items no longer verified as listed cannot be marked until you
+  update the list. Earlier items and marks stay. Devices can be added but not removed: mark
+  their items not applicable.
+- Each step is an entry in the case's custody log: `SCENE_LIST`, `SCENE_MARK`,
+  `SCENE_PHOTO STAGED` or `SCENE_PHOTO_WITHDRAW`. The details are in `data/scenes`, which
+  Git ignores. **If you lose or change that folder, the checks fail.**
+- The time is when the entry was made, not when anything was found. Names are typed, not
+  checked.
+
+**Photos** must be staged: no real people, number plates, documents or personal data.
+CaseLens cannot check that, so it asks you to confirm it and labels them `STAGED`. JPEG and
+PNG up to 20 MB are accepted; for an iPhone choose Settings > Camera > Formats > Most
+Compatible. Copy photos over by cable, since phones cannot open CaseLens.
+
+- The exact bytes are kept and their SHA-256 is recorded. The picture is never opened, so
+  it is not shown on the screen or in the report.
+- **Location, time and phone details inside a photo stay inside the kept original.** Taking
+  them out would change the evidence. CaseLens does not read them or copy them anywhere.
+- A photo recorded by mistake can be withdrawn. The file and its entry stay.
+
 ## Report
 
 Press **Build report** on the screen, or run:
@@ -306,13 +343,13 @@ Press **Build report** on the screen, or run:
 ```
 
 This makes one HTML file: checks, files and hashes, clock offsets, findings with their
-source file and line, suggestions, every recorded speed result, the timeline, the custody
-log and the limits. The command saves it in `data/reports`, which Git ignores. It loads
+source file and line, suggestions, every recorded speed result, the timeline, the scene
+record with every item left unmarked, the custody log and the limits. The command saves it in `data/reports`, which Git ignores. It loads
 nothing from outside, runs no scripts and is black and white. To get a PDF, print it from
 the browser. The data label and the software's commit id are at the top of each page.
 
-- **If any check fails**, the report has no findings, suggestions, speed results, offsets
-  or timeline, and every custody log entry is marked `NOT VERIFIED`.
+- **If any check fails**, the report has no findings, suggestions, speed results, offsets,
+  timeline or scene record, and every custody log entry is marked `NOT VERIFIED`.
 - Each recorded speed result is worked out again. If one does not match its log entry,
   that is a failed check. The file, the log or the software version may differ; the
   report does not say which.
@@ -482,4 +519,4 @@ and what they do and do not show.
 ## Proposed only, not built
 
 LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic
-tracking, CARLA, optional modules. Planned next: a scene entry screen and similar simulated past cases.
+tracking, CARLA, optional modules. Planned next: similar simulated past cases.

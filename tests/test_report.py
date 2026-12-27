@@ -9,7 +9,7 @@ from html.parser import HTMLParser
 
 import pytest
 
-from caselens import report
+from caselens import report, version
 from caselens.contradictions import GAP, HARD, SOFT
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
@@ -21,7 +21,7 @@ from caselens.speed import action_text, check_speed, check_timed_speed
 from ownclip import UNEVEN, write_own_case
 
 SECTIONS = ["Checks", "Files", "Clock offsets", "Findings", "Speed results", "Timeline",
-            "Custody log", "Limits"]
+            "Scene record", "Custody log", "Limits"]
 
 
 class Page(HTMLParser):
@@ -318,7 +318,7 @@ def test_the_commit_id_is_unknown_without_git(tmp_path, monkeypatch):
     def missing(*args, **kwargs):
         raise FileNotFoundError("git")
 
-    monkeypatch.setattr(report.subprocess, "run", missing)
+    monkeypatch.setattr(version.subprocess, "run", missing)
     assert report.software_version(report.ROOT) == "unknown"
 
 

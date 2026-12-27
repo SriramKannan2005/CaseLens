@@ -11,13 +11,17 @@ Then, in this order, one at a time, each planned and approved before building:
 1. Next-evidence suggestions (built).
 2. Report builder: findings, suggestions, sources, hashes, custody result, data label. No findings if a check fails (built).
 3. Knowledge base over approved PDFs in docs/sources: 3a sources and search (built), 3b answers with verified quotes (built), 3c scene checklist (built).
-4. Scene entry screen using verified checklists, recorded in the custody log.
+4. Scene entry screen using verified checklists, recorded in the custody log (built).
 5. Similar past cases from simulated records only; they may add checklist items, never remove them.
 Proposed only, do not build: LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic tracking, CARLA, optional modules.
 
 ## Rules
 - Never output guilt or innocence.
 - Simulated data only, labelled on screen, with one exception: speed clips the owner records, marked `"data_origin": "own experiment"` in case.json. Label those "OWN EXPERIMENT DATA", never "SIMULATED". Refuse any other data. Never invent results.
+- Scenes are simulated only. Staged photos of a made-up scene are allowed, labelled STAGED: no real people, plates, documents or personal data. Keep and hash the exact bytes; never open a photo or read, show or log its metadata.
+- A scene may start under a new case id before any import. Until evidence is imported, say "no evidence imported", not "checks failed". A real failed check withholds the scene record too.
+- Scene items start NOT MARKED. Corrections are new entries, never edits.
+- Run on 127.0.0.1 only; no access from phones or other computers until there is a login.
 - Report own experiment results separately from simulated ones; never pool them.
 - Speed rule: +/-1 frame per mark for simulated video; +/-2 for own clips, timed from each frame's stored time, never from an assumed constant rate.
 - Claim no legal or standards compliance.

@@ -239,3 +239,22 @@ Decided for part 3b (your rules):
 - Case and device types were free words at first. They are now fixed lists approved by the
   owner, so an item cannot be missed at a scene over a spelling. Records from before are never
   rewritten: a type not on the list makes its item unverified, and no near match is guessed.
+
+## Scene entry screen
+
+- A scene can start before any import, under the same case id (owner's rule). `imported` is
+  kept apart from the checks: no import yet is not a failure, but events that are missing
+  after a finished import are.
+- An own experiment cannot be imported into a case that has a scene, since scenes are
+  simulated only and the two kinds are never mixed.
+- Each list that was shown is kept with its items, quotes and versions, so the record does
+  not change when the checklist does.
+- Items about a device are listed once per device, so one mark cannot stand for two phones.
+  Devices cannot be removed, because a number used again could inherit another's marks.
+- A mark names the earlier mark that was on screen. If another window marked the item since,
+  it is refused. Imports and scene entries of one case share a lock.
+- A damaged scene file or photo is a failed check like any other, so findings are withheld too.
+- Photos are never opened. That avoids another decoder and any use of their metadata. The
+  original file name is not recorded either, since phones put dates in it.
+- Scene entries are not timeline events: their time is when they were typed.
+- `software_version` moved to its own module to avoid an import loop.

@@ -17,7 +17,7 @@ from pathlib import Path
 from caselens.knowledge import normalise
 from caselens.ollama import OPTIONS, BadReply, Unavailable
 from caselens.parse import safe
-from caselens.report import software_version
+from caselens.version import software_version
 
 KEPT_ANSWERS = Path(__file__).resolve().parent.parent / "data" / "knowledge"
 ANSWER = "KB_ANSWER"

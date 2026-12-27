@@ -19,6 +19,7 @@ from caselens.parse import SIMULATED, CaseError, parse_case, safe
 
 ANCHOR_DIR = Path(__file__).resolve().parent.parent / "data" / "anchors"
 COMPLETE = "IMPORT_COMPLETE"
+SCENE_PREFIX = "SCENE_"  # the actions of a scene record
 EVENT_COLUMNS = ("source_file", "source_line", "module", "description", "subject",
                  "location", "start_time", "end_time", "time_kind")
 
@@ -41,14 +42,14 @@ class ImportInProgress(Exception):
 
 
 @contextmanager
-def _only_one_import(conn, case_id):
-    """Hold a MySQL named lock, so one case cannot be imported twice at once."""
+def only_one_change(conn, case_id):
+    """Hold a MySQL named lock, so imports and scene entries of one case cannot overlap."""
     key = f"{conn.database}/{case_id}".encode("utf-8")
     name = "caselens-" + hashlib.sha256(key).hexdigest()[:40]  # names max out at 64
     with conn.cursor() as cursor:
         cursor.execute("SELECT GET_LOCK(%s, 0)", (name,))
         if cursor.fetchone()[0] != 1:
-            raise ImportInProgress(f"case {case_id} is already being imported")
+            raise ImportInProgress(f"case {case_id} is being changed in another window")
     try:
         yield
     finally:
@@ -78,7 +79,7 @@ def import_case(conn, log, case_dir, actor):
         raise ValueError(f"the case id {KNOWLEDGE_LOG} is reserved for the knowledge base")
     if log.conn is conn:
         raise ValueError("the custody log needs its own database connection")
-    with _only_one_import(conn, log.case_id):
+    with only_one_change(conn, log.case_id):
         return _import(conn, log, case_dir, actor)
 
 
@@ -117,6 +118,11 @@ def _import(conn, log, case_dir, actor):
         for name in dict.fromkeys(p.file for p in error.problems):
             _log_failure(log, actor, "IMPORT_FAILED", name, contents.get(name))
         raise
+
+    if case.data_label != SIMULATED and any(
+            e.action.startswith(SCENE_PREFIX) for e in log.entries()):
+        raise ValueError(f"case {case_id} holds a simulated scene, so only a simulated case can"
+                         " be imported into it; use a new case id")
 
     offsets = estimate_offsets(case)
     events = to_events(case, offsets)

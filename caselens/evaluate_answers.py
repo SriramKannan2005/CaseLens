@@ -29,7 +29,7 @@ from caselens.importer import ANCHOR_DIR
 from caselens.knowledge import CURRENT, SOURCES, KnowledgeBase
 from caselens.ollama import OPTIONS, BadReply, Ollama, Unavailable
 from caselens.parse import safe
-from caselens.report import software_version
+from caselens.version import software_version
 
 EVALUATION = "KB_EVALUATION"
 COLUMNS = ["question", "document", "page"]

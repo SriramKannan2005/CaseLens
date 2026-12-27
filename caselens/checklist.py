@@ -67,7 +67,7 @@ class State:
     problems: list = field(default_factory=list)  # records that failed their check
 
 
-def _plain(value, name, limit):
+def plain(value, name, limit):
     value = " ".join(value.split())
     if not value or len(value) > limit or has_control_characters(value):
         raise ValueError(f"{name} must be 1 to {limit} ordinary characters")
@@ -171,8 +171,8 @@ class Checklist:
 
     def add(self, *, text, document, page, quote, case_type, device_type, actor):
         """Write an unverified item. Return its id."""
-        actor = _plain(actor, "your name", MAX_NAME)
-        text = _plain(text, "the item", MAX_TEXT)
+        actor = plain(actor, "your name", MAX_NAME)
+        text = plain(text, "the item", MAX_TEXT)
         case_type, device_type = case_type.strip().lower(), device_type.strip().lower()
         problem = type_problem(case_type, device_type)
         if problem:
@@ -196,7 +196,7 @@ class Checklist:
 
         document_sha256 is of the version that was on screen.
         """
-        actor = _plain(actor, "your name", MAX_NAME)
+        actor = plain(actor, "your name", MAX_NAME)
         item = self._find(identifier)
         if item.verified:
             raise ValueError("this item is already verified")
@@ -215,7 +215,7 @@ class Checklist:
 
     def withdraw(self, identifier, actor):
         """Take an item off the list. Its records and log entries stay."""
-        actor = _plain(actor, "your name", MAX_NAME)
+        actor = plain(actor, "your name", MAX_NAME)
         self._keep(WITHDRAW, f"items/{identifier}", actor,
                    {"item": identifier, "text": self._find(identifier).text})
 

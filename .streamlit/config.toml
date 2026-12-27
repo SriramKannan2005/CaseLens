@@ -5,3 +5,5 @@ gatherUsageStats = false
 [server]
 showEmailPrompt = false
 address = "127.0.0.1"
+# Megabytes. Only scene photos are uploaded, and they stay on this computer.
+maxUploadSize = 20
