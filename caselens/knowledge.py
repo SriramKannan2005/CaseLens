@@ -39,7 +39,10 @@ MAX_QUESTION = 1000  # characters
 LIGATURES = str.maketrans({"\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi",
              "\ufb04": "ffl", "\ufb05": "st", "\ufb06": "st"})
 LETTER = r"[^\W\d_]"
-LINE_BREAK_HYPHEN = re.compile(rf"({LETTER}+)[-\u2010\u00ad][^\S\n]*\n\s*({LETTER}+)")
+# Matches only the break itself, so a long run of letters costs nothing extra.
+LINE_BREAK_HYPHEN = re.compile(
+    rf"(?<={LETTER})[-\u2010\u00ad][^\S\n]*\n\s*(?={LETTER})")
+MAX_PART = 50  # letters of a split word that are looked at on each side
 INVISIBLE = re.compile("[\u00ad\u200b\ufeff]")
 
 # Too common to help a search. A question made only of these finds nothing.
@@ -63,7 +66,7 @@ def normalise(text):
     4. Any run of spaces, tabs and line breaks becomes one space.
     Nothing else changes: capitals, punctuation and numbers stay.
     """
-    text = LINE_BREAK_HYPHEN.sub(r"\1\2", _ligatures(text))
+    text = LINE_BREAK_HYPHEN.sub("", _ligatures(text))
     return " ".join(INVISIBLE.sub("", text).split())
 
 
@@ -72,7 +75,11 @@ def _searchable(text):
 
     A hyphen at a line end may belong to the word (well-known), so both are found.
     """
-    parts = [part for pair in LINE_BREAK_HYPHEN.findall(_ligatures(text)) for part in pair]
+    parts, plain = [], _ligatures(text)
+    for found in LINE_BREAK_HYPHEN.finditer(plain):
+        before = plain[max(0, found.start() - MAX_PART):found.start()]
+        after = plain[found.end():found.end() + MAX_PART]
+        parts += [re.findall(rf"{LETTER}+", before)[-1], re.match(rf"{LETTER}+", after)[0]]
     return " ".join([normalise(text), *parts])
 
 

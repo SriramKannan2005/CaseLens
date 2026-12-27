@@ -14,6 +14,8 @@ from pathlib import Path
 MAX_BYTES = 100_000_000
 MAX_PAGES = 2000
 MAX_CHARS = 20_000_000
+MAX_LABEL = 50  # a longer printed page number is ignored
+MAX_OUTPUT = 250_000_000  # bytes of JSON; one character can take 12
 TIMEOUT = 100  # seconds
 TOO_LARGE = "this PDF is too large for the knowledge base"
 UNREADABLE = "this is not a PDF that can be read (it may be damaged or need a password)"
@@ -44,12 +46,15 @@ def read_pages(data):
             raise ValueError(done.stdout.strip())
         if done.returncode != 0:
             raise ValueError(STOPPED)
+        if os.path.getsize(output) > MAX_OUTPUT:
+            raise ValueError(TOO_LARGE)
         return json.loads(Path(output).read_text(encoding="utf-8"))
 
 
 def _extract(source, max_pages, max_chars):
     """Runs in the second process."""
     from pypdf import PdfReader
+    from pypdf._page_labels import index2label
 
     def clean(text):  # half characters cannot be stored as UTF-8
         return text.encode("utf-8", "replace").decode("utf-8")
@@ -65,10 +70,15 @@ def _extract(source, max_pages, max_chars):
         raise ValueError(UNREADABLE)
     if count > max_pages:
         raise ValueError(TOO_LARGE)
-    try:
-        labels = list(reader.page_labels)
-    except Exception:  # the numbering is optional, so a bad one is ignored
-        labels = []
+
+    def printed(number):
+        """One label at a time: a file can give every page a huge one."""
+        try:
+            label = clean(index2label(reader, number - 1))
+        except Exception:  # the numbering is optional, so a bad one is ignored
+            return str(number)
+        return label if len(label) <= MAX_LABEL else str(number)
+
     pages, size = [], 0
     for number, page in enumerate(reader.pages, start=1):
         try:
@@ -78,8 +88,7 @@ def _extract(source, max_pages, max_chars):
         size += len(text)
         if size > max_chars:
             raise ValueError(TOO_LARGE)
-        label = clean(labels[number - 1]) if len(labels) == count else str(number)
-        pages.append({"label": label, "text": text})
+        pages.append({"label": printed(number), "text": text})
     return pages
 
 

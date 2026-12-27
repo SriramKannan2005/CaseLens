@@ -3,6 +3,7 @@
 import hashlib
 import json
 import sys
+import time
 
 import pytest
 
@@ -65,6 +66,28 @@ def test_a_reader_that_dies_or_hangs_is_a_refused_pdf(monkeypatch, code):
 ])
 def test_normalising(text, expected):
     assert normalise(text) == expected
+
+
+def test_a_word_split_twice_is_joined():
+    assert normalise("in-\nvesti-\ngation") == "investigation"
+
+
+def test_a_very_long_run_of_letters_does_not_slow_it_down():
+    started = time.perf_counter()
+    normalise("a" * 40_000)
+    assert time.perf_counter() - started < 0.5
+
+
+@pytest.mark.parametrize("labels", ["D /P (" + "x" * 60 + ")", "D /P (" + "x" * 100_000 + ")"])
+def test_overlong_printed_page_labels_are_ignored(labels):
+    pages = read_pages(pdf_bytes(["one", "two"], labels=labels))
+    assert [p["label"] for p in pages] == ["1", "2"]
+
+
+def test_the_reader_output_is_limited(monkeypatch):
+    monkeypatch.setattr(pdftext, "MAX_OUTPUT", 20)
+    with pytest.raises(ValueError, match="too large"):
+        read_pages(GUIDE)
 
 
 def test_passages_overlap_cover_every_word_and_keep_the_original_text():
