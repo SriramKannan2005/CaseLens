@@ -150,6 +150,10 @@ def test_a_ref_naming_a_different_event_than_the_reference_is_reported(folder):
                for f, n, m in problems(folder))
 
 
+def test_the_case_keeps_its_own_name(folder):
+    assert parse(folder).name == "SIMULATED case (seed 1)"
+
+
 def test_a_missing_file_is_reported(folder):
     (folder / "phone_log.csv").unlink()
     assert [f for f, _, _ in problems(folder)] == ["phone_log.csv"]

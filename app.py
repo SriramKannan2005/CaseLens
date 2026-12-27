@@ -15,10 +15,13 @@ from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
 from caselens.evidence import read_evidence
 from caselens.localtime import local
-from caselens.parse import CaseError, safe
+from caselens.parse import OWN_EXPERIMENT, CaseError, safe
 from caselens.review import load_review
-from caselens.speed import action_text, check_speed
-from caselens.video import read_frames
+from caselens.speed import (MARK_ERROR_FRAMES, OWN_MARK_ERROR_FRAMES, action_text,
+                            check_speed, check_timed_speed)
+from caselens.video import read_frames, read_timed_frames
+
+CLIP_ONLY = "This case holds only a speed clip, so there are no events."
 
 
 def run_import(conn, log, case_dir):
@@ -42,6 +45,9 @@ def show_files(review):
 
 
 def show_timeline(review):
+    if review.data_label == OWN_EXPERIMENT and not review.events:
+        st.text(CLIP_ONLY)
+        return
     zone = review.zone
     st.caption(f"All times are {zone}; they are stored in UTC. 'within' is one moment "
                "in the range; 'throughout' is the whole of it.")
@@ -67,6 +73,9 @@ def show_timeline(review):
 
 
 def show_conflicts(review):
+    if review.data_label == OWN_EXPERIMENT:
+        st.text(CLIP_ONLY)
+        return
     st.caption("HARD means the two records cannot both be correct. It does not say "
                "which is wrong. Statement times are treated as exact, and a device "
                "record places the device, not necessarily the person.")
@@ -81,8 +90,8 @@ def show_conflicts(review):
 
 
 @st.cache_data(show_spinner=False, max_entries=2)
-def decode(data):
-    return read_frames(data)
+def decode(data, timed):
+    return read_timed_frames(data) if timed else read_frames(data)
 
 
 def show_speed(review, log, case_dir):
@@ -92,14 +101,23 @@ def show_speed(review, log, case_dir):
         return
     try:  # hash checked again on this read
         data = read_evidence(log, case_dir, check.video)
-        fps, frames = decode(data)
+        own = review.data_label == OWN_EXPERIMENT
+        timing, frames = decode(data, own)  # frame times if own, else frames per second
     except (TamperError, ValueError, OSError) as error:
         st.error("The video could not be used.")
         st.text(safe(error))
         return
+    if own:
+        gaps = [(b - a) * 1000 for a, b in zip(timing, timing[1:])]
+        rate = ("each frame's own time is used"
+                + (f", {min(gaps):.0f} to {max(gaps):.0f} ms apart" if gaps else ""))
+        rule = f"+/- {OWN_MARK_ERROR_FRAMES} frames"
+    else:
+        rate, rule = f"{timing:g} frames/s", f"+/- {MARK_ERROR_FRAMES} frame"
     st.text(f"Claim: {check.claim_kmh_low:.1f} to {check.claim_kmh_high:.1f} km/h\n"
             f"Distance between the marks: {check.distance_m} m, "
-            f"+/- {check.distance_error_m} m\nVideo: {safe(check.video)}, {fps:g} frames/s")
+            f"+/- {check.distance_error_m} m\nVideo: {safe(check.video)}, {rate}\n"
+            f"Allowed error in each picked frame: {rule}")
     last = len(frames) - 1
     columns = st.columns(2)
     picked = []
@@ -113,10 +131,12 @@ def show_speed(review, log, case_dir):
     picks = (log.case_id, hashlib.sha256(data).hexdigest(), *picked)
     if st.button("Check speed", key="check_speed"):
         st.session_state.pop("speed", None)
-        result = check_speed(*picked, fps, check.distance_m, check.distance_error_m,
-                             check.claim_kmh_low, check.claim_kmh_high)
+        result = (check_timed_speed if own else check_speed)(
+            *picked, timing, check.distance_m, check.distance_error_m,
+            check.claim_kmh_low, check.claim_kmh_high)
         try:
-            log.append("analyst", action_text(*picked, result), check.video, picks[1])
+            log.append("analyst", action_text(*picked, result, own), check.video,
+                       picks[1])
         except (TamperError, OSError, mysql.connector.Error) as error:
             st.error("The result could not be recorded in the custody log, "
                      "so it is not shown.")
@@ -142,11 +162,16 @@ def show_custody(review):
         for e in review.custody], hide_index=True)
 
 
+def show_label(place, label):
+    place.warning(f"{label}. Research prototype. It does not decide who is "
+                  "responsible for anything, and claims no legal or standards compliance.")
+
+
 def main():
     st.set_page_config(page_title="CaseLens", layout="wide")
     st.title("CaseLens")
-    st.warning("SIMULATED DATA. Research prototype. It does not decide who is "
-               "responsible for anything, and claims no legal or standards compliance.")
+    label = st.empty()  # filled again once the kind of data is known
+    show_label(label, "NO CASE OPEN")
     with st.sidebar:
         case_dir = st.text_input("Case folder", "data/sample_case", key="case_dir")
         case_id = st.text_input("Case id", "", key="case_id",
@@ -170,6 +195,7 @@ def main():
         if not review.custody and not review.events:
             st.info("Nothing has been imported for this case id yet.")
             return
+        show_label(label, review.data_label)
         if review.problems:
             st.error("Checks failed. No findings are shown.")
             st.text("\n".join(safe(p) for p in review.problems))

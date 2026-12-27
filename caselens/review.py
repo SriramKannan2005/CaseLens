@@ -7,6 +7,7 @@ fails, no findings are shown, because they could rest on changed evidence.
 """
 
 import argparse
+import json
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timezone
@@ -17,10 +18,12 @@ from caselens.contradictions import NONE, compare, format_finding
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
-from caselens.importer import ANCHOR_DIR, EVENT_COLUMNS
+from caselens.importer import ANCHOR_DIR, COMPLETE, EVENT_COLUMNS
 from caselens.localtime import UTC
-from caselens.parse import CaseError, parse_case, safe
+from caselens.parse import (CASE_FILE, OWN_EXPERIMENT, SIMULATED, CaseError, parse_case,
+                            safe)
 
+NOT_VERIFIED = "DATA TYPE NOT VERIFIED"
 LEGACY = ("these events were imported before time kinds were recorded and cannot be"
           " checked against the files; import the case again under a new case id")
 
@@ -35,6 +38,7 @@ class Review:
     findings: list = field(default_factory=list)
     problems: list = field(default_factory=list)  # anything here withholds findings
     case: object = None
+    data_label: str = NOT_VERIFIED
 
     @property
     def zone(self):
@@ -57,6 +61,18 @@ def stored_events(conn, case_id):
     return events
 
 
+def _declared_label(log, case_dir):
+    """The kind of data, from a case file that still matches its recorded hash.
+
+    Read apart from the other checks, so a changed video cannot lose the label.
+    """
+    try:
+        case = json.loads(read_evidence(log, case_dir, CASE_FILE).decode("utf-8-sig"))
+        return SIMULATED if case.get("data_origin") is None else OWN_EXPERIMENT
+    except (TamperError, ValueError, OSError, AttributeError):
+        return NOT_VERIFIED
+
+
 def load_review(conn, log, case_dir):
     review = Review(log.case_id)
     review.custody, review.problems = log.inspect()
@@ -73,8 +89,12 @@ def load_review(conn, log, case_dir):
                 review.problems.append(status)
         review.files.append((entry.file_path, entry.file_hash, status))
 
+    if not log_damaged:
+        review.data_label = _declared_label(log, case_dir)
     review.events = stored_events(conn, log.case_id)
-    if not review.events:
+    clip_only = (review.data_label == OWN_EXPERIMENT
+                 and any(e.action == COMPLETE for e in review.custody))
+    if not review.events and not clip_only:
         review.problems.append(f"nothing has been imported for case {log.case_id}")
     if review.problems:
         return review
@@ -83,7 +103,7 @@ def load_review(conn, log, case_dir):
         return read_evidence(log, case_dir, name)
 
     # No row content can switch this check off: the app user can add rows.
-    if all(e.time_kind is None for e in review.events):
+    if review.events and all(e.time_kind is None for e in review.events):
         review.problems.append(LEGACY)
         return review
     try:
@@ -104,10 +124,12 @@ def load_review(conn, log, case_dir):
 
 
 def format_review(review, show_all=False):
-    lines = ["SIMULATED DATA", f"case {review.case_id}"]
+    lines = [review.data_label, f"case {review.case_id}"]
     if review.problems:
         lines.append("CHECKS FAILED. No findings are shown.")
         return "\n".join(lines + [f"  {safe(p)}" for p in review.problems])
+    if review.data_label == OWN_EXPERIMENT:
+        return "\n".join(lines + ["speed clip only, no events. Check it on the screen."])
     shown = [f for f in review.findings if show_all or f.label != NONE]
     counts = Counter(f.label for f in review.findings)
     lines.append("pairs compared: " + ", ".join(
@@ -118,7 +140,7 @@ def format_review(review, show_all=False):
 
 
 def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR):
-    parser = argparse.ArgumentParser(description="Show the findings for a SIMULATED case.")
+    parser = argparse.ArgumentParser(description="Show the findings for an imported case.")
     parser.add_argument("case_dir")
     parser.add_argument("--case-id", required=True)
     parser.add_argument("--all", action="store_true", help="include consistent pairs")

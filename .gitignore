@@ -9,6 +9,15 @@ cases/
 *.sql.gz
 *.dump
 *dump*.sql
+case.json
+*.anchor.json
+*.avi
+*.mp4
+*.m4v
+*.mov
+*.3gp
+*.mkv
+*.webm
 
 # Python
 .venv/

@@ -1,4 +1,4 @@
-"""Import a SIMULATED case: check every file, then store all events or none.
+"""Import a case: check every file, then store all events or none.
 
     python -m caselens.importer data/sample_case --case-id demo-1
 """
@@ -15,9 +15,10 @@ from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
 from caselens.evidence import (read_evidence, read_unloaded, recorded_hash,
                                register_file)
-from caselens.parse import CaseError, parse_case, safe
+from caselens.parse import SIMULATED, CaseError, parse_case, safe
 
 ANCHOR_DIR = Path(__file__).resolve().parent.parent / "data" / "anchors"
+COMPLETE = "IMPORT_COMPLETE"
 EVENT_COLUMNS = ("source_file", "source_line", "module", "description", "subject",
                  "location", "start_time", "end_time", "time_kind")
 
@@ -63,6 +64,7 @@ class ImportResult:
     events: int
     unknown_times: int
     offsets: list
+    data_label: str
 
 
 def import_case(conn, log, case_dir, actor):
@@ -84,7 +86,9 @@ def _import(conn, log, case_dir, actor):
         cursor.execute("SELECT COUNT(*) FROM `event` WHERE case_id = %s", (case_id,))
         if cursor.fetchone()[0]:
             raise AlreadyImported(f"case {case_id} already has events; use a new case id")
-    log.entries()  # refuse to work on a damaged custody log
+    # This also refuses to work on a damaged custody log.
+    if any(entry.action == COMPLETE for entry in log.entries()):  # it may have no events
+        raise AlreadyImported(f"case {case_id} was already imported; use a new case id")
 
     contents = {}
     reading = None
@@ -130,12 +134,16 @@ def _import(conn, log, case_dir, actor):
         tampered = isinstance(error, TamperError)
         _log_failure(log, actor, "TAMPER_DETECTED" if tampered else "IMPORT_FAILED")
         raise
-    log.append(actor, "IMPORT_COMPLETE")
+    log.append(actor, COMPLETE)
     unknown = sum(1 for e in events if e.start_time is None)
-    return ImportResult(case_id, case.name, len(events), unknown, offsets)
+    return ImportResult(case_id, case.name, len(events), unknown, offsets,
+                        case.data_label)
 
 
 def _insert(conn, case_id, events):
+    if not events:  # an own experiment holds only a speed clip
+        return
+
     def naive_utc(when):
         return None if when is None else when.replace(tzinfo=None)
 
@@ -150,9 +158,11 @@ def _insert(conn, case_id, events):
 
 def format_report(result):
     """Plain text showing how each source's offset range was worked out."""
-    lines = [
-        "SIMULATED DATA",
-        f"{result.name} -> case {result.case_id}",
+    lines = [result.data_label, f"{result.name} -> case {result.case_id}"]
+    if result.data_label != SIMULATED:
+        lines.append("speed clip recorded; it has no events. Check it on the screen.")
+        return "\n".join(safe(line) for line in lines)
+    lines += [
         f"{result.events} events stored, {result.unknown_times} with unknown time",
         "",
         "Clock offset = source clock minus reference clock.",
@@ -173,7 +183,7 @@ def format_report(result):
 
 
 def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR):
-    parser = argparse.ArgumentParser(description="Import a SIMULATED case folder.")
+    parser = argparse.ArgumentParser(description="Import a case folder.")
     parser.add_argument("case_dir")
     parser.add_argument("--case-id", required=True)
     parser.add_argument("--actor", default="analyst")

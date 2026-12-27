@@ -119,6 +119,27 @@ Choices made while building, with the reason. "You" means the project owner.
 - **+/-2 frames per mark will be the main speed rule for real footage.** This was decided
   before any real footage was recorded, so no real result influenced it.
 - Simulated results keep +/-1 as the main rule, with +/-2 reported beside it.
-- Not built yet: the screen applies +/-1 to every video, and CaseLens accepts only cases
-  marked as simulated.
 - numpy is an approved dependency. It is installed with OpenCV.
+- Built the same day: see the next section.
+
+## Own speed clips (27 December 2026)
+
+- One exception to "simulated data only", approved by you: speed clips you record, marked
+  `"data_origin": "own experiment"` in `case.json`. Any other unmarked data is refused, and
+  so is a case marked as both.
+- Such a case holds only the clip, because the approval covers only speed clips. It has no
+  events, so "already imported" is now read from the custody log as well.
+- The label comes from a `case.json` that still matches its recorded hash. If it does not,
+  the label is DATA TYPE NOT VERIFIED. Before a case is open it is NO CASE OPEN; it used to
+  say SIMULATED DATA, which would be wrong above an own clip.
+- +/-2 frames per mark (your rule); simulated video keeps +/-1.
+- **Variable frame rate: the stored frame times are used, not refused.** OpenCV's times
+  were compared with known times on made-up uneven clips: exact in MP4 and MOV (H.264,
+  H.265, 10-bit H.265). Its frames-per-second figure was not: 22 for a 30 frames/s clip
+  with frames missing. H.264 in AVI and raw H.264 gave wrong or no times, so only MP4 and
+  MOV are accepted. No real phone clip has been tested yet.
+- The +/-2 frames are taken as the times of the actual neighbouring frames, so a gap near a
+  mark widens the range. At an even rate this equals (frames +/- 4) / rate. Without those
+  neighbours the answer is UNDETERMINED, since assuming their times would assume a rate.
+- Own results are logged as `OWN SPEED` and reported in their own section of EVALUATION.md.
+- Fixed on the way: the import report showed the video's file name as the case name.

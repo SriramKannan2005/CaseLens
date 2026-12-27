@@ -11,12 +11,14 @@ Proposed only, do not build: LLM answers, 3D scene, guide agent, roles, phase ga
 
 ## Rules
 - Never output guilt or innocence.
-- Simulated data only, labelled on screen. Never invent results.
+- Simulated data only, labelled on screen, with one exception: speed clips the owner records, marked `"data_origin": "own experiment"` in case.json. Label those "OWN EXPERIMENT DATA", never "SIMULATED". Refuse any other data. Never invent results.
+- Report own experiment results separately from simulated ones; never pool them.
+- Speed rule: +/-1 frame per mark for simulated video; +/-2 for own clips, timed from each frame's stored time, never from an assumed constant rate.
 - Claim no legal or standards compliance.
 - Every event has a time range or is explicitly marked unknown (start_time and end_time both NULL, treated as GAP; never invent a range), plus source file, source line and module.
 - Custody log is append-only and hash-chained. Call it tamper-evident, not tamper-proof.
 - Secrets live in .env. Never print or commit them.
-- Never commit data, case files, database dumps, keys or .env.
+- Never commit data, videos, case files, database dumps, keys or .env.
 
 ## Git
 - One feature per commit, only after its tests pass. Then push to origin main.

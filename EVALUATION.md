@@ -149,3 +149,10 @@ videos and the same picks. They are not the rule and nothing else uses them.
 
 The last one is the known limit: someone who can change both the database and the saved
 hash file can rewrite history unnoticed.
+
+# Own experiment results
+
+**OWN EXPERIMENT DATA**, kept apart from the simulated results above and never added to
+them. Rule: +/-2 frames per mark, timed from each frame's stored time.
+
+None recorded yet.

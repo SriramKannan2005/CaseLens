@@ -14,6 +14,9 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 CASE_FILE = "case.json"
+SIMULATED = "SIMULATED DATA"
+OWN_EXPERIMENT = "OWN EXPERIMENT DATA"  # speed clips the project owner recorded
+OWN_MARK = "own experiment"  # the value of data_origin in case.json
 CSV_COLUMNS = ["time", "subject", "location", "description", "ref"]
 TRAVEL_COLUMNS = ["from", "to", "min_seconds"]
 JOINERS = "\u200c\u200d"  # needed to write several Indic scripts
@@ -93,6 +96,7 @@ class Case:
     files: list  # every file that was read
     speed_check: SpeedCheck | None = None
     display_timezone: str = "UTC"  # how times are shown; never used by a rule
+    data_label: str = SIMULATED
 
 
 def parse_case(read):
@@ -124,10 +128,10 @@ def parse_case(read):
     settings = _case_settings(text_of(CASE_FILE), problems)
     if settings is None:
         raise CaseError(problems)
-    name, reference, travel_file, sources, speed_check, zone = settings
+    name, reference, travel_file, sources, speed_check, zone, label = settings
 
     travel = {}
-    travel_text = text_of(travel_file)
+    travel_text = None if travel_file is None else text_of(travel_file)
     if travel_text is not None:
         travel = _travel_table(travel_file, travel_text, problems)
 
@@ -144,7 +148,23 @@ def parse_case(read):
     _check_shared_refs(reference, records, problems)
     if problems:
         raise CaseError(problems)
-    return Case(name, reference, sources, records, travel, files, speed_check, zone)
+    return Case(name, reference, sources, records, travel, files, speed_check, zone,
+                label)
+
+
+def _data_label(case, bad):
+    """The kind of data the case file declares. Anything else is refused."""
+    origin, simulated = case.get("data_origin"), case.get("simulated")
+    if origin is None:
+        if simulated is not True:
+            bad(f'must say "simulated": true, or "data_origin": "{OWN_MARK}" for a speed'
+                " clip you recorded yourself. CaseLens accepts no other data")
+        return SIMULATED
+    if origin != OWN_MARK:
+        bad(f'data_origin can only be "{OWN_MARK}"')
+    elif simulated not in (None, False):
+        bad(f'cannot be both simulated and "{OWN_MARK}"')
+    return OWN_EXPERIMENT
 
 
 def _case_settings(text, problems):
@@ -156,32 +176,41 @@ def _case_settings(text, problems):
 
     try:
         case = json.loads(text)
-        sources = [Source(**{k: str(s[k]) for k in ("file", "kind", "timezone", "module")})
-                   for s in case["sources"]]
-        name, reference = str(case["name"]), str(case["reference_source"])
-        travel_file = str(case["travel_table"])
+        label = _data_label(case, bad)  # first, so unmarked data is told so
+        own = label == OWN_EXPERIMENT
+        name, sources, reference, travel_file = str(case["name"]), [], None, None
+        if not own:
+            sources = [Source(**{k: str(s[k]) for k in ("file", "kind", "timezone", "module")})
+                       for s in case["sources"]]
+            reference, travel_file = str(case["reference_source"]), str(case["travel_table"])
     except json.JSONDecodeError as error:
         problems.append(Problem(CASE_FILE, error.lineno, f"not valid JSON: {error.msg}"))
         return None
-    except (KeyError, TypeError) as error:
-        bad(f"needs name, reference_source, travel_table and sources; problem with {error}")
+    except (AttributeError, KeyError, TypeError) as error:
+        bad("needs name and, unless it is an own experiment, reference_source,"
+            f" travel_table and sources; problem with {error}")
         return None
 
+    if own:
+        if any(k in case for k in ("sources", "reference_source", "travel_table")):
+            bad("an own experiment holds only a speed clip, no sources or travel table")
+        if case.get("speed_check") is None:
+            bad("an own experiment needs a speed_check")
     speed_check = _speed_check(case.get("speed_check"), bad)
     video = speed_check.video if speed_check else ""
-    if _has_control_characters(name, travel_file, video, *(
+    if _has_control_characters(name, travel_file or "", video, *(
             value for s in sources for value in (s.file, s.module))):
         bad("control characters are not allowed in names")
-    if case.get("simulated") is not True:
-        bad('must say "simulated": true. CaseLens works on simulated data only')
     # One file, one spelling: otherwise it could be listed twice and counted twice.
-    names = [s.file for s in sources] + [travel_file, CASE_FILE]
+    names = [s.file for s in sources] + [CASE_FILE]
+    if not own:
+        names.append(travel_file)
     if speed_check:
         names.append(speed_check.video)
-    for name in names:
-        if "\\" in name or ":" in name or any(
-                not part or part.endswith((".", " ")) for part in name.split("/")):
-            bad(f"{name!r} must be a plain path such as folder/file.csv")
+    for file in names:
+        if "\\" in file or ":" in file or any(
+                not part or part.endswith((".", " ")) for part in file.split("/")):
+            bad(f"{file!r} must be a plain path such as folder/file.csv")
     folded = [n.casefold() for n in names]
     for repeated in sorted({n for n in folded if folded.count(n) > 1}):
         bad(f"{repeated} is listed twice")
@@ -199,11 +228,11 @@ def _case_settings(text, problems):
         ZoneInfo(zone)
     except (KeyError, ValueError, TypeError):
         bad(f"unknown time zone {zone!r}")
-    if not any(s.file == reference and s.kind == "csv" for s in sources):
+    if not own and not any(s.file == reference and s.kind == "csv" for s in sources):
         bad("reference_source must be one of the csv sources")
     if problems:
         return None
-    return name, reference, travel_file, sources, speed_check, zone
+    return name, reference, travel_file, sources, speed_check, zone, label
 
 
 def _speed_check(settings, bad):

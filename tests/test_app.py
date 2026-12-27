@@ -11,6 +11,7 @@ from streamlit.testing.v1 import AppTest
 from caselens import config, importer
 from caselens.custody import CustodyLog
 from caselens.generate import generate_case
+from ownclip import write_own_case
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -46,9 +47,47 @@ def tables(screen):
     return "\n".join(t.value.to_csv(index=False) for t in screen.dataframe)
 
 
-def test_the_screen_is_labelled_simulated_before_anything_is_loaded(screen):
+def test_the_data_label_is_first_and_names_the_kind_only_once_it_is_known(screen, folder):
     assert not screen.exception
-    assert "SIMULATED DATA" in screen.warning[0].value
+    assert screen.warning[0].value.startswith("NO CASE OPEN")
+    open_case(screen, folder)
+    assert screen.warning[0].value.startswith("SIMULATED DATA")
+
+
+def everything(screen):
+    return " ".join([texts(screen), tables(screen)] + [
+        e.value for kind in (screen.warning, screen.error, screen.markdown, screen.subheader,
+                             screen.caption, screen.info) for e in kind])
+
+
+def test_an_own_experiment_is_labelled_so_and_judged_with_two_frames_per_mark(
+        screen, tmp_path):
+    open_case(screen, write_own_case(tmp_path / "own"))
+    assert not screen.error
+    assert screen.warning[0].value.startswith("OWN EXPERIMENT DATA")
+    screen.slider(key="start_frame").set_value(2)
+    screen.slider(key="end_frame").set_value(12)
+    screen.run()
+    screen.button(key="check_speed").click().run()
+    assert not screen.exception
+    # 1.95 m in 0.520 s, 2.05 m in 0.250 s
+    assert verdicts(screen) == ["SUPPORTED"] and "13.5 to 29.5 km/h" in texts(screen)
+    assert "OWN SPEED SUPPORTED f2-12 13.5-29.52kmh" in tables(screen)
+    assert "+/- 2 frames" in texts(screen) and "27 to 90 ms" in texts(screen)
+    assert "SIMULATED" not in everything(screen).upper()
+
+
+def test_simulated_cases_keep_one_frame_per_mark(screen, folder):
+    open_case(screen, folder)
+    assert "+/- 1 frame" in texts(screen) and "OWN" not in tables(screen)
+
+
+def test_unmarked_data_is_refused_and_not_labelled(screen, tmp_path):
+    folder = write_own_case(tmp_path / "own", data_origin="found online")
+    open_case(screen, folder)
+    assert any("Nothing was imported" in e.value for e in screen.error)
+    assert "SIMULATED DATA" not in everything(screen)
+    assert "OWN EXPERIMENT DATA" not in everything(screen)
 
 
 def test_it_shows_files_timeline_conflicts_speed_and_custody(screen, folder):

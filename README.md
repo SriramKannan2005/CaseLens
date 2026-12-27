@@ -1,7 +1,8 @@
 # CaseLens
 
 Evidence analysis workbench for cyber forensics. A final-year **research prototype**
-that works on **simulated data only**. It never states guilt or innocence, and it
+that works on **simulated data**, plus speed clips the project owner records, which are
+labelled **OWN EXPERIMENT DATA**. Any other data is refused. It never states guilt or innocence, and it
 claims no legal or standards compliance.
 
 ## Setup (Windows, PowerShell)
@@ -200,13 +201,14 @@ the two marks**, as a range:
 - low = (distance - error) / ((frames + 2) / fps)
 - high = (distance + error) / ((frames - 2) / fps)
 
-(one frame out on each mark). The claim is a range written in `case.json`.
+(one frame out on each mark; this is the rule for simulated video, and
+[own clips](#your-own-speed-clips) use two). The claim is a range written in `case.json`.
 
 | Verdict | Rule |
 |---|---|
 | `SUPPORTED` | the whole speed range is inside the claim |
 | `CONTRADICTED` | the speed range and the claim do not overlap |
-| `UNDETERMINED` | anything else, including 2 frames or fewer |
+| `UNDETERMINED` | anything else, including 2 frames or fewer (own clips: 4 or fewer) |
 
 No tolerance is added to the claim.
 
@@ -216,13 +218,76 @@ shown only once it has been written. The claim and distance are in `case.json`, 
 the log already records by hash. The simulated video is an uncompressed AVI
 written by `caselens/videowriter.py`; OpenCV only reads it.
 
+### Your own speed clips
+
+Put the clip and a `case.json` in a folder under `data/` (never committed), then import
+it like any case:
+
+```json
+{
+  "data_origin": "own experiment",
+  "name": "Bicycle, run 1",
+  "timezone": "Asia/Kolkata",
+  "speed_check": {
+    "video": "clip.mp4",
+    "distance_m": 5.0,
+    "distance_error_m": 0.05,
+    "claim_kmh_low": 10,
+    "claim_kmh_high": 15
+  }
+}
+```
+
+Use your own measurements; the numbers above only show the form. The case holds only the
+clip: no sources, statements or travel table. The marking is your statement; CaseLens
+cannot check who recorded a clip. The screen and commands say **OWN EXPERIMENT DATA**, and
+the custody log says `OWN SPEED`. Results belong in their own section of
+[EVALUATION.md](EVALUATION.md), never mixed with simulated ones.
+
+**Rule: +/-2 frames per mark**, so the frame difference is uncertain by +/-4, and 4 frames
+or fewer is `UNDETERMINED`. Phones do not record at a steady rate, so no rate is assumed.
+Each frame's own stored time is used:
+
+- low = (distance - error) / (time of frame end+2 - time of frame start-2)
+- high = (distance + error) / (time of frame end-2 - time of frame start+2)
+
+The clip therefore needs 2 frames before the first mark and 2 after the second; without
+them the answer is `UNDETERMINED`. A clip whose frame times are missing or do not increase
+is refused.
+
+**Formats.** MP4 and MOV work, with H.264 or H.265 (HEVC, also 10-bit) video: the usual
+phone formats. AVI, MKV, WebM and others are refused for own clips, because OpenCV does
+not give dependable frame times for all of them.
+
+**Size.** At most 1920x1080 and 500 MB once decoded. That is about 80 frames at 1920x1080,
+180 at 1280x720 and 320 at 960x540, so most phone clips must be cut and made smaller.
+Upright 1080x1920 clips are too tall.
+
+**Converting.** With [ffmpeg](https://ffmpeg.org) (a separate program, not part of
+CaseLens), this keeps 5 seconds starting at second 3:
+
+```powershell
+ffmpeg -ss 3 -t 5 -i phone.mov -an -vf scale=-2:540 -fps_mode passthrough -enc_time_base demux -c:v libx264 -crf 18 -pix_fmt yuv420p clip.mp4
+```
+
+Keep `-fps_mode passthrough -enc_time_base demux`: they preserve the frame times. In a
+test on a made-up uneven clip the times stayed exact with them, moved by up to 14 ms
+without them, and by up to 60 ms with `-r 30`. CaseLens **cannot detect** times changed
+this way, so do not use converters that set a frame rate, and keep the original clip.
+
+**Recording.** Normal video mode only, camera fixed. Never slow motion, time-lapse, or a
+clip edited or sent through a messaging app: the stored times may not be real time, and
+CaseLens cannot tell.
+
 ## Limits
 
-- The speed check's one frame per mark has to cover both the frame sampling and
+- For own clips, the frame times are the phone's own and are not checked against another
+  clock.
+- For simulated video, the speed check's one frame per mark has to cover both the frame sampling and
   your picking. Picks one frame off in opposite directions can put the true speed
   just outside the range (1 of 100 simulated videos).
-- The speed check assumes a steady frame rate and marks placed exactly the stated
-  distance apart (within the stated error). It says nothing about peak speed.
+- The speed check assumes marks placed the stated distance apart (within the stated
+  error) and, for simulated video, a steady frame rate. It says nothing about peak speed.
 - **Videos OpenCV cannot read safely.** An uncompressed AVI stored bottom-up crashes
   OpenCV 5.1, the version used here, so it is refused from its header before OpenCV
   sees it. OpenCV also runs in a separate process, so another crash or a hang (over
