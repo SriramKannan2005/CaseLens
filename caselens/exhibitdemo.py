@@ -9,6 +9,7 @@ from datetime import datetime
 
 from caselens import importer
 from caselens.custody import CustodyLog
+from caselens.custodychecks import check
 from caselens.exhibits import (HANDED_OVER, LAB_LIMIT, OPENED, PERSON, PLACE, RECEIVED, RESEALED,
                                SEAL_CHECKED, TRANSIT_LIMIT, Exhibits)
 from caselens.review import load_review
@@ -77,4 +78,8 @@ def load_exhibit_demo(conn, log_conn, actor=ACTOR):
                 kind=RECEIVED, at="2026-12-07 12:30", giver=COLLECTOR, receiver=STORE,
                 seal="S-1001", reason="", at_lab=False), actor, latest().seen,
                 corrects=wrong.sequence, why="Seal number misread; the label says S-1001")
+        if number == "EX-2":
+            book.explain(latest().id, check(latest())[0], "Made-up explanation for this demo: the"
+                         " store desk was closed, and the bag stayed in a locked car", actor,
+                         latest().seen)
     return case_id

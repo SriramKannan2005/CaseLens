@@ -324,3 +324,8 @@ Decided for part 3b (your rules):
 - "The seal matches" means that the handover and the receipt have the same number and neither has a
   seal flag. An exhibit opened and resealed on the way is therefore flagged.
 - The receipt may say that the exhibit came from the giver or from the carrier.
+- An explanation is a new custody event with a name and time (owner's decision). The checks never
+  read explanations, so one cannot clear a flag, and the flag counts do not change.
+- An explanation is tied to the flag's kind, entries and exact wording. A flag that says something
+  new, for example after a correction or another limit, starts without an explanation. The old one
+  stays in the history. Rewording a flag in the code would also unmark older explanations.

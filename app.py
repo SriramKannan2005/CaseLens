@@ -687,7 +687,7 @@ def event_fields(key, zone, holders, old=None):
                 at_lab=at_lab, carrier=carrier)
 
 
-def show_flags(exhibit):
+def show_flags(book, exhibit, name):
     st.subheader("Flags")
     flags = custodychecks.check(exhibit)
     if not flags:
@@ -695,14 +695,26 @@ def show_flags(exhibit):
                  " they are true or that nothing is missing.")
     else:
         st.caption(custodychecks.MEANING)
-    for flag in flags:
+    for number, flag in enumerate(flags):
         with st.container(border=True):
+            given = exhibit.explained(flag)
             # The kind is one of a few fixed names. The rest can hold typed text.
-            st.markdown(f"**{flag.kind}**")
+            st.markdown(f"**{flag.kind}**" + (" (explanation recorded)" if given else ""))
             st.text(safe(flag.text) + "\nPlease explain: " + safe(flag.ask))
             st.caption("From custody log "
                        + ("entry " if len(flag.events) == 1 else "entries ")
                        + ", ".join(map(str, flag.events)))
+            for e in given:
+                st.text(f"Explanation by {safe(e.actor)}, {local(e.entered)} UTC"
+                        f" (entry {e.sequence}):\n{safe(e.text)}")
+            if given:
+                st.caption("In that person's own words, not checked. The flag stays.")
+            with st.expander("Record an explanation"):
+                # New keys after each entry, so nothing is carried over into the next one.
+                text = st.text_input("Explanation",
+                                     key=f"explain_{exhibit.id}_{exhibit.seen}_{number}_text")
+                if st.button("Record this explanation", key=f"explain_{number}"):
+                    attempt("recorded", book.explain, exhibit.id, flag, text, name, exhibit.seen)
     notes = custodychecks.transit_notes(exhibit)
     if notes:
         st.subheader("In transit with a named carrier")
@@ -724,13 +736,22 @@ def show_history(exhibit):
             parts.append("counts now")
         return "; ".join(parts)
 
-    st.dataframe([{
+    rows = [{
         "entry": e.sequence, "event": e.kind + (" at the lab" if e.at_lab else ""),
         f"time ({zone})": local(e.at, zone).removesuffix(":00"),  # typed to the minute
         "from": safe(e.giver), "to": safe(e.receiver), "carrier": safe(e.carrier), "seal": safe(e.seal),
         "reason": safe(e.reason), "correction": safe(standing(e)), "entered by": safe(e.actor),
-        "entered (UTC)": local(e.entered)} for e in exhibit.events], hide_index=True,
-        column_config={"reason": st.column_config.TextColumn(width="medium"),
+        "entered (UTC)": local(e.entered)} for e in exhibit.events]
+    flags = custodychecks.check(exhibit)
+    for e in exhibit.explanations:
+        about = (f"about the flag '{e.kind}' on entr{'y' if len(e.events) == 1 else 'ies'} "
+                 + ", ".join(map(str, e.events)))
+        if not any(e in exhibit.explained(f) for f in flags):
+            about += "; the record has changed since, and that flag is no longer shown"
+        rows.append({**dict.fromkeys(rows[0], ""), "entry": e.sequence, "event": "explanation", "reason": safe(e.text),
+                     "correction": about, "entered by": safe(e.actor),
+                     "entered (UTC)": local(e.entered)})
+    st.dataframe(sorted(rows, key=lambda r: r["entry"]), hide_index=True, column_config={"reason": st.column_config.TextColumn(width="medium"),
                        "correction": st.column_config.TextColumn(width="medium")})
     st.caption("In the order entered. Nothing is ever edited or removed. The checks use the times"
                " and leave out entries that were corrected.")
@@ -739,7 +760,7 @@ def show_history(exhibit):
 def show_exhibit(book, exhibit, holders, name):
     st.text(f"Collected: {safe(exhibit.place)}\nPackaging: {safe(exhibit.packaging)}\n"
             f"Has it now, going by the record: {safe(custodychecks.holder_now(exhibit))}")
-    show_flags(exhibit)
+    show_flags(book, exhibit, name)
     show_history(exhibit)
     # New keys after each entry, so nothing is carried over into the next one.
     key = f"{exhibit.id}_{exhibit.seen}"

@@ -27,7 +27,7 @@ from caselens.parse import OWN_EXPERIMENT
 EXHIBITS = Path(__file__).resolve().parent.parent / "data" / "exhibits"
 ADD, CORRECT = EXHIBIT_PREFIX + "ADD", EXHIBIT_PREFIX + "CORRECT"
 EVENT, LIMIT = EXHIBIT_PREFIX + "EVENT", EXHIBIT_PREFIX + "LIMIT"
-HOLDER = EXHIBIT_PREFIX + "HOLDER"
+HOLDER, EXPLAIN = EXHIBIT_PREFIX + "HOLDER", EXHIBIT_PREFIX + "EXPLAIN"
 PERSON, PLACE = "person", "place"
 LAB_LIMIT, TRANSIT_LIMIT = "lab", "transit"
 TYPES = ("phone", "blood swab", "tool mark", "other")
@@ -66,6 +66,18 @@ class Holder:
     kind: str  # PERSON or PLACE
 
 
+@dataclass(frozen=True)
+class Explanation:
+    """What somebody said about a flag. The checks never read it, so it cannot clear one."""
+    sequence: int  # its custody log entry
+    kind: str  # the flag it answers: its kind, entries and wording at that time
+    events: tuple
+    flag_text: str
+    text: str
+    actor: str
+    entered: datetime
+
+
 @dataclass
 class Exhibit:
     id: int  # the custody log entry that added it
@@ -73,6 +85,7 @@ class Exhibit:
     events: list = field(default_factory=list)  # every one, in the order entered
     limit_hours: float | None = None  # from collection to the lab
     transit_hours: float | None = None  # with a named carrier, from handover to receipt
+    explanations: list = field(default_factory=list)
     seen: int = 0  # its latest entry, so a change made elsewhere is noticed
 
     def __getattr__(self, name):
@@ -82,6 +95,11 @@ class Exhibit:
 
     def corrected_by(self, event):
         return next((e for e in self.events if e.corrects == event.sequence), None)
+
+    def explained(self, flag):
+        """The explanations of this flag. If what the flag says has changed, there are none."""
+        return [e for e in self.explanations
+                if (e.kind, e.events, e.flag_text) == (flag.kind, flag.events, flag.text)]
 
     def current(self):
         """The events that count, each in the place of the one it corrects."""
@@ -161,6 +179,10 @@ def read_exhibits(entries, folder):
                 exhibit.transit_hours = record["hours"]
             else:
                 exhibit.limit_hours = record["hours"]
+        elif entry.action == EXPLAIN:
+            exhibit.explanations.append(Explanation(
+                entry.sequence, record["kind"], tuple(record["events"]), record["flag_text"],
+                record["text"], entry.actor, entry.timestamp))
         elif entry.action != ADD:
             raise ValueError("unknown exhibit entry")
         exhibit.seen = entry.sequence
@@ -318,6 +340,19 @@ class Exhibits(CaseRecord):
             self._keep(EVENT, "events", actor, {
                 "exhibit": exhibit_id, **event, "corrects": corrects,
                 "why": why if corrects is not None else ""})
+
+    def explain(self, exhibit_id, flag, text, actor, seen):
+        """Record an explanation of a flag. The flag stays."""
+        from caselens.custodychecks import check  # it needs this module first
+
+        text, actor = plain(text, "the explanation", MAX_TEXT), plain(actor, "your name", MAX_NAME)
+        with self._alone():
+            exhibit = self._open(exhibit_id, seen)[1]
+            if flag not in check(exhibit):
+                raise ValueError("there is no such flag on this exhibit")
+            self._keep(EXPLAIN, "explanations", actor, {
+                "exhibit": exhibit_id, "kind": flag.kind, "events": flag.events,
+                "flag_text": flag.text, "text": text})
 
     def set_limit(self, exhibit_id, hours, actor, reason, seen, of=LAB_LIMIT):
         """The longest time to the lab, or in transit, in hours. None: do not check."""

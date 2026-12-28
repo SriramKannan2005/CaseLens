@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from caselens import cases, exhibits, importer, scene
+from caselens import cases, custodychecks, exhibits, importer, scene
 from caselens.checklist import CASE_TYPES
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
@@ -285,6 +285,89 @@ def test_the_transit_limit_is_separate_and_empty_until_set(book):
     assert (only(book).transit_hours, only(book).limit_hours) == (2, None)
     with pytest.raises(ValueError, match="limit"):
         book.set_limit(only(book).id, 2, "Asha", "x", only(book).seen, "other")
+
+
+# Explanations
+
+def flagged(book):
+    """The exhibit after a seal check with another number, and its one flag."""
+    record(book, "seal checked", seal="S-101")
+    flag, = custodychecks.check(only(book))
+    return flag
+
+
+def explain(book, flag, text="The label was smudged", actor="Ravi"):
+    exhibit = only(book)
+    book.explain(exhibit.id, flag, text, actor, exhibit.seen)
+
+
+def test_an_explanation_is_a_new_entry_with_name_and_time(book, log):
+    flag, before = flagged(book), log.entries()
+    explain(book, flag)
+    entry = log.entries()[-1]
+    assert log.entries()[:-1] == before
+    assert (entry.action, entry.actor) == ("EXHIBIT_EXPLAIN", "Ravi")
+    made, = only(book).explanations
+    assert (made.sequence, made.text, made.actor, made.entered) == (
+        entry.sequence, "The label was smudged", "Ravi", entry.timestamp)
+    assert only(book).explained(flag) == [made]
+
+
+def test_an_explanation_never_clears_or_changes_a_flag(book, app_db, log, tmp_path):
+    flag = flagged(book)
+    events = only(book).current()
+    before = cases.exhibit_fact(load_review(app_db, log, tmp_path)).value
+    for n in range(3):
+        explain(book, flag, f"Explanation {n}")
+    assert custodychecks.check(only(book)) == [flag] and only(book).current() == events
+    assert len(only(book).explained(flag)) == 3  # a second one is added, the first stays
+    assert cases.exhibit_fact(load_review(app_db, log, tmp_path)).value == before == "1"
+
+
+def test_an_explanation_belongs_to_one_flag_as_it_was_worded(book):
+    first = flagged(book)
+    explain(book, first)
+    record(book, "seal checked", seal="S-102", at="2026-12-07 12:00")
+    old, new = custodychecks.check(only(book))
+    assert only(book).explained(old) and not only(book).explained(new)
+    wrong = only(book).events[1]
+    record(book, "seal checked", seal="S-103", corrects=wrong.sequence, why="Slip")
+    assert not any(only(book).explained(f) for f in custodychecks.check(only(book)))
+    assert len(only(book).explanations) == 1  # it stays in the history
+
+
+def test_an_explanation_of_a_limit_does_not_cover_a_new_limit(book):
+    def limit(hours):
+        book.set_limit(only(book).id, hours, "Asha", "Agreed", only(book).seen)
+        return [f for f in custodychecks.check(only(book)) if f.kind == custodychecks.LATE]
+
+    for kind in ("handed over", "received"):
+        record(book, kind, at="2026-12-09 10:00", receiver="Lab desk", at_lab=True)
+    late, = limit(24)
+    explain(book, late)
+    assert not only(book).explained(*limit(12)) and only(book).explained(*limit(24))
+
+
+def test_what_cannot_be_recorded_as_an_explanation(book, log):
+    flag, count = flagged(book), len(log.entries())
+    other = custodychecks.Flag(custodychecks.LATE, (1, 2), "Made up.", "Why?")
+    for given, text, actor, word in ((flag, " ", "Ravi", "explanation"), (flag, "x", "", "name"),
+                                     (other, "x", "Ravi", "flag")):
+        with pytest.raises(ValueError, match=word):
+            explain(book, given, text, actor)
+    seen = only(book).seen
+    record(book, "seal checked", at="2026-12-07 12:00")
+    with pytest.raises(ValueError, match="changed since"):
+        book.explain(only(book).id, flag, "x", "Ravi", seen)
+    assert len(log.entries()) == count + 1
+
+
+def test_a_changed_explanation_file_is_a_failed_check(book, app_db, log, folders):
+    explain(book, flagged(book))
+    path, = (folders / "exhibits").rglob("explanations/*.json")
+    path.write_text(path.read_text(encoding="utf-8").replace("smudged", "clear"),
+                    encoding="utf-8")
+    assert any("exhibit file" in p for p in load_review(app_db, log, folders).problems)
 
 
 # Together with the rest of a case

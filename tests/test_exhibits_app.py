@@ -206,6 +206,30 @@ def test_a_trip_without_a_carrier_is_flagged(home):
     assert custodychecks.HOLDER in shown(home)
 
 
+def test_an_explanation_is_recorded_and_the_flag_stays(home):
+    add(new_case(home))
+    record_trip(home, "")
+    assert "explanation recorded" not in shown(home)
+    widget(home.text_input, "explain_text").set_value("In the *locked* car")
+    press(home, "explain_0")
+    text = shown(home)
+    assert not home.error and custodychecks.HOLDER in text and "explanation recorded" in text
+    history = next(t.value for t in home.dataframe if "carrier" in t.value.columns)
+    assert not history.isna().any().any()  # no "None" in the explanation's row
+    assert "In the *locked* car" in text and "not checked" in text
+    assert "EXHIBIT_EXPLAIN" in text and "by Asha" in text
+    assert {m.label: m.value for m in home.metric}["Exhibit flags"] == "1"
+    assert widget(home.text_input, "explain_text").value == ""  # empty for another one
+
+
+def test_the_demo_has_flags_with_and_without_an_explanation(home):
+    press(home, "load_exhibit_demo")
+    home.selectbox(key="exhibit").select_index(1).run()
+    marks = [m.value for m in home.markdown if m.value.startswith("**")]
+    assert sum("explanation recorded" in m for m in marks) == 1 < len(marks)
+    assert "Made-up explanation" in shown(home)
+
+
 def test_names_are_picked_from_the_register_which_starts_empty(home):
     new_case(home)
     assert "exhibit_add" not in [b.key for b in home.button]  # nobody to pick yet
