@@ -285,3 +285,17 @@ Decided for part 3b (your rules):
   the number of events is withheld there.
 - It never shows "0 of 0" scene items, which would read as finished work: it says that there
   is no scene, or no items.
+
+## Exhibits and custody checks (step 1 of the wider scope)
+
+- 28 December 2026: CaseLens now covers all forensic exhibits (owner's decision). Feature 5, the
+  rest of the screen redesign and further work on the PDF report are paused. The PDF report was
+  committed as it stood, by the owner's choice, and does not include exhibits.
+- Exhibits use the case's existing custody log. The details are in a file whose hash is in the
+  entry, as for scenes, so no database change was needed and a changed file is a failed check.
+- Adding an exhibit is also its "collected" event, so the same facts are not typed twice.
+- A correction is a new entry that names the one it replaces. The checks use the correction, and
+  the history shows both. An event entered by mistake is corrected to "entered in error".
+- Times are typed in Asia/Kolkata or UTC, chosen for each exhibit. Neither has clock changes, so
+  no typed time is ambiguous. A time can be recorded as not known.
+- Simulated exhibits only, like scenes.

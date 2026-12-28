@@ -20,6 +20,7 @@ from caselens.parse import SIMULATED, CaseError, parse_case, safe
 ANCHOR_DIR = Path(__file__).resolve().parent.parent / "data" / "anchors"
 COMPLETE = "IMPORT_COMPLETE"
 SCENE_PREFIX = "SCENE_"  # the actions of a scene record
+EXHIBIT_PREFIX = "EXHIBIT_"  # the actions of exhibits and their events
 EVENT_COLUMNS = ("source_file", "source_line", "module", "description", "subject",
                  "location", "start_time", "end_time", "time_kind")
 
@@ -43,7 +44,7 @@ class ImportInProgress(Exception):
 
 @contextmanager
 def only_one_change(conn, case_id):
-    """Hold a MySQL named lock, so imports and scene entries of one case cannot overlap."""
+    """Hold a MySQL named lock, so imports and other entries of one case cannot overlap."""
     key = f"{conn.database}/{case_id}".encode("utf-8")
     name = "caselens-" + hashlib.sha256(key).hexdigest()[:40]  # names max out at 64
     with conn.cursor() as cursor:
@@ -120,8 +121,8 @@ def _import(conn, log, case_dir, actor):
         raise
 
     if case.data_label != SIMULATED and any(
-            e.action.startswith(SCENE_PREFIX) for e in log.entries()):
-        raise ValueError(f"case {case_id} holds a simulated scene, so only a simulated case can"
+            e.action.startswith((SCENE_PREFIX, EXHIBIT_PREFIX)) for e in log.entries()):
+        raise ValueError(f"case {case_id} holds a simulated scene or exhibits, so only a simulated case can"
                          " be imported into it; use a new case id")
 
     offsets = estimate_offsets(case)

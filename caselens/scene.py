@@ -11,16 +11,15 @@ and never opened, so the location or other metadata inside them is not read.
 import hashlib
 import json
 import re
-from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 from caselens.answers import keep
+from caselens.caserecord import CaseRecord, read_files
 from caselens.checklist import ANY, CASE_TYPES, DEVICE_TYPES, MAX_NAME, MAX_TEXT, plain
 from caselens.custody import KNOWLEDGE_LOG
-from caselens.evidence import read_unloaded
-from caselens.importer import SCENE_PREFIX, ImportInProgress, only_one_change
+from caselens.importer import SCENE_PREFIX
 from caselens.localtime import UTC, local
 from caselens.parse import OWN_EXPERIMENT
 
@@ -147,18 +146,8 @@ def read_scene(entries, folder):
     if not entries:
         return None
     state = State()
-    for entry in entries:
-        try:
-            data = read_unloaded(folder, entry.file_path)
-            if hashlib.sha256(data).hexdigest() != entry.file_hash:
-                state.problems.append(f"the scene file of custody log entry {entry.sequence}"
-                                      " has changed since it was recorded")
-                continue
-            if not state.problems:  # else the record is withheld, but every file is checked
-                _apply(state, entry, data)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
-            state.problems.append(f"the scene file of custody log entry {entry.sequence}"
-                                  " is missing or cannot be read")
+    read_files(entries, folder, "scene", state.problems,
+               lambda entry, data: _apply(state, entry, data))
     return state
 
 
@@ -206,21 +195,12 @@ def _check_choice(case_type, devices):
             raise ValueError(f"the number of each device must be 1 to {MAX_DEVICES}")
 
 
-class Scene:
+class Scene(CaseRecord):
     def __init__(self, log):
-        self.log, self.folder = log, SCENES / log.case_id
+        super().__init__(log, SCENES / log.case_id)
 
     def read(self):
         return read_scene(self.log.entries(), self.folder)
-
-    @contextmanager
-    def _alone(self):
-        """No import or other scene entry can come between the checks and the entry."""
-        try:
-            with only_one_change(self.log.conn, self.log.case_id):
-                yield
-        except ImportInProgress as error:
-            raise ValueError(f"{error}; try again") from None
 
     def _started(self):
         state = self.read()
@@ -229,12 +209,6 @@ class Scene:
         if state.problems:
             raise ValueError("; ".join(state.problems))
         return state
-
-    def _keep(self, action, kind, actor, record):
-        now = datetime.now(timezone.utc)
-        data = json.dumps({**record, "written_at": now.isoformat()}, ensure_ascii=False,
-                          indent=2).encode("utf-8")
-        keep(self.log, self.folder, action, kind, ".json", data, now, actor)
 
     def _list(self, case_type, devices, actor, items):
         self._keep(LIST, "lists", actor, {

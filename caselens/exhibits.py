@@ -1,0 +1,266 @@
+"""Exhibits of any kind, and who had each one, when, and under which seal.
+
+Everything is an entry in the case's own custody log, with the details in a file
+whose hash is in that entry. Nothing is ever edited: a correction is a new entry
+that names the one it corrects, and both stay in the history.
+
+Simulated exhibits only. What is recorded here is what somebody typed. It cannot
+show that an entry is true.
+"""
+
+import json
+import math
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from caselens.caserecord import CaseRecord, read_files
+from caselens.checklist import MAX_NAME, MAX_TEXT, plain
+from caselens.custody import KNOWLEDGE_LOG
+from caselens.importer import EXHIBIT_PREFIX
+from caselens.parse import OWN_EXPERIMENT
+
+EXHIBITS = Path(__file__).resolve().parent.parent / "data" / "exhibits"
+ADD, CORRECT = EXHIBIT_PREFIX + "ADD", EXHIBIT_PREFIX + "CORRECT"
+EVENT, LIMIT = EXHIBIT_PREFIX + "EVENT", EXHIBIT_PREFIX + "LIMIT"
+TYPES = ("phone", "blood swab", "tool mark", "other")
+COLLECTED, SEALED, HANDED_OVER, RECEIVED = "collected", "sealed", "handed over", "received"
+SEAL_CHECKED, OPENED, RESEALED = "seal checked", "opened", "resealed"
+RETURNED, DISPOSED = "returned", "disposed"
+KINDS = (SEALED, HANDED_OVER, RECEIVED, SEAL_CHECKED, OPENED, RESEALED, RETURNED, DISPOSED)
+TRANSFERS = (HANDED_OVER, RECEIVED, RETURNED)  # these need someone at both ends
+NEED_REASON = (OPENED, RETURNED, DISPOSED)
+MISTAKE = "entered in error"  # only as a correction: the event stops counting
+ZONES = ("Asia/Kolkata", "UTC")  # neither changes its clocks, so no typed time is ambiguous
+TIME = "%Y-%m-%d %H:%M"
+MAX_NUMBER = 40
+
+
+@dataclass(frozen=True)
+class Event:
+    sequence: int  # its custody log entry
+    kind: str
+    at: datetime | None  # None: recorded as not known
+    giver: str  # who it came from, or who had it
+    receiver: str  # who it went to, for a transfer
+    seal: str  # "" when none was recorded
+    reason: str
+    at_lab: bool
+    actor: str  # who made this entry
+    entered: datetime
+    corrects: int | None = None
+    why: str = ""
+
+
+@dataclass
+class Exhibit:
+    id: int  # the custody log entry that added it
+    details: dict
+    events: list = field(default_factory=list)  # every one, in the order entered
+    limit_hours: float | None = None
+    limits: list = field(default_factory=list)  # (entry, hours, reason, actor)
+    seen: int = 0  # its latest entry, so a change made elsewhere is noticed
+
+    def __getattr__(self, name):
+        if name in ("number", "type", "description", "place", "packaging", "zone"):
+            return self.details[name]
+        raise AttributeError(name)
+
+    def corrected_by(self, event):
+        return next((e for e in self.events if e.corrects == event.sequence), None)
+
+    def current(self):
+        """The events that count, each in the place of the one it corrects."""
+        latest = []
+        for event in (e for e in self.events if e.corrects is None):
+            while newer := self.corrected_by(event):
+                event = newer
+            if event.kind != MISTAKE:
+                latest.append(event)
+        return latest
+
+
+@dataclass
+class State:
+    exhibits: list = field(default_factory=list)
+    problems: list = field(default_factory=list)  # any of these withholds the record
+
+    def get(self, exhibit_id):
+        return next(e for e in self.exhibits if e.id == exhibit_id)
+
+
+def _time(text, zone):
+    """Stored text, or None for a time recorded as not known."""
+    return None if text is None else datetime.strptime(text, TIME).replace(
+        tzinfo=ZoneInfo(zone)).astimezone(timezone.utc)
+
+
+def _collected(entry, details, corrects=None, why=""):
+    return Event(entry.sequence, COLLECTED, _time(details["collected"], details["zone"]),
+                 details["collected_by"], "", details["seal"], "", False, entry.actor,
+                 entry.timestamp, corrects, why)
+
+
+def read_exhibits(entries, folder):
+    """The exhibits in a checked custody log, or None if there are none."""
+    entries = [e for e in entries if e.action.startswith(EXHIBIT_PREFIX)]
+    if not entries:
+        return None
+    state = State()
+
+    def apply(entry, data):
+        record = json.loads(data)
+        if entry.action == ADD:
+            state.exhibits.append(Exhibit(entry.sequence, record["details"],
+                                          [_collected(entry, record["details"])]))
+            exhibit = state.exhibits[-1]
+        else:
+            exhibit = state.get(record["exhibit"])
+        if entry.action == CORRECT:
+            exhibit.details = record["details"]
+            exhibit.events.append(_collected(entry, record["details"], record["corrects"],
+                                             record["why"]))
+        elif entry.action == EVENT:
+            exhibit.events.append(Event(
+                entry.sequence, record["kind"], _time(record["at"], exhibit.zone),
+                record["giver"], record["receiver"], record["seal"], record["reason"],
+                record["at_lab"], entry.actor, entry.timestamp, record["corrects"],
+                record["why"]))
+        elif entry.action == LIMIT:
+            exhibit.limit_hours = record["hours"]
+            exhibit.limits.append((entry.sequence, record["hours"], record["reason"],
+                                   entry.actor))
+        elif entry.action != ADD:
+            raise ValueError("unknown exhibit entry")
+        exhibit.seen = entry.sequence
+
+    read_files(entries, folder, "exhibit", state.problems, apply)
+    return state
+
+
+def _checked_time(text, name):
+    if text is None:
+        return None
+    try:
+        return datetime.strptime(text, TIME).strftime(TIME)
+    except ValueError:
+        raise ValueError(f"{name}: give a date and time, or say that it is not known") from None
+
+
+def _optional(value, name):
+    return plain(value, name, MAX_NAME) if value.strip() else ""
+
+
+def _details(given):
+    if given["type"] not in TYPES:
+        raise ValueError("choose an exhibit type from the list")
+    if given["zone"] not in ZONES:
+        raise ValueError("choose a time zone from the list")
+    return {"number": plain(given["number"], "the exhibit number", MAX_NUMBER),
+            "type": given["type"],
+            "description": plain(given["description"], "the description", MAX_TEXT),
+            "place": plain(given["place"], "where it was collected", MAX_NAME),
+            "collected": _checked_time(given["collected"], "time collected"),
+            "collected_by": plain(given["collected_by"], "who collected it", MAX_NAME),
+            "packaging": plain(given["packaging"], "the packaging", MAX_NAME),
+            "seal": _optional(given["seal"], "the seal number"), "zone": given["zone"]}
+
+
+class Exhibits(CaseRecord):
+    def __init__(self, log):
+        super().__init__(log, EXHIBITS / log.case_id)
+
+    def read(self):
+        return read_exhibits(self.log.entries(), self.folder)
+
+    def _open(self, exhibit_id, seen):
+        """(state, exhibit) if the record is sound and as it was on screen."""
+        state = self.read() or State()
+        if state.problems:
+            raise ValueError("; ".join(state.problems))
+        exhibit = next((e for e in state.exhibits if e.id == exhibit_id), None)
+        if exhibit is None:
+            raise ValueError("there is no such exhibit")
+        if exhibit.seen != seen:
+            raise ValueError("this exhibit has changed since it was shown; look at it again")
+        return state, exhibit
+
+    @staticmethod
+    def _unused(state, number, but=None):
+        if any(e.number.casefold() == number.casefold() and e.id != but for e in state.exhibits):
+            raise ValueError(f"exhibit number {number} is already used in this case")
+
+    def add(self, review, details, actor, simulated):
+        """review: the checked case that was on screen."""
+        if self.log.case_id.lower() == KNOWLEDGE_LOG.lower():
+            raise ValueError(f"the case id {KNOWLEDGE_LOG} is reserved for the knowledge base")
+        if not simulated:
+            raise ValueError("confirm that this is a made-up, simulated exhibit")
+        details, actor = _details(details), plain(actor, "your name", MAX_NAME)
+        with self._alone():
+            if review.problems and not review.empty:
+                raise ValueError("an exhibit cannot be added while the case's checks fail")
+            if review.data_label == OWN_EXPERIMENT:
+                raise ValueError("exhibits are for simulated cases only")
+            state = self.read() or State()
+            if state.problems:
+                raise ValueError("; ".join(state.problems))
+            self._unused(state, details["number"])
+            self._keep(ADD, "added", actor, {"simulated": True, "details": details})
+
+    def correct(self, exhibit_id, details, actor, why, seen):
+        """Correct an exhibit's details, which are also its collected event."""
+        details, actor = _details(details), plain(actor, "your name", MAX_NAME)
+        why = plain(why, "why this is corrected", MAX_TEXT)
+        with self._alone():
+            state, exhibit = self._open(exhibit_id, seen)
+            self._unused(state, details["number"], exhibit_id)
+            if details["zone"] != exhibit.zone:
+                raise ValueError("the time zone of an exhibit cannot be changed")
+            latest = next(e for e in exhibit.current() if e.kind == COLLECTED)
+            self._keep(CORRECT, "corrected", actor, {
+                "exhibit": exhibit_id, "details": details, "corrects": latest.sequence,
+                "why": why})
+
+    def record(self, exhibit_id, event, actor, seen, corrects=None, why=""):
+        """Record an event. corrects: the entry it replaces, if it is a correction."""
+        kind, actor = event["kind"], plain(actor, "your name", MAX_NAME)
+        if kind == MISTAKE:
+            if corrects is None:
+                raise ValueError("only a correction can say that an event was entered in error")
+            event = dict(kind=kind, at=None, giver="", receiver="", seal="", reason="",
+                         at_lab=False)
+        elif kind not in KINDS:
+            raise ValueError("choose an event from the list")
+        else:
+            reason = event["reason"]
+            event = {
+                "kind": kind, "at": _checked_time(event["at"], "time of the event"),
+                "giver": plain(event["giver"], "from (who had it)", MAX_NAME),
+                "receiver": plain(event["receiver"], "to (who took it)", MAX_NAME)
+                if kind in TRANSFERS else "",
+                "seal": _optional(event["seal"], "the seal number"),
+                "reason": plain(reason, "the reason", MAX_TEXT)
+                if reason.strip() or kind in NEED_REASON else "",
+                "at_lab": bool(event["at_lab"]) and kind == RECEIVED}
+        if corrects is not None:
+            why = plain(why, "why this is corrected", MAX_TEXT)
+        with self._alone():
+            exhibit = self._open(exhibit_id, seen)[1]
+            if corrects is not None and corrects not in {
+                    e.sequence for e in exhibit.current() if e.kind != COLLECTED}:
+                raise ValueError(f"entry {corrects} cannot be corrected here")
+            self._keep(EVENT, "events", actor, {
+                "exhibit": exhibit_id, **event, "corrects": corrects,
+                "why": why if corrects is not None else ""})
+
+    def set_limit(self, exhibit_id, hours, actor, reason, seen):
+        """The longest time from collection to the lab, in hours. None: do not check."""
+        if hours is not None and not (math.isfinite(hours) and hours > 0):
+            raise ValueError("the limit must be a number of hours above 0")
+        actor, reason = plain(actor, "your name", MAX_NAME), plain(reason, "the reason", MAX_TEXT)
+        with self._alone():
+            self._open(exhibit_id, seen)
+            self._keep(LIMIT, "limits", actor,
+                       {"exhibit": exhibit_id, "hours": hours, "reason": reason})

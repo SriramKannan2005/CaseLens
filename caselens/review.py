@@ -14,18 +14,20 @@ from datetime import timezone
 
 from caselens.clock import Event, estimate_offsets, to_events
 from caselens.config import load_settings
-from caselens import scene
+from caselens import exhibits, scene
 from caselens.contradictions import NONE, compare, format_finding
 from caselens.custody import CustodyLog, TamperError
 from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
-from caselens.importer import ANCHOR_DIR, COMPLETE, EVENT_COLUMNS
+from caselens.importer import (ANCHOR_DIR, COMPLETE, EVENT_COLUMNS, EXHIBIT_PREFIX,
+                               SCENE_PREFIX)
 from caselens.localtime import UTC
 from caselens.parse import (CASE_FILE, OWN_EXPERIMENT, SIMULATED, CaseError, parse_case,
                             safe)
 
 NO_EVIDENCE = "no evidence imported"
 NOT_VERIFIED = "DATA TYPE NOT VERIFIED"
+ENTERED_HERE = (SCENE_PREFIX, EXHIBIT_PREFIX)  # records typed into CaseLens itself
 LEGACY = ("these events were imported before time kinds were recorded and cannot be"
           " checked against the files; import the case again under a new case id")
 
@@ -43,12 +45,13 @@ class Review:
     data_label: str = NOT_VERIFIED
     imported: bool = False
     scene: object = None  # the scene record, if one was started
+    exhibits: object = None  # the exhibits, if any were added
 
     @property
     def empty(self):
         """Nothing was ever recorded as evidence here, so there is nothing to fail a check."""
         return not self.imported and not any(
-            e.action == INGEST or e.action.startswith(scene.SCENE_PREFIX) for e in self.custody)
+            e.action == INGEST or e.action.startswith(ENTERED_HERE) for e in self.custody)
 
     @property
     def zone(self):
@@ -102,16 +105,18 @@ def load_review(conn, log, case_dir):
     if not log_damaged:
         review.data_label = _declared_label(log, case_dir)
         review.scene = scene.read_scene(review.custody, scene.SCENES / log.case_id)
-        if review.scene:
-            review.problems += review.scene.problems
+        review.exhibits = exhibits.read_exhibits(review.custody,
+                                                 exhibits.EXHIBITS / log.case_id)
+        for record in filter(None, (review.scene, review.exhibits)):
+            review.problems += record.problems
             if not any(e.action == INGEST and e.file_path == CASE_FILE for e in review.custody):
-                review.data_label = SIMULATED  # only simulated scenes can be started
+                review.data_label = SIMULATED  # nothing else can be entered here
     review.events = stored_events(conn, log.case_id)
     finished = any(e.action == COMPLETE for e in review.custody)
     review.imported = finished or bool(review.events)
     clip_only = review.data_label == OWN_EXPERIMENT and finished
-    # A scene may come before its evidence. That is not a failed check.
-    waiting = review.scene is not None and not review.imported
+    # A scene or exhibits may come before the evidence. That is not a failed check.
+    waiting = (review.scene or review.exhibits) is not None and not review.imported
     if not review.events and not clip_only and not waiting:
         review.problems.append(f"nothing has been imported for case {log.case_id}")
     if review.problems or not review.imported:
@@ -147,7 +152,7 @@ def format_review(review, show_all=False):
         lines.append("CHECKS FAILED. No findings are shown.")
         return "\n".join(lines + [f"  {safe(p)}" for p in review.problems])
     if not review.imported:
-        return "\n".join(lines + [f"{NO_EVIDENCE}; the case holds only a scene record."])
+        return "\n".join(lines + [f"{NO_EVIDENCE}; the case holds only what was entered here."])
     if review.data_label == OWN_EXPERIMENT:
         return "\n".join(lines + ["speed clip only, no events. Check it on the screen."])
     shown = [f for f in review.findings if show_all or f.label != NONE]
