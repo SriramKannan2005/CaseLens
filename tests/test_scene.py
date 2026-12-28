@@ -43,6 +43,8 @@ TWO_PHONES = {"mobile phone": 2}
 @pytest.fixture(autouse=True)
 def scenes(tmp_path, monkeypatch):
     monkeypatch.setattr(scene, "SCENES", tmp_path / "scenes")
+    # These tests read the page itself; test_printing.py makes real PDFs.
+    monkeypatch.setattr(report, "make_pdf", lambda html, words: html)
     return tmp_path / "scenes"
 
 

@@ -171,8 +171,17 @@ Choices made while building, with the reason. "You" means the project owner.
 
 ## Report builder
 
-- One HTML file, so no package is needed; a PDF comes from the browser's print command. The
-  recorded hash covers the HTML only (your rule, stated in the report).
+- The report is a PDF (your change; it was one HTML file before). The HTML page is still built,
+  and Edge or Chrome on this computer prints it without a window. Nothing is installed for this.
+- The recorded hash covers the PDF as downloaded. Printing the same case again gives a file
+  with another hash, because the PDF holds its own build time.
+- streamlit-pdf 2.1.0 (Apache-2.0, no other packages) shows it. All its files come with the
+  package, so it works offline. It has no download button, so there is one directly above the
+  pages, shown only if the viewer accepted the PDF.
+- The PDF is read back, and refused if a page lacks the data label or the failed-check notice.
+  Only then is its hash logged, so a failed print leaves no `REPORT` entry.
+- Findings now come before the hash tables. Table columns have fixed widths, so long text wraps
+  in its cell and no table is wider than the page.
 - Every recorded speed attempt is listed, so choosing only a favourable one would show.
 - A speed result that no longer matches its log entry fails the checks, worded without a
   cause: file, log or software version (your rule).

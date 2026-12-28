@@ -3,4 +3,5 @@ pytest==9.2.0
 tzdata==2026.6
 opencv-python-headless==5.1.0.95
 streamlit==1.69.0
+streamlit-pdf==2.1.0
 pypdf==7.4.2

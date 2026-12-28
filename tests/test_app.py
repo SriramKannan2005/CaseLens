@@ -6,9 +6,12 @@ import uuid
 from pathlib import Path
 
 import pytest
+import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
+from streamlit.errors import StreamlitAPIException
 from streamlit.testing.v1 import AppTest
 
-from caselens import answers, config, importer, knowledge, ollama
+from caselens import answers, config, importer, knowledge, ollama, printing
 from caselens.custody import CustodyLog
 from caselens.generate import generate_case
 from fakemodel import DIGEST, FakeModel, quoting
@@ -272,16 +275,55 @@ def downloads(screen):
     return screen.get("download_button")
 
 
-def test_a_report_is_offered_once_built_and_recorded(screen, folder):
+@pytest.fixture
+def viewed(monkeypatch):
+    """The bytes given to the PDF viewer and to the download button, in the order shown."""
+    seen = []
+    monkeypatch.setattr(st, "pdf", lambda data, **kwargs: seen.append(("viewer", data)))
+    real = DeltaGenerator.download_button
+
+    def button(self, label, data, *args, **kwargs):
+        seen.append(("download", data))
+        return real(self, label, data, *args, **kwargs)
+
+    monkeypatch.setattr(DeltaGenerator, "download_button", button)
+    return seen
+
+
+def test_a_report_is_previewed_and_the_download_is_the_same_bytes(screen, folder, viewed):
     open_case(screen, folder)
-    assert not downloads(screen)
+    assert not downloads(screen) and not viewed
     screen.button(key="build_report").click().run()
     assert not screen.exception and len(downloads(screen)) == 1
     made = screen.session_state["report"][1]
+    assert [kind for kind, _ in viewed] == ["viewer", "download"]
+    assert viewed[0][1] == viewed[1][1] == made.data and made.data.startswith(b"%PDF-")
+    assert "HTML" not in downloads(screen)[0].proto.label
     assert made.passed and made.sha256 in tables(screen) and "REPORT" in tables(screen)
-    assert any("not a printed PDF" in c.value for c in screen.caption)
+    assert any(made.sha256 in c.value and "exactly as downloaded" in c.value
+               for c in screen.caption)
     screen.run()
     assert len(downloads(screen)) == 1
+
+
+def test_there_is_no_download_when_the_preview_cannot_be_shown(screen, folder, monkeypatch):
+    def broken(*args, **kwargs):
+        raise StreamlitAPIException("the viewer is not installed")
+
+    monkeypatch.setattr(st, "pdf", broken)
+    open_case(screen, folder)
+    screen.button(key="build_report").click().run()
+    assert not screen.exception and not downloads(screen)
+    assert any("cannot be shown" in e.value for e in screen.error)
+
+
+def test_a_missing_browser_is_said_clearly(screen, folder, monkeypatch):
+    monkeypatch.setattr(printing, "browsers", lambda: [])
+    open_case(screen, folder)
+    screen.button(key="build_report").click().run()
+    assert not screen.exception and not downloads(screen)
+    assert "Microsoft Edge or Google Chrome" in texts(screen)
+    assert "REPORT" not in tables(screen)
 
 
 def test_an_earlier_report_is_not_offered_after_a_check_fails(screen, folder):

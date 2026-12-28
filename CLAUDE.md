@@ -3,13 +3,13 @@
 Evidence analysis workbench for cyber forensics. Final-year research prototype, one developer. Deadline: 13 January 2027.
 
 ## Stack
-Python 3.11+, MySQL 8, mysql-connector-python, pytest, tzdata, Streamlit, OpenCV only for reading video frames, numpy for holding them, pypdf for reading PDF text, SQLite (in Python) for the search index. The only LLM allowed is a local one through Ollama, for the knowledge base: mistral:7b is approved, on localhost only, at temperature 0. Another model needs approval first. Ask before adding anything else.
+Python 3.11+, MySQL 8, mysql-connector-python, pytest, tzdata, Streamlit, OpenCV only for reading video frames, numpy for holding them, pypdf for reading PDF text, SQLite (in Python) for the search index, streamlit-pdf for showing the report. The report PDF is printed by the Edge or Chrome already installed, without a window. The only LLM allowed is a local one through Ollama, for the knowledge base: mistral:7b is approved, on localhost only, at temperature 0. Another model needs approval first. Ask before adding anything else.
 
 ## Scope
 Build: custody and hashing, one timeline with clock correction, rule-based contradiction typer, speed claim check, one Streamlit screen, evaluation script.
 Then, in this order, one at a time, each planned and approved before building:
 1. Next-evidence suggestions (built).
-2. Report builder: findings, suggestions, sources, hashes, custody result, data label. No findings if a check fails (built).
+2. Report builder: findings, suggestions, sources, hashes, custody result, data label. No findings if a check fails (built). A PDF, previewed before it can be downloaded; the logged hash is the PDF's.
 3. Knowledge base over approved PDFs in docs/sources: 3a sources and search (built), 3b answers with verified quotes (built), 3c scene checklist (built).
 4. Scene entry screen using verified checklists, recorded in the custody log (built).
 5. Similar past cases from simulated records only; they may add checklist items, never remove them.

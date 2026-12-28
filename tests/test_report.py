@@ -1,4 +1,8 @@
-"""The HTML report: complete when the checks pass, no findings when one fails."""
+"""What the report says: complete when the checks pass, no findings when one fails.
+
+The browser step is left out here, so these tests read the page that would be printed.
+test_printing.py makes real PDFs.
+"""
 
 import dataclasses
 import hashlib
@@ -20,8 +24,8 @@ from caselens.review import load_review
 from caselens.speed import action_text, check_speed, check_timed_speed
 from ownclip import UNEVEN, write_own_case
 
-SECTIONS = ["Checks", "Files", "Clock offsets", "Findings", "Speed results", "Timeline",
-            "Scene record", "Custody log", "Limits"]
+SECTIONS = ["Summary", "Findings", "Speed results", "Timeline", "Scene record", "Clock offsets",
+            "Files", "Custody log", "Limits"]
 
 
 class Page(HTMLParser):
@@ -38,7 +42,7 @@ class Page(HTMLParser):
     def handle_starttag(self, tag, attrs):
         self.tags.append(tag)
         self.attributes += attrs
-        if tag != "meta":
+        if tag not in ("meta", "col"):
             self.open.append(tag)
 
     def handle_endtag(self, tag):
@@ -49,6 +53,11 @@ class Page(HTMLParser):
             self.headings.append(data)
         if self.open and self.open[-1] != "style" and data.strip():
             self.words.append(data.strip())
+
+
+@pytest.fixture(autouse=True)
+def unprinted(monkeypatch):
+    monkeypatch.setattr(report, "make_pdf", lambda html, words: html)
 
 
 @pytest.fixture
@@ -146,7 +155,7 @@ def test_the_hash_is_in_file_hash_and_the_action_is_plain(app_db, log, imported)
 
 def test_the_report_explains_what_the_hashes_cover(app_db, log, imported):
     _, page = build(app_db, log, imported)
-    assert "covers this HTML file only, not a printed PDF" in page.text
+    assert "covers this PDF file exactly as downloaded" in page.text
     assert "from before the REPORT entry" in page.text
 
 
@@ -188,7 +197,7 @@ def test_a_case_that_was_never_imported_has_no_report(app_db, log, folder):
 def failed(made, page):
     assert not made.passed and "CHECKS FAILED" in page.text
     assert "ALL CHECKS PASSED" not in page.text
-    assert page.headings == ["Checks", "Files", "Custody log", "Limits"]
+    assert page.headings == ["Summary", "Files", "Custody log", "Limits"]
     for hidden in (HARD, SOFT, GAP, "Could help settle", "km/h", "Library"):
         assert hidden not in page.text
     rows = [w for w in page.words if w == "NOT VERIFIED"]
@@ -214,9 +223,35 @@ def test_every_printed_page_of_a_failed_report_says_so(app_db, log, imported):
     assert "CHECKS FAILED" in page_head()
 
 
-def test_only_cells_with_long_words_may_break_inside_a_word():
-    cells = report._table(("status", "hash"), [("NOT VERIFIED", "a" * 64)])
-    assert "<td>NOT VERIFIED</td>" in cells and '<td class="long">aaa' in cells
+def test_no_table_can_be_wider_than_the_page(app_db, log, imported):
+    """Fixed widths that add up to the page, with long words wrapped inside their cell."""
+    made, page = build(app_db, log, imported)
+    text = made.data.decode("utf-8")
+    assert "table-layout: fixed" in text and "overflow-wrap: anywhere" in text
+    groups = re.findall(r"<colgroup>(.*?)</colgroup>", text)
+    assert len(groups) == page.tags.count("table") - 1  # all but the page frame
+    for group in groups:
+        assert sum(map(int, re.findall(r'width="(\d+)%"', group))) == 100
+
+
+def test_every_table_of_a_scene_has_widths_for_its_columns():
+    for widths in (report.LISTS, report.ITEMS, report.MARKS, report.PHOTOS):
+        assert sum(widths) == 100
+    with pytest.raises(ValueError):  # a column was added without a width
+        report._table(("a", "b"), [], (100,))
+
+
+def test_the_summary_comes_first_and_counts_what_follows(app_db, log, imported):
+    record_speed(log, imported, 0, 0)
+    made, page = build(app_db, log, imported)
+    review = load_review(app_db, log, imported)
+    top = made.data.decode("utf-8").split("<h2>Findings</h2>")[0]
+    assert "ALL CHECKS PASSED" in top and "Withheld" not in top
+    assert f"<td>Events</td><td>{len(review.events)}</td>" in top
+    for label in (HARD, SOFT, GAP):
+        count = sum(f.label == label for f in review.findings)
+        assert f"<td>{label} pairs</td><td>{count}</td>" in top
+    assert "1 recorded" in top and "UNDETERMINED" in top and "No scene" in top
 
 
 def test_a_damaged_log_gives_a_report_marked_not_recorded(
@@ -337,6 +372,7 @@ def test_the_command_saves_exactly_the_recorded_bytes(
     assert report.main(args, on_test_db, log.anchor_path.parent, out) == 0
     saved = list(out.iterdir())
     assert len(saved) == 1 and saved[0].name.startswith(f"caselens-report-{case_id}-")
+    assert saved[0].suffix == ".pdf"
     assert hashlib.sha256(saved[0].read_bytes()).hexdigest() == log.entries()[-1].file_hash
     assert str(saved[0]) in capsys.readouterr().out
     (imported / "travel_times.csv").write_bytes(b"x")

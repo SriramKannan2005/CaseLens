@@ -356,20 +356,29 @@ Press **Build report** on the screen, or run:
 .\.venv\Scripts\python -m caselens.report data/sample_case --case-id demo-1
 ```
 
-This makes one HTML file: checks, files and hashes, clock offsets, findings with their
-source file and line, suggestions, every recorded speed result, the timeline, the scene
-record with every item left unmarked, the custody log and the limits. The command saves it in `data/reports`, which Git ignores. It loads
-nothing from outside, runs no scripts and is black and white. To get a PDF, print it from
-the browser. The data label and the software's commit id are at the top of each page.
+The screen shows the PDF first. **Download this PDF** is directly above its pages, because
+the viewer has no download button of its own, and it gives exactly the bytes you see. The
+command saves the PDF in `data/reports`, which Git ignores.
 
+The report starts with a summary. After it come the findings with their source file and line
+and suggestions, every recorded speed result, the timeline, the scene record with every item
+left unmarked, clock offsets, files and hashes, the custody log and the limits. It is A4 and
+black and white. The data label and the software's commit id are at the top of each page, and
+each page is numbered.
+
+- **Microsoft Edge or Google Chrome must be installed.** CaseLens looks in their usual Windows
+  folders and runs one without a window, with an empty profile and no network lookups. If
+  neither is found, it says so, and no report is built or recorded.
+- Every page of the PDF is read back before it is used. If one does not show the data label
+  (and `CHECKS FAILED`, when a check failed), the PDF is refused.
 - **If any check fails**, the report has no findings, suggestions, speed results, offsets,
   timeline or scene record, and every custody log entry is marked `NOT VERIFIED`.
 - Each recorded speed result is worked out again. If one does not match its log entry,
   that is a failed check. The file, the log or the software version may differ; the
   report does not say which.
-- Building a report adds a `REPORT` entry with the file's SHA-256 to the custody log. The
+- Building a report adds a `REPORT` entry with the PDF's SHA-256 to the custody log. The
   latest hash shown in the report is from before that entry. **The recorded hash covers
-  the HTML file only, not a printed PDF.**
+  the PDF exactly as downloaded, not a printed or re-saved copy.**
 - A damaged log accepts no entries, so that report is marked `NOT RECORDED`.
 
 To check a saved report, compare `Get-FileHash <file>` with the `REPORT` entry.

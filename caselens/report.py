@@ -1,10 +1,11 @@
-"""Build one self-contained HTML report of an imported case.
+"""Build one PDF report of an imported case.
 
     python -m caselens.report data/sample_case --case-id demo-1
 
 The checks run again for every report. If one fails, the report says so and has
-no findings. The report's SHA-256 goes into the custody log. All text from case
-files and the database goes through safe() and HTML escaping.
+no findings. The report is written as one self-contained HTML page, which a browser on
+this computer prints to PDF. The PDF's SHA-256 goes into the custody log. All text
+from case files and the database goes through safe() and HTML escaping.
 """
 
 import argparse
@@ -19,7 +20,7 @@ from pathlib import Path
 import mysql.connector
 
 from caselens import scene
-
+from caselens.cases import overview
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import load_settings
 from caselens.contradictions import GAP, HARD, NONE, SOFT, describe
@@ -29,6 +30,7 @@ from caselens.evidence import INGEST, read_evidence
 from caselens.importer import ANCHOR_DIR
 from caselens.localtime import UTC, local, span
 from caselens.parse import OWN_EXPERIMENT, safe
+from caselens.printing import make_pdf
 from caselens.review import load_review
 from caselens.speed import (MARK_ERROR_FRAMES, OWN_MARK_ERROR_FRAMES, action_text,
                             check_speed, check_timed_speed)
@@ -42,28 +44,47 @@ REPORT_DIR = ROOT / "data" / "reports"
 ACTION = "REPORT"
 SPEED_ACTION = re.compile(r"(?:OWN )?SPEED [A-Z]+ f(\d{1,9})-(\d{1,9})(?: \S+)?")
 NO_EVIDENCE = "NO EVIDENCE IMPORTED"
-HASH_COVERS = "The recorded SHA-256 covers this HTML file only, not a printed PDF of it."
+HASH_COVERS = ("The recorded SHA-256 covers this PDF file exactly as downloaded, not a printed or"
+               " re-saved copy.")
+# Nothing is loaded and no script runs, whatever the page holds.
+POLICY = ('<meta http-equiv="Content-Security-Policy" content="default-src \'none\';'
+          " style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">")
+HASH = re.compile(r"[0-9a-f]{64}")
+
+# Column widths in percent. Each set adds up to 100, so no table is wider than the page.
+SUMMARY, FILES, SHARED = (24, 16, 60), (28, 56, 16), (12, 10, 29, 12, 25, 12)
+TIMELINE, CUSTODY = (28, 10, 8, 10, 18, 10, 16), (5, 13, 10, 20, 14, 19, 19)
+UNVERIFIED = (11, 5, 12, 10, 17, 13, 16, 16)
+LISTS, ITEMS = (8, 20, 14, 22, 36), (28, 14, 13, 18, 17, 10)
+MARKS, PHOTOS = (7, 13, 11, 21, 12, 12, 12, 12), (7, 13, 11, 10, 18, 11, 17, 13)
 
 # Black and white only: meaning is carried by words and borders, never by colour.
 STYLE = """
-body { color: #000; background: #fff; font: 11pt/1.4 sans-serif; margin: 1.5em; }
-table { border-collapse: collapse; width: 100%; }
-table.data { margin: .5em 0; font-size: 9pt; }
-table.data th, table.data td { border: 1px solid #000; padding: .25em .4em;
-  text-align: left; vertical-align: top; }
-table.data td.long { overflow-wrap: anywhere; }
-table.page > thead > tr > th { text-align: left; font-weight: normal; padding: 0 0 .8em; }
+@page { size: A4; margin: 12mm 13mm 16mm;
+  @bottom-right { content: "Page " counter(page) " of " counter(pages);
+    font: 8pt Arial, sans-serif; } }
+body { color: #000; background: #fff; font: 10pt/1.4 Arial, sans-serif; margin: 0; }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+table.data { margin: .5em 0 1em; font-size: 8pt; line-height: 1.35; }
+table.data th, table.data td { border: 1px solid #000; padding: .3em .45em;
+  text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+table.data th { border-bottom-width: 2px; }
+table.data td.hash { font: 7.5pt/1.35 Consolas, monospace; }
+table.page > thead > tr > th { text-align: left; font-weight: normal; padding: 0 0 1em; }
 table.page > tbody > tr > td { padding: 0; }
-.banner { border: 2px solid #000; padding: .5em .7em; }
-.banner strong { font-size: 13pt; }
-.verdict { border: 2px solid #000; padding: .3em .6em; font-weight: bold; }
+.banner { border: 1.5px solid #000; padding: .4em .7em; font-size: 7.5pt; line-height: 1.35; }
+.banner strong { font-size: 11pt; }
+.banner p { margin: .1em 0; }
+.verdict { border: 2px solid #000; padding: .3em .6em; font-weight: bold; font-size: 11pt; }
 .failed { border: 6px double #000; }
-.item { border-left: 3px solid #000; padding-left: .7em; margin: 1em 0; break-inside: avoid; }
-p, li { margin: .25em 0; overflow-wrap: anywhere; }
-h2 { border-bottom: 1px solid #000; break-after: avoid; }
+.item { border-left: 3px solid #000; padding-left: .8em; margin: 1.1em 0; break-inside: avoid; }
+p, li { margin: .25em 0; overflow-wrap: anywhere; orphans: 2; widows: 2; }
+ul { margin: .4em 0; padding-left: 1.5em; }
+h2 { font-size: 14pt; border-bottom: 1px solid #000; margin: 1.4em 0 .6em; break-after: avoid; }
+h2:first-of-type { margin-top: 0; }
+p.lead { break-after: avoid; }
 tr { break-inside: avoid; }
 table.page > tbody > tr { break-inside: auto; }
-@media print { body { margin: 0; } }
 """
 
 LIMITS = (
@@ -146,17 +167,24 @@ def _bullets(values):
     return "<ul>" + "".join(f"<li>{_text(v)}</li>" for v in values) + "</ul>"
 
 
+def _lead(value):
+    """A line that stays with the table below it."""
+    return f'<p class="lead">{_text(value)}</p>'
+
+
 def _cell(value):
-    # Only hashes and other very long words may be broken, so labels stay readable.
-    long = any(len(word) > 20 for word in safe(value).split())
-    return ('<td class="long">' if long else "<td>") + _text(value) + "</td>"
+    kind = ' class="hash"' if HASH.fullmatch(str(value)) else ""
+    return f"<td{kind}>{_text(value)}</td>"
 
 
-def _table(columns, rows):
+def _table(columns, rows, widths):
+    if len(widths) != len(columns):
+        raise ValueError("every column needs a width")
+    cols = "".join(f'<col width="{width}%">' for width in widths)
     head = "".join(f"<th>{_text(c)}</th>" for c in columns)
     body = "".join("<tr>" + "".join(map(_cell, row)) + "</tr>"
                    for row in rows)
-    return (f'<table class="data"><thead><tr>{head}</tr></thead>'
+    return (f'<table class="data"><colgroup>{cols}</colgroup><thead><tr>{head}</tr></thead>'
             f"<tbody>{body}</tbody></table>")
 
 
@@ -166,19 +194,32 @@ def _advice(suggestions):
     return _p(HEADING) + _bullets(f"{s.what} Why: {s.why}" for s in suggestions)
 
 
-def _checks(review, problems, log_damaged):
+def _summary(review, speeds, problems):
     if problems:
-        verdict = '<p class="verdict failed">CHECKS FAILED</p>' + _p(
+        return '<p class="verdict failed">CHECKS FAILED</p>' + _p(
             "Findings, suggestions, speed results, clock offsets, the timeline and any scene"
             " record are left out, because they could rest on changed evidence.") + _bullets(problems)
-    elif not review.imported:
+    if not review.imported:
         verdict = f'<p class="verdict">{NO_EVIDENCE}</p>' + _p(
             "The custody log and the scene record were checked again for this report, and passed."
             " There is no evidence yet, so there is nothing to compare.")
+        name = ""
     else:
         verdict = '<p class="verdict">ALL CHECKS PASSED</p>' + _p(
             "The custody log, every recorded file, the stored events, every recorded speed"
             " result and any scene record were checked again for this report.")
+        name = _p(f"Case name: {review.case.name}")
+    # The last fact is the check result, which is stated above.
+    rows = [(f"{f.label} pairs" if f.label in (HARD, SOFT, GAP) else f.label, f.value, f.note)
+            for f in overview(review)[:-1]]
+    if review.imported:
+        rows.append(("Speed results", f"{len(speeds)} recorded" if review.case.speed_check
+                     else "No claim", "; ".join(entry.action for entry, _ in speeds)))
+    return (name + verdict + _table(("what", "result", "note"), rows, SUMMARY)
+            + _p("Read this with the limits at the end of the report."))
+
+
+def _custody_notes(review, log_damaged):
     latest = review.custody[-1].entry_hash if review.custody else "none"
     if log_damaged:
         recorded = ("NOT RECORDED: the custody log is damaged and accepts no entries, so this"
@@ -187,7 +228,7 @@ def _checks(review, problems, log_damaged):
         recorded = (f"This report's SHA-256 is recorded in the custody log as a {ACTION} entry,"
                     " made after the report was built. The latest hash above is from before the"
                     f" {ACTION} entry, which is therefore not listed here.")
-    return (verdict + _p(f"Custody log entries: {len(review.custody)}")
+    return (_p(f"Custody log entries: {len(review.custody)}")
             + _p(f"Latest custody hash: {latest}") + _p(recorded) + _p(HASH_COVERS)
             + _p("The custody log is append-only and hash-chained: tamper-evident, not"
                  " tamper-proof."))
@@ -199,14 +240,14 @@ def _offsets(review):
     zone, parts = review.zone, [_p("Offset = source clock minus reference clock.")]
     for o in review.offsets:
         limits = "" if o.low is None else f", {o.low:+d} s to {o.high:+d} s"
-        parts.append(_p(f"{o.source}: {o.status}{limits}. {o.message}"))
+        parts.append((_lead if o.shared else _p)(f"{o.source}: {o.status}{limits}. {o.message}"))
         if o.shared:
             parts.append(_table(
                 ("ref", "source line", "source time", "reference line", "reference time",
                  "difference"),
                 [(s.ref, s.source_line, f"{local(s.source_time, zone)} {zone}",
                   s.reference_line, f"{local(s.reference_time, zone)} {zone}",
-                  f"{s.difference:+d} s") for s in o.shared]))
+                  f"{s.difference:+d} s") for s in o.shared], SHARED))
     return "".join(parts)
 
 
@@ -262,12 +303,12 @@ def _timeline(review):
     ordered = sorted(review.events, key=lambda e: (
         e.start_time is None, e.start_time.timestamp() if e.start_time else 0,
         e.source_file, e.source_line))
-    return _p("'within' is one moment in the range; 'throughout' is the whole of it.") + _table(
+    return _lead("'within' is one moment in the range; 'throughout' is the whole of it.") + _table(
         ("time range", "kind", "subject", "place", "source", "module", "description"),
         [("time unknown" if e.start_time is None
           else span(e.start_time, e.end_time, review.zone),
           e.time_kind or "", e.subject, e.location or "unknown place",
-          f"{e.source_file} line {e.source_line}", e.module, e.description) for e in ordered])
+          f"{e.source_file} line {e.source_line}", e.module, e.description) for e in ordered], TIMELINE)
 
 
 def _scene(review):
@@ -278,13 +319,14 @@ def _scene(review):
              _p("Reasons are the officer's own words, not checked."), _p(INCOMPLETE)]
     if not state.rows:
         parts.append(_p(f"{NONE_VERIFIED}. {NOT_NOTHING}"))
-    for title, (columns, rows) in (
-            ("What was chosen, and when the list was made", scene.list_table(state)),
-            ("Items", scene.item_table(state)),
-            ("Every mark, corrections included", scene.mark_table(state)),
+    for title, (columns, rows), widths in (
+            ("What was chosen, and when the list was made", scene.list_table(state), LISTS),
+            ("Items", scene.item_table(state), ITEMS),
+            ("Every mark, corrections included", scene.mark_table(state), MARKS),
             ("Photos. They are staged, are not shown here, and were never opened",
-             scene.photo_table(state))):
-        parts.append(_p(f"{title}:") + (_table(columns, rows) if rows else _p("none")))
+             scene.photo_table(state), PHOTOS)):
+        parts.append(_lead(f"{title}:") + (_table(columns, rows, widths) if rows
+                                           else _p("none")))
     return "".join(parts)
 
 
@@ -294,21 +336,24 @@ def _custody(review, failed):
              e.file_hash or "", e.entry_hash) for e in review.custody]
     if failed:
         columns, rows = ("status",) + columns, [("NOT VERIFIED",) + row for row in rows]
-    return _table(columns, rows)
+    return _table(columns, rows, UNVERIFIED if failed else CUSTODY)
 
 
 def render(review, speeds, problems, log_damaged, commit, built_at):
     """The whole page as text. problems: every failed check, including speed results."""
-    sections = [("Checks", _checks(review, problems, log_damaged)),
-                ("Files", _table(("file", "SHA-256 recorded on load", "check"), review.files))]
+    sections = [("Summary", _summary(review, speeds, problems))]
     if not problems and review.imported:
-        sections += [("Clock offsets", _offsets(review)), ("Findings", _findings(review)),
-                     ("Speed results", _speed(review, speeds)), ("Timeline", _timeline(review))]
+        sections += [("Findings", _findings(review)), ("Speed results", _speed(review, speeds)),
+                     ("Timeline", _timeline(review))]
     if not problems:
         sections += [("Scene record", _scene(review))]
-    sections += [("Custody log", _custody(review, bool(problems))), ("Limits", _bullets(LIMITS))]
+    if not problems and review.imported:
+        sections += [("Clock offsets", _offsets(review))]
+    sections += [("Files", _table(("file", "SHA-256 recorded on load", "check"), review.files,
+                                  FILES)),
+                 ("Custody log", _custody_notes(review, log_damaged)
+                  + _custody(review, bool(problems))), ("Limits", _bullets(LIMITS))]
     body = "".join(f"<h2>{title}</h2>{content}" for title, content in sections)
-    name = "" if problems or not review.imported else _p(f"Case name: {review.case.name}")
     failed = ('<p class="verdict failed">CHECKS FAILED: this report has no findings</p>'
               if problems else "")
     if not problems and not review.imported:
@@ -316,8 +361,7 @@ def render(review, speeds, problems, log_damaged, commit, built_at):
     # A table head is repeated by browsers at the top of every printed page.
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\';'
-        " style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">"
+        f"{POLICY}"
         f"<title>CaseLens report {_text(review.case_id)}</title><style>{STYLE}</style></head>"
         '<body><table class="page"><thead><tr><th><div class="banner">'
         f"<strong>{_text(review.data_label)}</strong>{failed}"
@@ -325,12 +369,12 @@ def render(review, speeds, problems, log_damaged, commit, built_at):
         + _p(f"Software commit: {commit}")
         + _p("Research prototype. It does not decide who is responsible for anything, and"
              " claims no legal or standards compliance.")
-        + f"</div></th></tr></thead><tbody><tr><td>{name}{body}</td></tr></tbody></table>"
+        + f"</div></th></tr></thead><tbody><tr><td>{body}</td></tr></tbody></table>"
         "</body></html>\n")
 
 
 def build_report(conn, log, case_dir, actor):
-    """Check everything, build the page, then record its hash.
+    """Check everything, build the PDF, then record its hash.
 
     If the hash cannot be recorded there is no report. The one exception is a
     damaged log, which accepts no entries: that report says it is not recorded.
@@ -344,8 +388,9 @@ def build_report(conn, log, case_dir, actor):
     if not problems:
         speeds, problems = _speed_results(review, log, case_dir)
     built_at = datetime.now(timezone.utc)
-    data = render(review, speeds, problems, log_damaged, software_version(),
-                  built_at).encode("utf-8")
+    page = render(review, speeds, problems, log_damaged, software_version(), built_at)
+    data = make_pdf(page.encode("utf-8"),
+                    [review.data_label] + (["CHECKS FAILED"] if problems else []))
     digest = hashlib.sha256(data).hexdigest()
     if not log_damaged:
         latest = review.custody[-1].entry_hash
@@ -357,11 +402,11 @@ def build_report(conn, log, case_dir, actor):
 
 
 def file_name(case_id, report):
-    return f"caselens-report-{case_id}-{report.built_at:%Y%m%dT%H%M%S%fZ}.html"
+    return f"caselens-report-{case_id}-{report.built_at:%Y%m%dT%H%M%S%fZ}.pdf"
 
 
 def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR, report_dir=REPORT_DIR):
-    parser = argparse.ArgumentParser(description="Build an HTML report of an imported case.")
+    parser = argparse.ArgumentParser(description="Build a PDF report of an imported case.")
     parser.add_argument("case_dir")
     parser.add_argument("--case-id", required=True)
     parser.add_argument("--actor", default="analyst")

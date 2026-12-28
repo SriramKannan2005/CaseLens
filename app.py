@@ -8,6 +8,7 @@ import hashlib
 
 import mysql.connector
 import streamlit as st
+from streamlit.errors import StreamlitAPIException
 
 from caselens import answers, cases, config, importer, knowledge, ollama, scene
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
@@ -27,6 +28,7 @@ from caselens.suggest import (CASE_NOTES, SPEED_NOTES, format_suggestions, sugge
 from caselens.video import read_frames, read_timed_frames
 
 ADDRESS = "127.0.0.1"
+REPORT_HEIGHT = 900  # pixels, most of an A4 page at a readable size
 # Fixed text only: nothing from a case file may ever be put in here.
 STYLE = """<style>
 div:has(> .st-key-data_label), .st-key-data_label {
@@ -276,7 +278,7 @@ def show_speed(review, log, case_dir):
 
 
 def show_report(conn, log, case_dir, review):
-    """Build a report, and offer it only while the case is as it was when built."""
+    """Build a report and show it, only while the case is as it was when built."""
     def state():
         return (log.case_id, case_dir, review.custody[-1].entry_hash if review.custody else "",
                 tuple(review.problems))
@@ -284,7 +286,7 @@ def show_report(conn, log, case_dir, review):
     if st.button("Build report", key="build_report"):
         st.session_state.pop("report", None)
         try:
-            with st.spinner("Checking everything again and building the report"):
+            with st.spinner("Checking everything again, then making the PDF"):
                 made = build_report(conn, log, case_dir, "analyst")
         except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
             st.error("No report was built.")
@@ -300,9 +302,18 @@ def show_report(conn, log, case_dir, review):
         st.warning("CHECKS FAILED: this report has no findings.")
     if not made.recorded:
         st.warning("NOT RECORDED: the custody log is damaged.")
-    st.download_button("Download report (HTML)", made.data, file_name(log.case_id, made),
-                       "text/html", key="download_report")
-    st.caption(f"SHA-256 {made.sha256}. {HASH_COVERS}")
+    with st.container(border=True, key="report_panel"):
+        above = st.container()  # filled only once the pages are shown
+        try:
+            st.pdf(made.data, height=REPORT_HEIGHT, key="report_pages",
+                   alt="Preview of the report")
+        except StreamlitAPIException as error:
+            st.error("The report cannot be shown, so it is not offered for download.")
+            st.text(safe(error))
+            return
+        above.download_button("Download this PDF", made.data, file_name(log.case_id, made),
+                              "application/pdf", key="download_report", on_click="ignore")
+        above.caption(f"SHA-256 {made.sha256}. {HASH_COVERS}")
 
 
 def show_custody(review):
