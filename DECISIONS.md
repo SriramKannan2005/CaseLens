@@ -299,3 +299,12 @@ Decided for part 3b (your rules):
 - Times are typed in Asia/Kolkata or UTC, chosen for each exhibit. Neither has clock changes, so
   no typed time is ambiguous. A time can be recorded as not known.
 - Simulated exhibits only, like scenes.
+- The custody checks are fixed rules over one exhibit's record. Events are taken by their recorded
+  time, not by the order they were typed, so a paper record entered late is not flagged for that.
+- Any time between a handover and its receipt is flagged, however short. No tolerance is hidden in
+  the code. Names are compared without regard to capitals and spaces, and otherwise exactly.
+- A flag about the time without a holder, the order or the lab limit is never worked out from a
+  time that is not known. The unknown time gets its own flag instead.
+- An exhibit that changes hands unsealed is flagged under the seal check.
+- "Late" means strictly more than the limit the user set. Without a limit the screen says that
+  lateness is not checked, so silence is not read as "in time".

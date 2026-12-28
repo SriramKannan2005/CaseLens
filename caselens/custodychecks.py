@@ -1,0 +1,286 @@
+"""Fixed rules that look for gaps in the recorded custody of one exhibit. No AI.
+
+A flag says that the record is incomplete or does not agree with itself, names
+the entries behind it, and asks for an explanation. It gives no cause: a missing
+note and a missing exhibit look the same in a record.
+
+Events are taken in the order of their recorded times. An event whose time is not
+known is taken where it was entered, and no length of time is worked out from it.
+"""
+
+from dataclasses import dataclass
+
+from caselens.exhibits import (COLLECTED, DISPOSED, HANDED_OVER, OPENED, RECEIVED, RESEALED,
+                               RETURNED, SEAL_CHECKED, SEALED)
+from caselens.localtime import local
+
+HOLDER = "Time with no recorded holder"
+SEAL = "Seal number missing or different"
+RECEIPT = "Handover and receipt do not match"
+ORDER = "Events out of order"
+LATE = "Late arrival at the lab"
+UNTIMED = "Time not recorded"
+CHECKS = (HOLDER, SEAL, RECEIPT, ORDER, LATE, UNTIMED)
+MEANING = ("A flag means that the record is incomplete or does not agree with itself. It does not"
+           " say why, and it says nothing about any person.")
+NOT_RECORDED = "not recorded"
+
+
+@dataclass(frozen=True)
+class Flag:
+    kind: str
+    events: tuple  # custody log entries behind it, in order
+    text: str
+    ask: str
+
+
+def _same(a, b):
+    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+def _same_seal(a, b):
+    return "".join(a.split()).casefold() == "".join(b.split()).casefold()
+
+
+def length(delta):
+    minutes = int(delta.total_seconds() // 60)
+    days, hours, minutes = minutes // 1440, minutes // 60 % 24, minutes % 60
+    return " ".join(f"{n} {unit}" for n, unit in ((days, "d"), (hours, "h"), (minutes, "min"))
+                    if n) or "0 min"
+
+
+def in_order(events):
+    """The collection, then the rest by time, and by entry where times are equal."""
+    keyed, last = [], None
+    for place, event in enumerate(events):
+        last = event.at or last
+        keyed.append((last, place, event))
+    first = [e for e in events if e.kind == COLLECTED]
+    # Only events entered before any known time have no key; they stay in front.
+    rest = sorted((k for k in keyed if k[2].kind != COLLECTED),
+                  key=lambda k: (k[0] is not None, k[0].timestamp() if k[0] else 0, k[1]))
+    return first + [k[2] for k in rest]
+
+
+def _pairs(events):
+    """Match each handover to its receipt. Return {handover entry: receipt} by entry number."""
+    place = {e.sequence: i for i, e in enumerate(events)}
+    handovers = [e for e in events if e.kind == HANDED_OVER]
+    receipts = [e for e in events if e.kind == RECEIVED]
+    pairs, used = {}, set()
+
+    def take(handover, choices):
+        for receipt in choices:
+            if receipt.sequence not in used:
+                used.add(receipt.sequence)
+                pairs[handover.sequence] = receipt
+                return
+
+    def between(low, high):
+        return [r for r in receipts if low < place[r.sequence] < high]
+
+    for i, h in enumerate(handovers):  # the same two people
+        def same(other):
+            return _same(h.giver, other.giver) and _same(h.receiver, other.receiver)
+        before = [place[x.sequence] for x in handovers[:i] if same(x)]
+        after = [place[x.sequence] for x in handovers[i + 1:] if same(x)]
+        here = place[h.sequence]
+        take(h, [r for r in between(here, min(after, default=len(events))) if same(r)]
+             + [r for r in reversed(between(max(before, default=-1), here)) if same(r)])
+    for i, h in enumerate(handovers):  # otherwise the next receipt, with other names
+        if h.sequence not in pairs:
+            after = handovers[i + 1] if i + 1 < len(handovers) else None
+            take(h, between(place[h.sequence], place[after.sequence] if after else len(events)))
+    return pairs
+
+
+class _Checker:
+    def __init__(self, exhibit):
+        self.exhibit, self.flags = exhibit, []
+        self.events = in_order(exhibit.current())
+        self.pairs = _pairs(self.events)
+        self.handover = {r.sequence: e for e in self.events
+                         if (r := self.pairs.get(e.sequence))}
+
+    def flag(self, kind, events, text, ask):
+        self.flags.append(Flag(kind, tuple(sorted({e.sequence for e in events})), text, ask))
+
+    def when(self, event):
+        return f"{local(event.at, self.exhibit.zone)} {self.exhibit.zone}"
+
+    def times(self):
+        for e in self.events:
+            if e.at is None:
+                self.flag(UNTIMED, [e], f"The time of '{e.kind}' is recorded as not known, so"
+                          " gaps and order around it cannot be fully checked.",
+                          "Is there another record of when this happened?")
+
+    def order(self):
+        first = self.events[0]
+        end = None
+        for e in self.events[1:]:
+            if e.at and first.at and e.at < first.at:
+                self.flag(ORDER, [first, e], f"'{e.kind}' has an earlier time ({self.when(e)})"
+                          f" than the collection ({self.when(first)}).",
+                          "Which time is right, and where does it come from?")
+            if end:
+                self.flag(ORDER, [end, e], f"'{e.kind}' comes after the exhibit was {end.kind}.",
+                          "Was the exhibit still held after that, or is a time wrong?")
+            elif e.kind in (RETURNED, DISPOSED):
+                end = e
+        for h in self.events:
+            r = self.pairs.get(h.sequence)
+            if r and h.at and r.at and r.at < h.at:
+                self.flag(ORDER, [h, r], f"The receipt ({self.when(r)}) has an earlier time than"
+                          f" the handover ({self.when(h)}).",
+                          "Which time is right, and where does it come from?")
+
+    def receipts(self):
+        for e in self.events:
+            if e.kind == HANDED_OVER:
+                r = self.pairs.get(e.sequence)
+                if r is None:
+                    self.flag(RECEIPT, [e], f"The handover from {e.giver} to {e.receiver} has no"
+                              " receipt recorded.",
+                              f"Did {e.receiver} receive the exhibit, and is there a record of it?")
+                elif not (_same(e.giver, r.giver) and _same(e.receiver, r.receiver)):
+                    self.flag(RECEIPT, [e, r], f"The handover is from {e.giver} to {e.receiver},"
+                              f" but the next receipt is from {r.giver} to {r.receiver}.",
+                              "Do both entries describe the same handover?")
+            elif e.kind == RECEIVED and e.sequence not in self.handover:
+                self.flag(RECEIPT, [e], f"{e.receiver} received the exhibit from {e.giver}, but no"
+                          " matching handover is recorded.", "Is there a record of the handover?")
+
+    def _gap(self, a, b, what):
+        """A flag for the time from a to b."""
+        if a.at and b.at and b.at > a.at:
+            span = f" from {self.when(a)} to {self.when(b)} ({length(b.at - a.at)})"
+        else:
+            span = f" between entries {a.sequence} and {b.sequence}"
+        self.flag(HOLDER, [a, b], f"No holder is recorded{span}{what}.",
+                  "Who had the exhibit in that time, and where was it kept?")
+
+    def holder(self):
+        """Follow the exhibit from person to person. Return who has it at the end, or None."""
+        last = self.events[0]
+        holder = last.giver
+        for e in self.events[1:]:
+            pair = self.pairs.get(e.sequence) or self.handover.get(e.sequence)
+            if e.kind == HANDED_OVER and pair and pair.at and e.at and pair.at < e.at:
+                continue  # its receipt was already followed; the order is flagged
+            released = last if last.kind == HANDED_OVER and holder is None else None
+            if e.kind == RECEIVED:
+                h = self.handover.get(e.sequence)
+                if h and h.at and e.at and e.at > h.at:
+                    self._gap(h, e, ", between the handover and the receipt")
+                elif not h and released:
+                    self._gap(released, e, ", after a handover without a receipt")
+                elif holder and not _same(holder, e.giver):
+                    self._moved(last, holder, e)
+                holder = e.receiver
+            else:
+                if holder is None:
+                    self._gap(released or last, e, f", and then {e.giver} had it")
+                elif not _same(holder, e.giver):
+                    self._moved(last, holder, e)
+                holder = None if e.kind in (HANDED_OVER, DISPOSED) else (
+                    e.receiver if e.kind == RETURNED else e.giver)
+            last = e
+            if e.kind in (RETURNED, DISPOSED):
+                break  # anything later is flagged as out of order
+        return holder
+
+    def _moved(self, last, holder, e):
+        self.flag(HOLDER, [last, e], f"{holder} had the exhibit at entry {last.sequence} and"
+                  f" {e.giver} had it at entry {e.sequence}, with no handover recorded between"
+                  " them.", f"How did it pass from {holder} to {e.giver}, and when?")
+
+    def seals(self):
+        setter = self.events[0]
+        closed, number = bool(setter.seal), setter.seal
+
+        def compare(e):
+            if not e.seal:
+                self.flag(SEAL, [e], f"No seal number is recorded for '{e.kind}'"
+                          + (f". The last one recorded is {number} (entry {setter.sequence})."
+                             if number else "."), "What was the seal number?")
+            elif number and not _same_seal(e.seal, number):
+                self.flag(SEAL, [setter, e], f"Entry {setter.sequence} records seal {number}, and"
+                          f" '{e.kind}' records seal {e.seal}.",
+                          "Was the seal changed or misread, and is there a record of it?")
+
+        for e in self.events[1:]:
+            if e.kind in (SEALED, RESEALED):
+                if closed:
+                    self.flag(ORDER, [setter, e], f"'{e.kind}' is recorded while the exhibit was"
+                              " already sealed, with no opening between them.",
+                              "Was it opened in between, or is an entry missing?")
+                elif e.kind == RESEALED and setter.kind != OPENED:
+                    self.flag(ORDER, [e], "'resealed' is recorded, but no opening before it.",
+                              "Is an earlier entry missing?")
+                if not e.seal:
+                    self.flag(SEAL, [e], f"No seal number is recorded for '{e.kind}'.",
+                              "What was the seal number?")
+                closed, number, setter = True, e.seal, e
+            elif e.kind in (OPENED, SEAL_CHECKED):
+                if closed:
+                    compare(e)
+                else:
+                    self.flag(ORDER, [e], f"'{e.kind}' is recorded, but the exhibit has no"
+                              " recorded seal at that time.",
+                              "When was it sealed, and with which number?")
+                if e.kind == OPENED:
+                    closed, number, setter = False, "", e
+            elif e.kind in (HANDED_OVER, RECEIVED):
+                if closed:
+                    compare(e)
+                elif e.seal:
+                    self.flag(SEAL, [setter, e], f"'{e.kind}' records seal {e.seal}, but no"
+                              " sealing with that number is recorded before it.",
+                              "When was it sealed, and by whom?")
+                else:
+                    self.flag(SEAL, [e], f"'{e.kind}' is recorded with no seal.",
+                              "Was the exhibit sealed when it changed hands?")
+            elif e.seal and closed:
+                compare(e)
+
+    def late(self):
+        limit, first = self.exhibit.limit_hours, self.events[0]
+        arrival = next((e for e in self.events if e.at_lab), None)
+        if limit is None or arrival is None or not (arrival.at and first.at):
+            return
+        taken = arrival.at - first.at
+        if taken.total_seconds() > limit * 3600:
+            self.flag(LATE, [first, arrival], f"It reached the lab {length(taken)} after it was"
+                      f" collected. The limit you set is {limit:g} h.",
+                      "Why did it take longer than the limit, and how was it stored?")
+
+
+def check(exhibit):
+    """Every flag for one exhibit, grouped in the order of CHECKS."""
+    checker = _Checker(exhibit)
+    for rule in (checker.holder, checker.seals, checker.receipts, checker.order, checker.late,
+                 checker.times):
+        rule()
+    return sorted(checker.flags, key=lambda f: (CHECKS.index(f.kind), f.events))
+
+
+def holder_now(exhibit):
+    """Who has it, going by the record."""
+    last = in_order(exhibit.current())[-1]
+    if last.kind == DISPOSED:
+        return "disposed of"
+    return _Checker(exhibit).holder() or NOT_RECORDED
+
+
+def late_note(exhibit):
+    """What the lab limit check did, so that silence is not read as "in time"."""
+    if exhibit.limit_hours is None:
+        return "No lab limit is set, so late arrival is not checked."
+    arrival = next((e for e in exhibit.current() if e.at_lab), None)
+    if arrival is None:
+        return f"Lab limit: {exhibit.limit_hours:g} h. No arrival at the lab is recorded yet."
+    if not arrival.at or not in_order(exhibit.current())[0].at:
+        return (f"Lab limit: {exhibit.limit_hours:g} h. It cannot be checked, because a time is"
+                " not known.")
+    return f"Lab limit: {exhibit.limit_hours:g} h from collection, set by you."
