@@ -310,3 +310,7 @@ Decided for part 3b (your rules):
 - An exhibit that changes hands unsealed is flagged under the seal check.
 - "Late" means strictly more than the limit the user set. Without a limit the screen says that
   lateness is not checked, so silence is not read as "in time".
+- The exhibits demo is entered through the same code as on the screen, so its flags are worked out,
+  not written. Its 24 h and 48 h limits are made up and say so. A test checks that it covers every
+  check and that one exhibit has no flags.
+- Flags have no colour, for the same reason as HARD, SOFT and GAP.

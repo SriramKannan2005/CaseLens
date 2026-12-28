@@ -1,0 +1,185 @@
+"""The Exhibits screen, run without a browser, against the test database."""
+
+import dataclasses
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from caselens import (answers, cases, config, custodychecks, exhibitdemo, exhibits, importer,
+                      knowledge, ollama, scene)
+from caselens.custody import CustodyLog
+from caselens.db import connect
+from caselens.generate import generate_case
+from caselens.review import load_review
+
+APP = str(Path(__file__).resolve().parent.parent / "app.py")
+
+
+@pytest.fixture
+def home(settings, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "load_settings", lambda path=None: dataclasses.replace(
+        settings, database=settings.test_database))
+    monkeypatch.setattr(importer, "ANCHOR_DIR", tmp_path / "anchors")
+    monkeypatch.setattr(cases, "DEMOS", tmp_path / "demo")
+    monkeypatch.setattr(knowledge, "SOURCES", tmp_path / "sources")
+    monkeypatch.setattr(knowledge, "KNOWLEDGE_LOG", f"test-{uuid.uuid4().hex}")
+    monkeypatch.setattr(answers, "KEPT_ANSWERS", tmp_path / "kb")
+    monkeypatch.setattr(scene, "SCENES", tmp_path / "scenes")
+    monkeypatch.setattr(exhibits, "EXHIBITS", tmp_path / "exhibits")
+    return AppTest.from_file(APP, default_timeout=60).run()
+
+
+def shown(screen):
+    return "\n".join([t.value.to_csv(index=False) for t in screen.dataframe] + [
+        e.value for kind in (screen.text, screen.warning, screen.error, screen.info,
+                             screen.success, screen.caption, screen.subheader,
+                             screen.markdown)
+        for e in kind])
+
+
+def press(screen, key):
+    screen.button(key=key).click().run()
+    assert not screen.exception
+    return screen
+
+
+def widget(kind, name):
+    """The widget "event_seal" has the key event_<exhibit>_<latest entry>_seal."""
+    form, field = name.split("_", 1)
+    return next(w for w in kind if (w.key or "").startswith(name) or (
+        (w.key or "").startswith(f"{form}_") and w.key.endswith(f"_{field}")))
+
+
+def new_case(screen):
+    screen.text_input(key="new_id").set_value(f"test-{uuid.uuid4().hex}")
+    return press(screen, "new_scene")
+
+
+def add(screen, number="EX-1", simulated=True):
+    screen.text_input(key="exhibit_by").set_value("Asha")
+    widget(screen.text_input, "add_number").set_value(number)
+    widget(screen.selectbox, "add_type").set_value("phone")
+    for field, value in (("description", "Black *phone*"), ("place", "Hall table"),
+                         ("collected_by", "Officer A"), ("packaging", "Bag"), ("seal", "S-1")):
+        widget(screen.text_input, f"add_{field}").set_value(value)
+    widget(screen.datetime_input, "add_at").set_value(datetime(2026, 12, 7, 10, 5))
+    if simulated:
+        widget(screen.checkbox, "add_simulated").check()
+    return press(screen, "exhibit_add")
+
+
+def test_the_demo_shows_clean_and_flagged_exhibits_labelled_simulated(home, monkeypatch):
+    def off(*args, **kwargs):
+        raise AssertionError("the demo asked for the model")
+
+    monkeypatch.setattr(ollama, "Ollama", off)
+    press(home, "load_exhibit_demo")
+    assert not home.error and home.warning[0].value.startswith("SIMULATED DATA")
+    text = shown(home)
+    assert "EX-1" in text and "blood swab" in text and "tool mark" in text
+    assert "No flags" in text and "corrected by entry" in text  # the phone is shown first
+    assert "No evidence imported" in text and "Checks failed" not in text
+    metrics = {m.label: m.value for m in home.metric}
+    assert int(metrics["Exhibit flags"]) >= 6
+    ids = home.selectbox(key="exhibit").options
+    home.selectbox(key="exhibit").select_index(1).run()
+    assert custodychecks.HOLDER in shown(home) and "3 h 15 min" in shown(home)
+    assert custodychecks.LATE in shown(home) and "The limit set for this exhibit is 24 h" in shown(home)
+    home.selectbox(key="exhibit").select_index(2).run()
+    text = shown(home)
+    assert len(ids) == 3 and not home.exception
+    for kind in (custodychecks.SEAL, custodychecks.RECEIPT, custodychecks.ORDER):
+        assert kind in text
+    assert "not checked" in text and "tampering" not in text.lower()
+
+
+def test_the_demo_covers_every_check_and_one_exhibit_is_clean(app_db, settings, home):
+    conn = connect(settings, settings.test_database)
+    try:
+        case_id = exhibitdemo.load_exhibit_demo(app_db, conn)
+        review = load_review(app_db, CustodyLog(conn, case_id, importer.ANCHOR_DIR), "")
+    finally:
+        conn.close()
+    flags = [custodychecks.check(e) for e in review.exhibits.exhibits]
+    assert flags[0] == [] and flags[1] and flags[2]
+    assert {f.kind for found in flags for f in found} == set(
+        custodychecks.CHECKS) - {custodychecks.UNTIMED}
+
+
+def test_an_exhibit_is_added_and_an_event_recorded_flagged_and_corrected(home):
+    new_case(home)
+    assert "No evidence imported" in shown(home) and "No exhibits yet" in shown(home)
+    add(home)
+    assert not home.error and "EXHIBIT_ADD" in shown(home) and "Black *phone*" in shown(home)
+    assert home.warning[0].value.startswith("SIMULATED DATA")
+    kind = widget(home.selectbox, "event_kind")
+    assert kind.value is None  # nothing is chosen for the user
+    kind.set_value("seal checked").run()
+    widget(home.datetime_input, "event_at").set_value(datetime(2026, 12, 7, 11, 0))
+    widget(home.text_input, "event_giver").set_value("Officer A")
+    widget(home.text_input, "event_seal").set_value("S-2")
+    press(home, "exhibit_record")
+    text = shown(home)
+    assert not home.error and custodychecks.SEAL in text and "Please explain" in text
+    assert "2026-12-07 11:00" in text
+    assert widget(home.selectbox, "event_kind").value is None  # empty for the next one
+    home.selectbox(key="correct_which").select_index(1).run()
+    assert widget(home.text_input, "fix_giver").value == "Officer A"
+    widget(home.text_input, "fix_seal").set_value("S-1")
+    press(home, "exhibit_correct")
+    assert "Not recorded" in shown(home) and "why this is corrected" in shown(home)
+    widget(home.text_input, "correct_why").set_value("Misread")
+    press(home, "exhibit_correct")
+    assert "No flags" in shown(home) and "corrected by entry" in shown(home)
+    assert "Misread" in shown(home) and shown(home).count("EXHIBIT_EVENT") == 2
+
+
+def test_the_time_must_be_given_or_said_to_be_unknown(home):
+    add(new_case(home))
+    widget(home.selectbox, "event_kind").set_value("seal checked").run()
+    widget(home.text_input, "event_giver").set_value("Officer A")
+    widget(home.text_input, "event_seal").set_value("S-1")
+    press(home, "exhibit_record")
+    assert "not known" in shown(home) and "EXHIBIT_EVENT" not in shown(home)
+    widget(home.checkbox, "event_unknown").check()
+    press(home, "exhibit_record")
+    assert custodychecks.UNTIMED in shown(home) and "EXHIBIT_EVENT" in shown(home)
+
+
+def test_a_lab_limit_is_never_filled_in_or_suggested(home):
+    add(new_case(home))
+    assert widget(home.number_input, "limit_hours").value is None
+    assert "No lab limit is set" in shown(home)
+    widget(home.number_input, "limit_hours").set_value(24.0)
+    widget(home.text_input, "limit_reason").set_value("Agreed")
+    press(home, "exhibit_limit")
+    assert "Lab limit: 24 h" in shown(home) and "EXHIBIT_LIMIT" in shown(home)
+
+
+def test_an_exhibit_that_is_not_confirmed_as_simulated_is_refused(home):
+    add(new_case(home), simulated=False)
+    assert "simulated" in shown(home) and "EXHIBIT_ADD" not in shown(home)
+
+
+def test_a_changed_file_withholds_the_exhibits_and_their_flags(home, tmp_path):
+    press(home, "load_exhibit_demo")
+    next((tmp_path / "exhibits").rglob("*.json")).write_bytes(b"{}")
+    home.run()
+    text = shown(home)
+    assert not home.exception and "Checks failed" in text
+    assert "S-1001" not in text and custodychecks.HOLDER not in text
+    assert {m.label: m.value for m in home.metric}["Exhibit flags"] == "Withheld"
+    assert "exhibit_add" not in [b.key for b in home.button]
+
+
+def test_exhibits_and_imported_evidence_share_a_case(home, tmp_path):
+    add(new_case(home))
+    generate_case(tmp_path / "case", seed=1)
+    home.text_input(key="case_dir").set_value(str(tmp_path / "case"))
+    press(home, "import")
+    text = shown(home)
+    assert not home.error and "HARD  subject P1" in text and "Black *phone*" in text
+    assert "does not include exhibits" in text

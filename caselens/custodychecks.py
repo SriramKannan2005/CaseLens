@@ -252,7 +252,7 @@ class _Checker:
         taken = arrival.at - first.at
         if taken.total_seconds() > limit * 3600:
             self.flag(LATE, [first, arrival], f"It reached the lab {length(taken)} after it was"
-                      f" collected. The limit you set is {limit:g} h.",
+                      f" collected. The limit set for this exhibit is {limit:g} h.",
                       "Why did it take longer than the limit, and how was it stored?")
 
 
@@ -283,4 +283,4 @@ def late_note(exhibit):
     if not arrival.at or not in_order(exhibit.current())[0].at:
         return (f"Lab limit: {exhibit.limit_hours:g} h. It cannot be checked, because a time is"
                 " not known.")
-    return f"Lab limit: {exhibit.limit_hours:g} h from collection, set by you."
+    return f"Lab limit: {exhibit.limit_hours:g} h from collection, as set for this exhibit."

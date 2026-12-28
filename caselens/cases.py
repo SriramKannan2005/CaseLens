@@ -14,6 +14,7 @@ from caselens import importer
 from caselens.checklist import NOT_NOTHING
 from caselens.contradictions import GAP, HARD, SOFT
 from caselens.custody import KNOWLEDGE_LOG, CustodyLog
+from caselens.custodychecks import check
 from caselens.generate import generate_case
 from caselens.parse import OWN_EXPERIMENT
 from caselens.scene import NOT_MARKED
@@ -85,6 +86,18 @@ def overview(review):
         facts = [Fact(label, str(value), note) for label, value, note in values]
     return facts + [_unmarked(review), Fact(
         "Custody and file checks", "Passed", "Checked just now. Tamper-evident, not tamper-proof.")]
+
+
+def exhibit_fact(review):
+    label = "Exhibit flags"
+    if review.problems:
+        return Fact(label, WITHHELD)
+    if not review.exhibits:
+        return Fact(label, "No exhibits", "None were added to this case.")
+    counts = [len(check(e)) for e in review.exhibits.exhibits]
+    return Fact(label, str(sum(counts)),
+                f"On {sum(map(bool, counts))} of {len(counts)} exhibits. A flag asks for an"
+                " explanation. It does not say why.")
 
 
 def _unmarked(review):

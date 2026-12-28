@@ -5,12 +5,14 @@ Markdown, so it cannot change how the page looks.
 """
 
 import hashlib
+from zoneinfo import ZoneInfo
 
 import mysql.connector
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
-from caselens import answers, cases, config, importer, knowledge, ollama, scene
+from caselens import (answers, cases, config, custodychecks, exhibitdemo, exhibits, importer,
+                      knowledge, ollama, scene)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -101,6 +103,15 @@ def show_home(conn, log_conn):
                 open_case(case_id, folder)
                 note("success", f"Imported {result.events} events.")
             st.rerun()
+        st.write("The exhibits demo holds three made-up exhibits: a phone, a blood swab and a"
+                 " tool mark. One custody record is complete, and two have gaps to look at.")
+        if st.button("Load exhibits demo", key="load_exhibit_demo"):
+            try:
+                with st.spinner("Entering three made-up exhibits"):
+                    open_case(exhibitdemo.load_exhibit_demo(conn, log_conn), "")
+            except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
+                note("error", "The exhibits demo was not loaded.", str(error))
+            st.rerun()
     left, right = st.columns(2, gap="large")
     with left:
         st.subheader("Open case")
@@ -120,8 +131,8 @@ def show_home(conn, log_conn):
                 st.rerun()
     with right:
         st.subheader("New scene")
-        st.write("Record a made-up scene first, and import its evidence later. You can also"
-                 " import a case folder without recording a scene.")
+        st.write("Record a made-up scene first, and import its evidence later. In the same new"
+                 " case you can also add exhibits, or import a case folder without a scene.")
         case_id = st.text_input("New case id", key="new_id",
                                 help="Letters, digits, '-' and '_'.").strip()
         if st.button("New scene", key="new_scene"):
@@ -150,7 +161,7 @@ def show_overview(review):
     facts = cases.overview(review)
     pairs = [f for f in facts if f.label in cases.PAIRS]
     with st.container(key="overview"):
-        for row in ([f for f in facts if f not in pairs], pairs):
+        for row in ([f for f in facts if f not in pairs], pairs + [cases.exhibit_fact(review)]):
             for column, fact in zip(st.columns(4), row):
                 column.metric(fact.label, fact.value)
                 column.caption(fact.note)
@@ -283,6 +294,9 @@ def show_report(conn, log, case_dir, review):
         return (log.case_id, case_dir, review.custody[-1].entry_hash if review.custody else "",
                 tuple(review.problems))
 
+    if review.exhibits:
+        st.caption("The report does not include exhibits yet. Only their entries in the custody"
+                   " log are listed in it.")
     if st.button("Build report", key="build_report"):
         st.session_state.pop("report", None)
         try:
@@ -585,6 +599,193 @@ def show_scene(log, review):
             show_table(table)
 
 
+def exhibit_name(exhibit):
+    return safe(f"{exhibit.number}: {exhibit.type}, {exhibit.description}")
+
+
+def typed_time(key, label, zone, start=None, known=True):
+    """The time as text, None if it is said to be not known, or "" if nothing was given."""
+    unknown = st.checkbox("The time is not known", not known, key=f"{key}_unknown")
+    if unknown:
+        return None
+    if start:
+        start = start.astimezone(ZoneInfo(zone)).replace(tzinfo=None)
+    value = st.datetime_input(f"{label} ({zone})", start, key=f"{key}_at", step=60,
+                              format="YYYY-MM-DD")
+    return value.strftime(exhibits.TIME) if value else ""
+
+
+def pick(label, options, key, start=None):
+    options = list(options)
+    return st.selectbox(label, options, options.index(start) if start else None, key=key)
+
+
+def exhibit_fields(key, old=None):
+    """The details of an exhibit, which are also its collected event."""
+    start = old.details if old else {}
+    left, right = st.columns(2, gap="large")
+    with left:
+        number = st.text_input("Exhibit number", start.get("number", ""), key=f"{key}_number")
+        kind = pick("Type", exhibits.TYPES, f"{key}_type", start.get("type"))
+        description = st.text_input("Description", start.get("description", ""),
+                                    key=f"{key}_description")
+        packaging = st.text_input("Packaging", start.get("packaging", ""), key=f"{key}_packaging")
+        seal = st.text_input("Seal number (leave empty if not sealed yet)", start.get("seal", ""),
+                             key=f"{key}_seal")
+    with right:
+        place = st.text_input("Where it was collected", start.get("place", ""), key=f"{key}_place")
+        by = st.text_input("Collected by", start.get("collected_by", ""),
+                           key=f"{key}_collected_by")
+        zone = old.zone if old else st.selectbox(
+            "Time zone for this exhibit's times", exhibits.ZONES, key=f"{key}_zone")
+        first = next(e for e in old.current() if e.kind == exhibits.COLLECTED) if old else None
+        at = typed_time(key, "Time collected", zone, first and first.at,
+                        not (first and first.at is None))
+    return dict(number=number, type=kind, description=description, place=place, collected=at,
+                collected_by=by, packaging=packaging, seal=seal, zone=zone)
+
+
+def event_fields(key, zone, old=None):
+    """The fields of one event. old: the event being corrected."""
+    kinds = exhibits.KINDS + ((exhibits.MISTAKE,) if old else ())
+    kind = pick("Event", kinds, f"{key}_kind", old and old.kind)
+    if kind is None or kind == exhibits.MISTAKE:
+        return dict(kind=kind) if kind else None
+    left, right = st.columns(2, gap="large")
+    with left:
+        at = typed_time(key, "Time of the event", zone, old and old.at,
+                        not (old and old.at is None))
+        moves = kind in exhibits.TRANSFERS
+        giver = st.text_input("From" if moves else "Who had it", old.giver if old else "",
+                              key=f"{key}_giver")
+        receiver = st.text_input("To", old.receiver if old else "",
+                                 key=f"{key}_receiver") if moves else ""
+    with right:
+        seal = st.text_input("Seal number (leave empty if none was recorded)",
+                             old.seal if old else "", key=f"{key}_seal")
+        reason = st.text_input(
+            "Reason" + ("" if kind in exhibits.NEED_REASON else " (optional)"),
+            old.reason if old else "", key=f"{key}_reason")
+        at_lab = kind == exhibits.RECEIVED and st.checkbox(
+            "This is the arrival at the lab", bool(old and old.at_lab), key=f"{key}_lab")
+    return dict(kind=kind, at=at, giver=giver, receiver=receiver, seal=seal, reason=reason,
+                at_lab=at_lab)
+
+
+def show_flags(exhibit):
+    st.subheader("Flags")
+    flags = custodychecks.check(exhibit)
+    if not flags:
+        st.write("No flags. The recorded entries agree with each other. That does not show that"
+                 " they are true or that nothing is missing.")
+    else:
+        st.caption(custodychecks.MEANING)
+    for flag in flags:
+        with st.container(border=True):
+            # The kind is one of a few fixed names. The rest can hold typed text.
+            st.markdown(f"**{flag.kind}**")
+            st.text(safe(flag.text) + "\nPlease explain: " + safe(flag.ask))
+            st.caption("From custody log "
+                       + ("entry " if len(flag.events) == 1 else "entries ")
+                       + ", ".join(map(str, flag.events)))
+    st.caption(custodychecks.late_note(exhibit))
+
+
+def show_history(exhibit):
+    st.subheader("History")
+    zone = exhibit.zone
+    counted = {e.sequence for e in exhibit.current()}
+
+    def standing(event):
+        newer = exhibit.corrected_by(event)
+        parts = [f"corrects entry {event.corrects}: {event.why}"] if event.corrects else []
+        if newer:
+            parts.append(f"corrected by entry {newer.sequence}")
+        elif event.sequence in counted and parts:
+            parts.append("counts now")
+        return "; ".join(parts)
+
+    st.dataframe([{
+        "entry": e.sequence, "event": e.kind + (" at the lab" if e.at_lab else ""),
+        f"time ({zone})": local(e.at, zone).removesuffix(":00"),  # typed to the minute
+        "from": safe(e.giver), "to": safe(e.receiver), "seal": safe(e.seal),
+        "reason": safe(e.reason), "correction": safe(standing(e)), "entered by": safe(e.actor),
+        "entered (UTC)": local(e.entered)} for e in exhibit.events], hide_index=True,
+        column_config={"reason": st.column_config.TextColumn(width="medium"),
+                       "correction": st.column_config.TextColumn(width="medium")})
+    st.caption("In the order entered. Nothing is ever edited or removed. The checks use the times"
+               " and leave out entries that were corrected.")
+
+
+def show_exhibit(book, exhibit, name):
+    st.text(f"Collected: {safe(exhibit.place)}\nPackaging: {safe(exhibit.packaging)}\n"
+            f"Has it now, going by the record: {safe(custodychecks.holder_now(exhibit))}")
+    show_flags(exhibit)
+    show_history(exhibit)
+    # New keys after each entry, so nothing is carried over into the next one.
+    key = f"{exhibit.id}_{exhibit.seen}"
+    with st.expander("Record an event"):
+        event = event_fields(f"event_{key}", exhibit.zone)
+        if event and st.button("Record this event", key="exhibit_record"):
+            attempt("recorded", book.record, exhibit.id, event, name, exhibit.seen)
+    with st.expander("Correct an entry"):
+        st.caption("The first entry stays. The correction is a new one that replaces it in the"
+                   " checks.")
+        current = {e.sequence: e for e in exhibit.current()}
+        chosen = st.selectbox("Entry to correct", list(current), index=None, key="correct_which",
+                              format_func=lambda n: f"entry {n}: {current[n].kind}")
+        if chosen:
+            old = current[chosen]
+            first = old.kind == exhibits.COLLECTED
+            fields = (exhibit_fields(f"fix_{key}_{chosen}", exhibit) if first
+                      else event_fields(f"fix_{key}_{chosen}", exhibit.zone, old))
+            why = st.text_input("Why this is corrected", key=f"correct_why_{key}_{chosen}")
+            if st.button("Record this correction", key="exhibit_correct"):
+                if first:
+                    attempt("recorded", book.correct, exhibit.id, fields, name, why, exhibit.seen)
+                else:
+                    attempt("recorded", book.record, exhibit.id, fields, name, exhibit.seen,
+                            chosen, why)
+    with st.expander("Set a lab limit"):
+        st.caption("The longest time from collection to the lab. CaseLens does not suggest one."
+                   " Leave the hours empty to stop checking.")
+        hours = st.number_input("Limit in hours", 0.0, None, None, key=f"limit_hours_{key}")
+        reason = st.text_input("Reason for this limit", key=f"limit_reason_{key}")
+        if st.button("Record this limit", key="exhibit_limit"):
+            attempt("recorded", book.set_limit, exhibit.id, hours, name, reason, exhibit.seen)
+
+
+def show_exhibits(log, review):
+    if review.problems and not review.empty:
+        st.text("Withheld until the checks pass.")
+        return
+    if review.data_label == OWN_EXPERIMENT:
+        st.text("An own experiment holds only a speed clip, so it has no exhibits.")
+        return
+    book = exhibits.Exhibits(log)
+    known = {e.id: e for e in review.exhibits.exhibits} if review.exhibits else {}
+    st.caption("Simulated exhibits only. Entries are what somebody typed, and names are not"
+               " checked.")
+    name = st.text_input("Your name, recorded with each entry", key="exhibit_by")
+    if known:
+        st.dataframe([{
+            "exhibit": safe(e.number), "type": e.type, "description": safe(e.description),
+            "has it now, going by the record": safe(custodychecks.holder_now(e)),
+            "entries": len(e.events), "flags": len(custodychecks.check(e))}
+            for e in known.values()], hide_index=True)
+        chosen = st.selectbox("Exhibit", list(known), key="exhibit",
+                              format_func=lambda n: exhibit_name(known[n]))
+        show_exhibit(book, known[chosen], name)
+    else:
+        st.write("No exhibits yet. Add the first one here.")
+    with st.expander("Add an exhibit", expanded=not known):
+        key = f"add_{len(known)}"
+        details = exhibit_fields(key)
+        simulated = st.checkbox("This is a made-up, simulated exhibit", key=f"{key}_simulated")
+        if st.button("Add this exhibit", key="exhibit_add"):
+            attempt("added", book.add, review, details, name, simulated)
+
+
 def row_name(row):
     return safe(row.item["text"] + (f" ({row.device})" if row.device else ""))
 
@@ -664,6 +865,21 @@ def show_knowledge(base):
         st.text(safe(error))
 
 
+def show_entered_here(conn, log, review):
+    """A case without imported evidence."""
+    on_exhibits, on_scene, evidence, custody = st.tabs(
+        ["Exhibits", "Scene", "Import evidence", "Custody log"],
+        default="Scene" if review.scene and not review.exhibits else "Exhibits")
+    with on_exhibits:
+        show_exhibits(log, review)
+    with on_scene:
+        show_scene(log, review)
+    with evidence:
+        show_import(conn, log)
+    with custody:
+        show_custody(review)
+
+
 def show_label(place, label):
     place.warning(f"{label}. Research prototype. It does not decide who is "
                   "responsible for anything, and claims no legal or standards compliance.")
@@ -714,13 +930,9 @@ def main():
         review = load_review(conn, log, case_dir)
         if review.empty and not log.inspect()[1]:
             show_label(label, NO_EVIDENCE.upper())
-            st.info("No evidence imported for this case id yet. Start a scene record, or import"
-                    " a case folder.")
-            show_scene(log, review)
-            show_import(conn, log)
-            if review.custody:
-                st.subheader("Custody log")
-                show_custody(review)
+            st.info("No evidence imported for this case id yet. Add an exhibit, start a scene"
+                    " record, or import a case folder.")
+            show_entered_here(conn, log, review)
             return
         show_label(label, review.data_label)
         show_overview(review)
@@ -731,20 +943,17 @@ def main():
                 st.write("If this is the wrong folder, close the case and open it again with the"
                          " folder it was imported from.")
         elif not review.imported:
-            st.info("No evidence imported. This case holds only a scene record.")
-        if not review.imported:
+            st.info("No evidence imported. This case holds only what was entered here.")
+        if not review.imported and review.problems:
             show_import(conn, log)
-        show_report(conn, log, case_dir, review)
+        if review.imported or review.scene or review.problems:
+            show_report(conn, log, case_dir, review)
         if not review.imported and not review.problems:
-            on_scene, custody = st.tabs(["Scene", "Custody log"])
-            with on_scene:
-                show_scene(log, review)
-            with custody:
-                show_custody(review)
+            show_entered_here(conn, log, review)
             return
-        files, timeline, conflicts, speed, on_scene, custody = st.tabs(
+        files, timeline, conflicts, speed, on_scene, on_exhibits, custody = st.tabs(
             ["Files and hashes", "Timeline", "Conflicts", "Speed check", "Scene",
-             "Custody log"])
+             "Exhibits", "Custody log"])
         with files:
             show_files(review)
         with timeline:
@@ -762,6 +971,8 @@ def main():
                 review.custody = log.inspect()[0]  # include what was just recorded
         with on_scene:
             show_scene(log, review)
+        with on_exhibits:
+            show_exhibits(log, review)
         with custody:
             show_custody(review)
     except ValueError as error:  # for example a case id that is not allowed

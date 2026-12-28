@@ -147,7 +147,7 @@ def test_late_arrival_is_flagged_only_against_a_limit_the_user_set():
     assert flags(*trip, limit=24) == [(cc.LATE, (1, 3))]
     assert flags(*trip, limit=30) == []  # exactly on the limit
     made, = cc.check(exhibit(*trip, limit=24))
-    assert "1 d 6 h" in made.text and "The limit you set is 24 h" in made.text
+    assert "1 d 6 h" in made.text and "The limit set for this exhibit is 24 h" in made.text
 
 
 def test_the_note_says_when_lateness_was_not_checked():
