@@ -1,9 +1,12 @@
 """The custody log on a real database, including real tampering."""
 
+import os
+import threading
 from datetime import datetime, timezone
 
 import pytest
 
+from caselens import custody
 from caselens.custody import GENESIS, CustodyLog, TamperError, entry_hash
 
 
@@ -108,6 +111,31 @@ def test_a_damaged_saved_hash_file_is_reported(log):
     three_entries(log)
     log.anchor_path.write_text("not json")
     assert "cannot be read" in problems(log)
+
+
+def test_a_saved_hash_file_briefly_in_use_does_not_damage_the_log(log):
+    """Windows refuses to replace a file that another program has open."""
+    log.append("analyst", "NOTE")
+    held = log.anchor_path.open()
+    release = threading.Timer(0.3, held.close)
+    release.start()
+    try:
+        log.append("analyst", "NOTE")
+    finally:
+        release.join()
+    assert len(log.entries()) == 2
+
+
+def test_a_saved_hash_that_can_never_be_written_is_an_error(log, monkeypatch):
+    log.append("analyst", "NOTE")
+
+    def refuse(*_):
+        raise PermissionError("in use")
+    monkeypatch.setattr(custody, "SAVE_WAIT", 0.1)
+    monkeypatch.setattr(os, "replace", refuse)
+    with pytest.raises(PermissionError):
+        log.append("analyst", "NOTE")
+    assert "after the saved latest hash" in problems(log)
 
 
 def test_an_entry_added_by_someone_else_is_detected(log, app_db, case_id):

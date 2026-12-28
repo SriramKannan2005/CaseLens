@@ -8,6 +8,8 @@ Choices made while building, with the reason. "You" means the project owner.
 - `file_path` was added to custody entries, relative to the case folder (approved).
 - A test-only database user can alter and delete rows in the test custody log only (approved).
 - The latest chain hash is saved in `<case_id>.anchor.json` outside the database (your rule).
+- Saving that file is retried for up to 5 s if another program has it open (28 December 2026). Before,
+  one refused save left the log one entry ahead of the file, and the case failed its checks for good.
 - Nothing is appended to a log that fails its check, so damage is not hidden.
 - `.env` is read by a few lines of our own code, to avoid a package.
 - One file has one name: other spellings and links are refused (from security review).

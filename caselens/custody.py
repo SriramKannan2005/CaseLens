@@ -10,11 +10,13 @@ import hashlib
 import json
 import os
 import re
+import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 GENESIS = "0" * 64  # previous hash of the first entry
+SAVE_WAIT = 5  # seconds to keep trying while another program has the saved hash file open
 KNOWLEDGE_LOG = "knowledge-base"  # the log of approved sources; no case may use this id
 CASE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
@@ -137,7 +139,17 @@ class CustodyLog:
         temporary = self.anchor_path.with_suffix(".tmp")
         temporary.write_text(json.dumps(
             {"sequence": entry.sequence, "entry_hash": entry.entry_hash}), encoding="utf-8")
-        os.replace(temporary, self.anchor_path)  # never leaves a half-written file
+        # The entry is already in the log, so giving up here fails the case for good.
+        # Windows refuses the swap while another program has the file open.
+        give_up = time.monotonic() + SAVE_WAIT
+        while True:
+            try:
+                os.replace(temporary, self.anchor_path)  # never leaves a half-written file
+                return
+            except PermissionError:
+                if time.monotonic() > give_up:
+                    raise
+                time.sleep(0.05)
 
     def _check_anchor(self, entries):
         if not self.anchor_path.exists():
