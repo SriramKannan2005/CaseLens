@@ -92,7 +92,7 @@ def exhibit_fact(review):
     label = "Exhibit flags"
     if review.problems:
         return Fact(label, WITHHELD)
-    if not review.exhibits:
+    if not (review.exhibits and review.exhibits.exhibits):
         return Fact(label, "No exhibits", "None were added to this case.")
     counts = [len(check(e)) for e in review.exhibits.exhibits]
     return Fact(label, str(sum(counts)),

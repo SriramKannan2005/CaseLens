@@ -25,7 +25,8 @@ Proposed only, do not build: LLM answers about case evidence, 3D scene, guide ag
 - Scenes are simulated only. Staged photos of a made-up scene are allowed, labelled STAGED: no real people, plates, documents or personal data. Keep and hash the exact bytes; never open a photo or read, show or log its metadata.
 - A scene may start under a new case id before any import. Until evidence is imported, say "no evidence imported", not "checks failed". A real failed check withholds the scene record too.
 - Exhibits are simulated only. Custody events are never edited: a correction is a new event that names the one it corrects, and both stay visible. A time that is not known is recorded as not known, never guessed.
-- Custody checks are fixed rules. Each flag names the events behind it and asks for an explanation. It never says or suggests tampering, and never blames a person. Late arrival at the lab is checked only against a limit the user sets; never suggest one.
+- Holders and carriers are picked from people and places registered in the case, with made-up names. Transit is not flagged only if a carrier is named, the named recipient gives the receipt, the seal matches and it is within the transit limit the user set. With no limit, show the time without a flag. Without a carrier, keep the flag.
+- Custody checks are fixed rules. Each flag names the events behind it and asks for an explanation. It never says or suggests tampering, and never blames a person. Late arrival at the lab and time in transit are checked only against limits the user sets; never suggest one.
 - Scene items start NOT MARKED. Corrections are new entries, never edits.
 - Run on 127.0.0.1 only; no access from phones or other computers until there is a login.
 - Report own experiment results separately from simulated ones; never pool them.

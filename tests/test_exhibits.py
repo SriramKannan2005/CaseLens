@@ -36,8 +36,20 @@ def log(settings, case_id, tmp_path):
 @pytest.fixture
 def book(app_db, log, tmp_path):
     made = Exhibits(log)
+    register(made, app_db, log, tmp_path)
     add(made, app_db, log, tmp_path)
     return made
+
+
+PEOPLE, PLACES = ("Officer A", "Officer B", "Driver D"), ("Lab desk",)
+REGISTERED = len(PEOPLE + PLACES)  # log entries before the first exhibit
+
+
+def register(book, app_db, log, folder):
+    review = load_review(app_db, log, folder)
+    for kind, names in ((exhibits.PERSON, PEOPLE), (exhibits.PLACE, PLACES)):
+        for name in names:
+            book.register(review, name, kind, "Asha", True)
 
 
 def add(book, app_db, log, folder, simulated=True, **changes):
@@ -53,7 +65,8 @@ def record(book, kind, at="2026-12-07 11:00", giver="Officer A", receiver="", se
            reason="", **options):
     exhibit = book.read().exhibits[0]
     book.record(exhibit.id, dict(kind=kind, at=at, giver=giver, receiver=receiver, seal=seal,
-                                 reason=reason, at_lab=options.pop("at_lab", False)),
+                                 reason=reason, at_lab=options.pop("at_lab", False),
+                                 carrier=options.pop("carrier", "")),
                 "Asha", exhibit.seen, **options)
 
 
@@ -63,7 +76,7 @@ def test_adding_an_exhibit_is_also_its_collected_event(book, log):
     event, = exhibit.events
     assert (event.kind, event.giver, event.seal) == ("collected", "Officer A", "S-100")
     assert event.at == datetime(2026, 12, 7, 4, 30, tzinfo=timezone.utc)  # typed in India
-    entry, = log.entries()
+    entry = log.entries()[-1]
     assert (entry.action, entry.actor, entry.sequence) == ("EXHIBIT_ADD", "Asha", event.sequence)
 
 
@@ -73,7 +86,7 @@ def test_every_kind_of_event_is_an_entry_with_all_its_fields(book, log):
                reason="Needed for this")
     exhibit = only(book)
     assert [e.kind for e in exhibit.events] == ["collected", *exhibits.KINDS]
-    assert len(log.entries()) == len(exhibits.KINDS) + 1
+    assert len(log.entries()) == REGISTERED + len(exhibits.KINDS) + 1
     last = exhibit.events[-1]
     assert (last.giver, last.seal, last.reason, last.actor) == (
         "Officer A", "S-100", "Needed for this", "Asha")
@@ -151,8 +164,8 @@ def test_an_event_is_refused_if_the_exhibit_changed_on_another_screen(book):
     exhibit = only(book)
     record(book, "seal checked")
     with pytest.raises(ValueError, match="changed since"):
-        book.record(exhibit.id, dict(kind="seal checked", at=None, giver="A", receiver="",
-                                     seal="", reason="", at_lab=False), "Asha", exhibit.seen)
+        book.record(exhibit.id, dict(kind="seal checked", at=None, giver="Officer A",
+                                     receiver="", seal="", reason="", at_lab=False), "Asha", exhibit.seen)
 
 
 # What is refused
@@ -163,9 +176,10 @@ def test_an_event_is_refused_if_the_exhibit_changed_on_another_screen(book):
     ({"zone": "Mars"}, "zone"), ({"collected": "yesterday"}, "time"),
     ({"seal": "S\u202e1"}, "seal")])
 def test_an_exhibit_with_a_bad_field_is_refused(app_db, log, tmp_path, changes, word):
+    register(Exhibits(log), app_db, log, tmp_path)
     with pytest.raises(ValueError, match=word):
         add(Exhibits(log), app_db, log, tmp_path, **changes)
-    assert log.entries() == []
+    assert len(log.entries()) == REGISTERED
 
 
 def test_a_number_is_used_once_and_only_simulated_exhibits_are_taken(
@@ -183,7 +197,73 @@ def test_a_number_is_used_once_and_only_simulated_exhibits_are_taken(
 def test_an_event_with_a_bad_field_is_refused(book, log, changes, word):
     with pytest.raises(ValueError, match=word):
         record(book, **{"kind": "seal checked", **changes})
-    assert len(log.entries()) == 1
+    assert len(log.entries()) == REGISTERED + 1
+
+
+# People and places
+
+@pytest.mark.parametrize("changes", [
+    {"giver": "Officer Z"}, {"kind": "handed over", "receiver": "Lab reception"},
+    {"kind": "handed over", "receiver": "Lab desk", "carrier": "Officer Z"}])
+def test_an_event_can_name_only_registered_people_and_places(book, log, changes):
+    with pytest.raises(ValueError, match="registered"):
+        record(book, **{"kind": "seal checked", **changes})
+    assert len(log.entries()) == REGISTERED + 1
+
+
+def test_an_exhibit_is_collected_by_a_registered_person(app_db, log, tmp_path):
+    register(Exhibits(log), app_db, log, tmp_path)
+    for name in ("Officer Z", "Lab desk"):  # not registered, and a place
+        with pytest.raises(ValueError, match="registered"):
+            add(Exhibits(log), app_db, log, tmp_path, collected_by=name)
+
+
+def test_the_register_is_in_the_custody_log_and_a_name_is_used_once(book, app_db, log, tmp_path):
+    first = log.entries()[0]
+    assert (first.action, first.actor) == ("EXHIBIT_HOLDER", "Asha")
+    assert [(h.name, h.kind) for h in book.read().holders][-2:] == [
+        ("Driver D", "person"), ("Lab desk", "place")]
+    review = load_review(app_db, log, tmp_path)
+    for name, kind, simulated, word in (("lab  DESK", "place", True, "already"),
+                                        ("", "place", True, "name"), ("X", "robot", True, "person"),
+                                        ("X", "person", False, "made-up")):
+        with pytest.raises(ValueError, match=word):
+            book.register(review, name, kind, "Asha", simulated)
+
+
+def test_registered_names_are_stored_as_registered(book):
+    record(book, "seal checked", giver=" officer  a ")
+    assert only(book).events[-1].giver == "Officer A"
+
+
+def test_a_case_with_only_a_register_is_not_a_failed_check(app_db, log, tmp_path):
+    register(Exhibits(log), app_db, log, tmp_path)
+    review = load_review(app_db, log, tmp_path)
+    assert not review.problems and cases.exhibit_fact(review).value == "No exhibits"
+
+
+def test_a_handover_can_name_a_carrier_who_is_neither_end(book):
+    record(book, "handed over", receiver="Lab desk", carrier="Driver D")
+    assert only(book).events[-1].carrier == "Driver D"
+    record(book, "seal checked", carrier="Driver D")
+    assert only(book).events[-1].carrier == ""  # only a handover has one
+    for carrier in ("Officer A", "Officer B"):
+        with pytest.raises(ValueError, match="carrier"):
+            record(book, "handed over", receiver="Officer B", carrier=carrier)
+    with pytest.raises(ValueError, match="registered"):  # a place cannot carry anything
+        record(book, "handed over", receiver="Officer B", carrier="Lab desk")
+
+
+def test_entries_made_before_there_was_a_register_still_open(book, log):
+    """Older files have typed names, no carrier, and a limit that does not say which."""
+    old = dict(exhibit=only(book).id, corrects=None, why="", written_at="x")
+    book._keep(exhibits.EVENT, "events", "Asha", {
+        **old, "kind": "seal checked", "at": None, "giver": "Somebody typed", "receiver": "",
+        "seal": "S-100", "reason": "", "at_lab": False})
+    book._keep(exhibits.LIMIT, "limits", "Asha", {**old, "hours": 24, "reason": "Agreed"})
+    exhibit = only(book)
+    assert (exhibit.events[-1].giver, exhibit.events[-1].carrier) == ("Somebody typed", "")
+    assert (exhibit.limit_hours, exhibit.transit_hours) == (24, None)
 
 
 # The lab limit
@@ -193,10 +273,18 @@ def test_the_lab_limit_is_empty_until_the_user_sets_one(book, log):
     book.set_limit(only(book).id, 24, "Asha", "Agreed with the lab", only(book).seen)
     assert only(book).limit_hours == 24 and log.entries()[-1].action == "EXHIBIT_LIMIT"
     book.set_limit(only(book).id, None, "Asha", "Not agreed after all", only(book).seen)
-    assert only(book).limit_hours is None and len(log.entries()) == 3
+    assert only(book).limit_hours is None and len(log.entries()) == REGISTERED + 3
     for bad in (0, -1, float("nan")):
         with pytest.raises(ValueError, match="hours"):
             book.set_limit(only(book).id, bad, "Asha", "x", only(book).seen)
+
+
+def test_the_transit_limit_is_separate_and_empty_until_set(book):
+    assert only(book).transit_hours is None
+    book.set_limit(only(book).id, 2, "Asha", "Agreed", only(book).seen, exhibits.TRANSIT_LIMIT)
+    assert (only(book).transit_hours, only(book).limit_hours) == (2, None)
+    with pytest.raises(ValueError, match="limit"):
+        book.set_limit(only(book).id, 2, "Asha", "x", only(book).seen, "other")
 
 
 # Together with the rest of a case
@@ -223,6 +311,8 @@ def test_own_experiments_and_exhibits_are_never_mixed(book, app_db, log, tmp_pat
         importer.import_case(app_db, log, write_own_case(tmp_path / "own"), "analyst")
     other = CustodyLog(log.conn, log.case_id + "b", tmp_path / "anchors")
     importer.import_case(app_db, other, tmp_path / "own", "analyst")
+    with pytest.raises(ValueError, match="simulated"):
+        register(Exhibits(other), app_db, other, tmp_path / "own")
     with pytest.raises(ValueError, match="simulated"):
         add(Exhibits(other), app_db, other, tmp_path / "own")
 

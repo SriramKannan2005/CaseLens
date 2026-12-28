@@ -354,12 +354,17 @@ An exhibit can be a phone, a blood swab, a tool mark or anything else. Open a ca
 case id, and choose **Exhibits**. **Load exhibits demo** on the home screen makes a simulated case
 with three exhibits: a phone with a complete record, and a blood swab and a tool mark with gaps.
 
+- **Registered people and places:** collected by, from, to and carrier are picked from a list you
+  register in each case, so one holder is always written the same way. Made-up names only. A name
+  cannot be changed or removed once registered. Your own name, recorded with each entry, is typed.
 - **Simulated exhibits only**, confirmed each time one is added.
 - **An exhibit** has a number, type, description, where, when and by whom it was collected,
   packaging and seal number. Adding it is also its "collected" event.
 - **Events:** sealed, handed over, received, seal checked, opened, resealed, returned, disposed.
   Each has a time, from, to, seal number and reason. The reason is needed for opened, returned and
   disposed. A time can be recorded as not known. A seal number can be left empty, and is flagged.
+- **Carrier:** a handover can name a registered person who takes the exhibit from one holder to the
+  other. If one hands it to the other directly, leave it empty.
 - **Every entry is in the case's custody log**, with its details in `data/exhibits`, which Git
   ignores. If one of those files is changed or lost, the case's checks fail, so back it up.
 - **Corrections are new entries** that name the one they replace. The history shows both.
@@ -371,18 +376,24 @@ that the record is incomplete or does not agree with itself. It does not say why
 
 | Flag | When |
 |---|---|
-| Time with no recorded holder | Time passes between a handover and its receipt, or somebody has the exhibit without a recorded handover to them |
+| Time with no recorded holder | Time passes between a handover and its receipt with no carrier named, or somebody has the exhibit without a recorded handover to them |
+| Transit not confirmed, or over the limit | A carrier is named, but somebody other than the named recipient gives the receipt, a seal number is missing or does not match, or it took longer than the transit limit you set |
 | Seal number missing or different | An event on a sealed exhibit has no seal number or another one, or the exhibit changes hands unsealed |
 | Handover and receipt do not match | A handover has no receipt, a receipt has no handover, or the names differ |
 | Events out of order | A receipt before its handover, anything before collection or after return or disposal, opened when not sealed, sealed again without being opened |
 | Late arrival at the lab | More time from collection to "arrival at the lab" than the limit you set. Without a limit this is not checked, and the screen says so |
 | Time not recorded | The time was recorded as not known, so gaps and order around it cannot be fully checked |
 
+Transit with a named carrier is not flagged if the named recipient gives the receipt, the seal
+matches the record, and it is within your transit limit. The screen shows how long each trip took.
+Without a transit limit, the time is shown and not checked. CaseLens never suggests a limit.
+
 Limits:
 
 - No flags means that the entries agree with each other, not that they are true or complete.
-- Names are typed and compared as text. "Lab desk" and "Lab reception" are two holders.
-- Any time between a handover and its receipt is flagged, even one minute.
+- Nobody's identity is checked. "Lab desk" and "Lab reception" are two holders if both are
+  registered. Entries made before there was a register keep their typed names.
+- Without a carrier, any time between a handover and its receipt is flagged, even one minute.
 - An explanation can be given only by adding or correcting an entry; there is no reply to a flag.
 - The PDF report does not include exhibits yet, only their entries in the custody log.
 

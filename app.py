@@ -620,7 +620,14 @@ def pick(label, options, key, start=None):
     return st.selectbox(label, options, options.index(start) if start else None, key=key)
 
 
-def exhibit_fields(key, old=None):
+def pick_holder(label, holders, key, start=None, kinds=(exhibits.PERSON, exhibits.PLACE)):
+    """A registered name, or "". An older typed name that is not registered is not offered."""
+    names = [h.name for h in holders if h.kind in kinds]
+    start = next((n for n in names if start and exhibits.same_name(n, start)), None)
+    return pick(label, names, key, start) or ""
+
+
+def exhibit_fields(key, holders, old=None):
     """The details of an exhibit, which are also its collected event."""
     start = old.details if old else {}
     left, right = st.columns(2, gap="large")
@@ -634,8 +641,8 @@ def exhibit_fields(key, old=None):
                              key=f"{key}_seal")
     with right:
         place = st.text_input("Where it was collected", start.get("place", ""), key=f"{key}_place")
-        by = st.text_input("Collected by", start.get("collected_by", ""),
-                           key=f"{key}_collected_by")
+        by = pick_holder("Collected by", holders, f"{key}_collected_by",
+                         start.get("collected_by"), (exhibits.PERSON,))
         zone = old.zone if old else st.selectbox(
             "Time zone for this exhibit's times", exhibits.ZONES, key=f"{key}_zone")
         first = next(e for e in old.current() if e.kind == exhibits.COLLECTED) if old else None
@@ -645,7 +652,7 @@ def exhibit_fields(key, old=None):
                 collected_by=by, packaging=packaging, seal=seal, zone=zone)
 
 
-def event_fields(key, zone, old=None):
+def event_fields(key, zone, holders, old=None):
     """The fields of one event. old: the event being corrected."""
     kinds = exhibits.KINDS + ((exhibits.MISTAKE,) if old else ())
     kind = pick("Event", kinds, f"{key}_kind", old and old.kind)
@@ -656,10 +663,18 @@ def event_fields(key, zone, old=None):
         at = typed_time(key, "Time of the event", zone, old and old.at,
                         not (old and old.at is None))
         moves = kind in exhibits.TRANSFERS
-        giver = st.text_input("From" if moves else "Who had it", old.giver if old else "",
-                              key=f"{key}_giver")
-        receiver = st.text_input("To", old.receiver if old else "",
-                                 key=f"{key}_receiver") if moves else ""
+        giver = pick_holder("From" if moves else "Who had it", holders, f"{key}_giver",
+                            old and old.giver)
+        receiver = pick_holder("To", holders, f"{key}_receiver",
+                               old and old.receiver) if moves else ""
+        carrier = ""
+        if kind == exhibits.HANDED_OVER:
+            people = [h.name for h in holders if h.kind == exhibits.PERSON]
+            before = old.carrier if old else ""
+            carrier = st.selectbox(
+                "Carrier, if somebody else takes it there", ["", *people],
+                people.index(before) + 1 if before in people else 0, key=f"{key}_carrier",
+                format_func=lambda n: n or "No carrier named")
     with right:
         seal = st.text_input("Seal number (leave empty if none was recorded)",
                              old.seal if old else "", key=f"{key}_seal")
@@ -669,7 +684,7 @@ def event_fields(key, zone, old=None):
         at_lab = kind == exhibits.RECEIVED and st.checkbox(
             "This is the arrival at the lab", bool(old and old.at_lab), key=f"{key}_lab")
     return dict(kind=kind, at=at, giver=giver, receiver=receiver, seal=seal, reason=reason,
-                at_lab=at_lab)
+                at_lab=at_lab, carrier=carrier)
 
 
 def show_flags(exhibit):
@@ -688,6 +703,10 @@ def show_flags(exhibit):
             st.caption("From custody log "
                        + ("entry " if len(flag.events) == 1 else "entries ")
                        + ", ".join(map(str, flag.events)))
+    notes = custodychecks.transit_notes(exhibit)
+    if notes:
+        st.subheader("In transit with a named carrier")
+        st.text(safe("\n".join(notes)))
     st.caption(custodychecks.late_note(exhibit))
 
 
@@ -708,7 +727,7 @@ def show_history(exhibit):
     st.dataframe([{
         "entry": e.sequence, "event": e.kind + (" at the lab" if e.at_lab else ""),
         f"time ({zone})": local(e.at, zone).removesuffix(":00"),  # typed to the minute
-        "from": safe(e.giver), "to": safe(e.receiver), "seal": safe(e.seal),
+        "from": safe(e.giver), "to": safe(e.receiver), "carrier": safe(e.carrier), "seal": safe(e.seal),
         "reason": safe(e.reason), "correction": safe(standing(e)), "entered by": safe(e.actor),
         "entered (UTC)": local(e.entered)} for e in exhibit.events], hide_index=True,
         column_config={"reason": st.column_config.TextColumn(width="medium"),
@@ -717,7 +736,7 @@ def show_history(exhibit):
                " and leave out entries that were corrected.")
 
 
-def show_exhibit(book, exhibit, name):
+def show_exhibit(book, exhibit, holders, name):
     st.text(f"Collected: {safe(exhibit.place)}\nPackaging: {safe(exhibit.packaging)}\n"
             f"Has it now, going by the record: {safe(custodychecks.holder_now(exhibit))}")
     show_flags(exhibit)
@@ -725,7 +744,7 @@ def show_exhibit(book, exhibit, name):
     # New keys after each entry, so nothing is carried over into the next one.
     key = f"{exhibit.id}_{exhibit.seen}"
     with st.expander("Record an event"):
-        event = event_fields(f"event_{key}", exhibit.zone)
+        event = event_fields(f"event_{key}", exhibit.zone, holders)
         if event and st.button("Record this event", key="exhibit_record"):
             attempt("recorded", book.record, exhibit.id, event, name, exhibit.seen)
     with st.expander("Correct an entry"):
@@ -737,8 +756,8 @@ def show_exhibit(book, exhibit, name):
         if chosen:
             old = current[chosen]
             first = old.kind == exhibits.COLLECTED
-            fields = (exhibit_fields(f"fix_{key}_{chosen}", exhibit) if first
-                      else event_fields(f"fix_{key}_{chosen}", exhibit.zone, old))
+            fields = (exhibit_fields(f"fix_{key}_{chosen}", holders, exhibit) if first
+                      else event_fields(f"fix_{key}_{chosen}", exhibit.zone, holders, old))
             why = st.text_input("Why this is corrected", key=f"correct_why_{key}_{chosen}")
             if st.button("Record this correction", key="exhibit_correct"):
                 if first:
@@ -746,13 +765,34 @@ def show_exhibit(book, exhibit, name):
                 else:
                     attempt("recorded", book.record, exhibit.id, fields, name, exhibit.seen,
                             chosen, why)
-    with st.expander("Set a lab limit"):
-        st.caption("The longest time from collection to the lab. CaseLens does not suggest one."
-                   " Leave the hours empty to stop checking.")
-        hours = st.number_input("Limit in hours", 0.0, None, None, key=f"limit_hours_{key}")
-        reason = st.text_input("Reason for this limit", key=f"limit_reason_{key}")
+    with st.expander("Set a limit"):
+        of = st.radio("Limit for", (exhibits.LAB_LIMIT, exhibits.TRANSIT_LIMIT), key="limit_of",
+                      format_func={
+                          exhibits.LAB_LIMIT: "Lab: from collection to arrival at the lab",
+                          exhibits.TRANSIT_LIMIT: "Transit: from handover to receipt, when a"
+                                                  " carrier is named"}.get)
+        st.caption("CaseLens does not suggest a limit. Leave the hours empty to stop checking.")
+        hours = st.number_input("Limit in hours", 0.0, None, None, key=f"limit_hours_{of}_{key}")
+        reason = st.text_input("Reason for this limit", key=f"limit_reason_{of}_{key}")
         if st.button("Record this limit", key="exhibit_limit"):
-            attempt("recorded", book.set_limit, exhibit.id, hours, name, reason, exhibit.seen)
+            attempt("recorded", book.set_limit, exhibit.id, hours, name, reason, exhibit.seen,
+                    of)
+
+
+def show_register(book, review, holders, name):
+    with st.expander("Registered people and places", expanded=not holders):
+        if holders:
+            st.dataframe([{"name": safe(h.name), "kind": h.kind} for h in holders],
+                         hide_index=True)
+        st.caption("Who can hold an exhibit in this case. Made-up names only. A name stays once"
+                   " it is registered.")
+        key = f"holder_{len(holders)}"
+        new = st.text_input("Name", key=f"{key}_name")
+        kind = st.radio("Kind", (exhibits.PERSON, exhibits.PLACE), index=None, key=f"{key}_kind",
+                        horizontal=True)
+        simulated = st.checkbox("This name is made up", key=f"{key}_simulated")
+        if st.button("Register", key="holder_add"):
+            attempt("registered", book.register, review, new, kind, name, simulated)
 
 
 def show_exhibits(log, review):
@@ -764,7 +804,8 @@ def show_exhibits(log, review):
         return
     book = exhibits.Exhibits(log)
     known = {e.id: e for e in review.exhibits.exhibits} if review.exhibits else {}
-    st.caption("Simulated exhibits only. Entries are what somebody typed, and names are not"
+    holders = review.exhibits.holders if review.exhibits else []
+    st.caption("Simulated exhibits only. Entries are what somebody typed. Nobody's identity is"
                " checked.")
     name = st.text_input("Your name, recorded with each entry", key="exhibit_by")
     if known:
@@ -775,12 +816,18 @@ def show_exhibits(log, review):
             for e in known.values()], hide_index=True)
         chosen = st.selectbox("Exhibit", list(known), key="exhibit",
                               format_func=lambda n: exhibit_name(known[n]))
-        show_exhibit(book, known[chosen], name)
-    else:
+        show_exhibit(book, known[chosen], holders, name)
+    elif holders:
         st.write("No exhibits yet. Add the first one here.")
+    else:
+        st.write("No exhibits yet. Register who can hold them first, starting with the person who"
+                 " collected the first one.")
+    show_register(book, review, holders, name)
+    if not any(h.kind == exhibits.PERSON for h in holders):
+        return
     with st.expander("Add an exhibit", expanded=not known):
         key = f"add_{len(known)}"
-        details = exhibit_fields(key)
+        details = exhibit_fields(key, holders)
         simulated = st.checkbox("This is a made-up, simulated exhibit", key=f"{key}_simulated")
         if st.button("Add this exhibit", key="exhibit_add"):
             attempt("added", book.add, review, details, name, simulated)

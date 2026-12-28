@@ -11,16 +11,17 @@ known is taken where it was entered, and no length of time is worked out from it
 from dataclasses import dataclass
 
 from caselens.exhibits import (COLLECTED, DISPOSED, HANDED_OVER, OPENED, RECEIVED, RESEALED,
-                               RETURNED, SEAL_CHECKED, SEALED)
+                               RETURNED, SEAL_CHECKED, SEALED, same_name as _same)
 from caselens.localtime import local
 
 HOLDER = "Time with no recorded holder"
+TRANSIT = "Transit not confirmed, or over the limit"
 SEAL = "Seal number missing or different"
 RECEIPT = "Handover and receipt do not match"
 ORDER = "Events out of order"
 LATE = "Late arrival at the lab"
 UNTIMED = "Time not recorded"
-CHECKS = (HOLDER, SEAL, RECEIPT, ORDER, LATE, UNTIMED)
+CHECKS = (HOLDER, TRANSIT, SEAL, RECEIPT, ORDER, LATE, UNTIMED)
 MEANING = ("A flag means that the record is incomplete or does not agree with itself. It does not"
            " say why, and it says nothing about any person.")
 NOT_RECORDED = "not recorded"
@@ -32,10 +33,6 @@ class Flag:
     events: tuple  # custody log entries behind it, in order
     text: str
     ask: str
-
-
-def _same(a, b):
-    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
 
 
 def _same_seal(a, b):
@@ -60,6 +57,13 @@ def in_order(events):
     rest = sorted((k for k in keyed if k[2].kind != COLLECTED),
                   key=lambda k: (k[0] is not None, k[0].timestamp() if k[0] else 0, k[1]))
     return first + [k[2] for k in rest]
+
+
+def _confirms(receipt, handover):
+    """The named recipient gives the receipt, for an exhibit from the giver or the carrier."""
+    return _same(receipt.receiver, handover.receiver) and (
+        _same(receipt.giver, handover.giver)
+        or bool(handover.carrier) and _same(receipt.giver, handover.carrier))
 
 
 def _pairs(events):
@@ -87,10 +91,13 @@ def _pairs(events):
         here = place[h.sequence]
         take(h, [r for r in between(here, min(after, default=len(events))) if same(r)]
              + [r for r in reversed(between(max(before, default=-1), here)) if same(r)])
-    for i, h in enumerate(handovers):  # otherwise the next receipt, with other names
-        if h.sequence not in pairs:
-            after = handovers[i + 1] if i + 1 < len(handovers) else None
-            take(h, between(place[h.sequence], place[after.sequence] if after else len(events)))
+    for only_confirmed in (True, False):  # then from the carrier, then the next one at all
+        for i, h in enumerate(handovers):
+            if h.sequence not in pairs:
+                after = handovers[i + 1] if i + 1 < len(handovers) else None
+                take(h, [r for r in between(
+                    place[h.sequence], place[after.sequence] if after else len(events))
+                    if _confirms(r, h) or not only_confirmed])
     return pairs
 
 
@@ -143,7 +150,7 @@ class _Checker:
                     self.flag(RECEIPT, [e], f"The handover from {e.giver} to {e.receiver} has no"
                               " receipt recorded.",
                               f"Did {e.receiver} receive the exhibit, and is there a record of it?")
-                elif not (_same(e.giver, r.giver) and _same(e.receiver, r.receiver)):
+                elif not _confirms(r, e):
                     self.flag(RECEIPT, [e, r], f"The handover is from {e.giver} to {e.receiver},"
                               f" but the next receipt is from {r.giver} to {r.receiver}.",
                               "Do both entries describe the same handover?")
@@ -161,7 +168,10 @@ class _Checker:
                   "Who had the exhibit in that time, and where was it kept?")
 
     def holder(self):
-        """Follow the exhibit from person to person. Return who has it at the end, or None."""
+        """Follow the exhibit from person to person. Return who has it at the end, or None.
+
+        A named carrier has it between the handover and the receipt; see transit().
+        """
         last = self.events[0]
         holder = last.giver
         for e in self.events[1:]:
@@ -171,7 +181,9 @@ class _Checker:
             released = last if last.kind == HANDED_OVER and holder is None else None
             if e.kind == RECEIVED:
                 h = self.handover.get(e.sequence)
-                if h and h.at and e.at and e.at > h.at:
+                if h and h.carrier:
+                    pass  # transit() looks at this trip
+                elif h and h.at and e.at and e.at > h.at:
                     self._gap(h, e, ", between the handover and the receipt")
                 elif not h and released:
                     self._gap(released, e, ", after a handover without a receipt")
@@ -183,8 +195,8 @@ class _Checker:
                     self._gap(released or last, e, f", and then {e.giver} had it")
                 elif not _same(holder, e.giver):
                     self._moved(last, holder, e)
-                holder = None if e.kind in (HANDED_OVER, DISPOSED) else (
-                    e.receiver if e.kind == RETURNED else e.giver)
+                holder = (e.carrier or None) if e.kind == HANDED_OVER else {
+                    DISPOSED: None, RETURNED: e.receiver}.get(e.kind, e.giver)
             last = e
             if e.kind in (RETURNED, DISPOSED):
                 break  # anything later is flagged as out of order
@@ -244,6 +256,30 @@ class _Checker:
             elif e.seal and closed:
                 compare(e)
 
+    def trips(self):
+        """(handover, receipt or None) for each handover with a named carrier."""
+        return [(e, self.pairs.get(e.sequence)) for e in self.events if e.carrier]
+
+    def transit(self):
+        """Runs after seals(), whose flags decide whether the seal matches."""
+        limit = self.exhibit.transit_hours
+        unsure = {n for f in self.flags if f.kind == SEAL for n in f.events}
+        for h, r in self.trips():
+            if not (r and h.at and r.at and r.at > h.at):
+                continue  # no receipt, an unknown time or a wrong order has its own flag
+            taken, why = r.at - h.at, []
+            if not _confirms(r, h):
+                why.append(f"the receipt is not from {h.giver} or {h.carrier} to {h.receiver}")
+            if {h.sequence, r.sequence} & unsure or not _same_seal(h.seal, r.seal):
+                why.append("the seal numbers do not match the record")
+            if limit is not None and taken.total_seconds() > limit * 3600:
+                why.append(f"the limit set for this exhibit is {limit:g} h")
+            if why:
+                self.flag(TRANSIT, [h, r], f"{h.carrier} is named as the carrier from"
+                          f" {self.when(h)} to {self.when(r)} ({length(taken)}), but"
+                          f" {', and '.join(why)}.",
+                          "What happened on the way, and is there a record of it?")
+
     def late(self):
         limit, first = self.exhibit.limit_hours, self.events[0]
         arrival = next((e for e in self.events if e.at_lab), None)
@@ -259,7 +295,7 @@ class _Checker:
 def check(exhibit):
     """Every flag for one exhibit, grouped in the order of CHECKS."""
     checker = _Checker(exhibit)
-    for rule in (checker.holder, checker.seals, checker.receipts, checker.order, checker.late,
+    for rule in (checker.holder, checker.seals, checker.transit, checker.receipts, checker.order, checker.late,
                  checker.times):
         rule()
     return sorted(checker.flags, key=lambda f: (CHECKS.index(f.kind), f.events))
@@ -270,7 +306,34 @@ def holder_now(exhibit):
     last = in_order(exhibit.current())[-1]
     if last.kind == DISPOSED:
         return "disposed of"
+    if last.carrier:
+        return f"{last.carrier}, on the way to {last.receiver}"
     return _Checker(exhibit).holder() or NOT_RECORDED
+
+
+def transit_notes(exhibit):
+    """One line for each trip with a named carrier, flagged or not."""
+    checker, limit, notes = _Checker(exhibit), exhibit.transit_hours, []
+    checker.seals()
+    checker.transit()
+    flagged = {f.events for f in checker.flags if f.kind == TRANSIT}
+    for h, r in checker.trips():
+        entries = f"Entry {h.sequence}" if r is None else f"Entries {h.sequence} and {r.sequence}"
+        line = f"{entries}: {h.carrier} named as carrier from {h.giver} to {h.receiver}. "
+        if r is None:
+            line += "No receipt is recorded."
+        elif not (h.at and r.at) or r.at < h.at:
+            line += "The time in transit cannot be worked out from the recorded times."
+        else:
+            line += f"Time in transit: {length(r.at - h.at)}. "
+            if tuple(sorted((h.sequence, r.sequence))) in flagged:
+                line += "See the flag."
+            elif limit is None:
+                line += "No transit limit is set, so the time is not checked."
+            else:
+                line += f"This is within the limit of {limit:g} h set for this exhibit."
+        notes.append(line)
+    return notes
 
 
 def late_note(exhibit):

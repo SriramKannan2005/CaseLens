@@ -4,6 +4,9 @@ Everything is an entry in the case's own custody log, with the details in a file
 whose hash is in that entry. Nothing is ever edited: a correction is a new entry
 that names the one it corrects, and both stay in the history.
 
+Whoever holds an exhibit is picked from the people and places registered in the case,
+so one holder is always written the same way.
+
 Simulated exhibits only. What is recorded here is what somebody typed. It cannot
 show that an entry is true.
 """
@@ -24,6 +27,9 @@ from caselens.parse import OWN_EXPERIMENT
 EXHIBITS = Path(__file__).resolve().parent.parent / "data" / "exhibits"
 ADD, CORRECT = EXHIBIT_PREFIX + "ADD", EXHIBIT_PREFIX + "CORRECT"
 EVENT, LIMIT = EXHIBIT_PREFIX + "EVENT", EXHIBIT_PREFIX + "LIMIT"
+HOLDER = EXHIBIT_PREFIX + "HOLDER"
+PERSON, PLACE = "person", "place"
+LAB_LIMIT, TRANSIT_LIMIT = "lab", "transit"
 TYPES = ("phone", "blood swab", "tool mark", "other")
 COLLECTED, SEALED, HANDED_OVER, RECEIVED = "collected", "sealed", "handed over", "received"
 SEAL_CHECKED, OPENED, RESEALED = "seal checked", "opened", "resealed"
@@ -51,6 +57,13 @@ class Event:
     entered: datetime
     corrects: int | None = None
     why: str = ""
+    carrier: str = ""  # who took a handover from one to the other, if anyone was named
+
+
+@dataclass(frozen=True)
+class Holder:
+    name: str
+    kind: str  # PERSON or PLACE
 
 
 @dataclass
@@ -58,8 +71,8 @@ class Exhibit:
     id: int  # the custody log entry that added it
     details: dict
     events: list = field(default_factory=list)  # every one, in the order entered
-    limit_hours: float | None = None
-    limits: list = field(default_factory=list)  # (entry, hours, reason, actor)
+    limit_hours: float | None = None  # from collection to the lab
+    transit_hours: float | None = None  # with a named carrier, from handover to receipt
     seen: int = 0  # its latest entry, so a change made elsewhere is noticed
 
     def __getattr__(self, name):
@@ -84,10 +97,23 @@ class Exhibit:
 @dataclass
 class State:
     exhibits: list = field(default_factory=list)
+    holders: list = field(default_factory=list)  # registered people and places
     problems: list = field(default_factory=list)  # any of these withholds the record
 
     def get(self, exhibit_id):
         return next(e for e in self.exhibits if e.id == exhibit_id)
+
+    def registered(self, name, what, kinds=(PERSON, PLACE)):
+        """The name as it was registered."""
+        for holder in self.holders:
+            if same_name(holder.name, name) and holder.kind in kinds:
+                return holder.name
+        raise ValueError(f"{what}: choose a registered {' or '.join(kinds)}")
+
+
+def same_name(a, b):
+    """Capitals and spaces do not matter. Everything else does."""
+    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
 
 
 def _time(text, zone):
@@ -111,6 +137,9 @@ def read_exhibits(entries, folder):
 
     def apply(entry, data):
         record = json.loads(data)
+        if entry.action == HOLDER:
+            state.holders.append(Holder(record["name"], record["kind"]))
+            return
         if entry.action == ADD:
             state.exhibits.append(Exhibit(entry.sequence, record["details"],
                                           [_collected(entry, record["details"])]))
@@ -126,11 +155,12 @@ def read_exhibits(entries, folder):
                 entry.sequence, record["kind"], _time(record["at"], exhibit.zone),
                 record["giver"], record["receiver"], record["seal"], record["reason"],
                 record["at_lab"], entry.actor, entry.timestamp, record["corrects"],
-                record["why"]))
+                record["why"], record.get("carrier", "")))  # older files have no carrier
         elif entry.action == LIMIT:
-            exhibit.limit_hours = record["hours"]
-            exhibit.limits.append((entry.sequence, record["hours"], record["reason"],
-                                   entry.actor))
+            if record.get("of", LAB_LIMIT) == TRANSIT_LIMIT:  # older files have only the lab's
+                exhibit.transit_hours = record["hours"]
+            else:
+                exhibit.limit_hours = record["hours"]
         elif entry.action != ADD:
             raise ValueError("unknown exhibit entry")
         exhibit.seen = entry.sequence
@@ -187,25 +217,48 @@ class Exhibits(CaseRecord):
         return state, exhibit
 
     @staticmethod
+    def _collector(state, details):
+        details["collected_by"] = state.registered(
+            details["collected_by"], "who collected it", (PERSON,))
+
+    @staticmethod
     def _unused(state, number, but=None):
         if any(e.number.casefold() == number.casefold() and e.id != but for e in state.exhibits):
             raise ValueError(f"exhibit number {number} is already used in this case")
 
-    def add(self, review, details, actor, simulated):
-        """review: the checked case that was on screen."""
+    def _ready(self, review):
+        """The state, if something new can be put in the case that was on screen."""
         if self.log.case_id.lower() == KNOWLEDGE_LOG.lower():
             raise ValueError(f"the case id {KNOWLEDGE_LOG} is reserved for the knowledge base")
+        if review.problems and not review.empty:
+            raise ValueError("nothing can be added while the case's checks fail")
+        if review.data_label == OWN_EXPERIMENT:
+            raise ValueError("exhibits are for simulated cases only")
+        state = self.read() or State()
+        if state.problems:
+            raise ValueError("; ".join(state.problems))
+        return state
+
+    def register(self, review, name, kind, actor, simulated):
+        """Add a person or place that can hold exhibits in this case."""
+        if kind not in (PERSON, PLACE):
+            raise ValueError("choose a person or a place")
+        if not simulated:
+            raise ValueError("confirm that this is a made-up name")
+        name, actor = plain(name, "the name", MAX_NAME), plain(actor, "your name", MAX_NAME)
+        with self._alone():
+            if any(same_name(h.name, name) for h in self._ready(review).holders):
+                raise ValueError(f"{name} is already registered in this case")
+            self._keep(HOLDER, "holders", actor, {"simulated": True, "name": name, "kind": kind})
+
+    def add(self, review, details, actor, simulated):
+        """review: the checked case that was on screen."""
         if not simulated:
             raise ValueError("confirm that this is a made-up, simulated exhibit")
         details, actor = _details(details), plain(actor, "your name", MAX_NAME)
         with self._alone():
-            if review.problems and not review.empty:
-                raise ValueError("an exhibit cannot be added while the case's checks fail")
-            if review.data_label == OWN_EXPERIMENT:
-                raise ValueError("exhibits are for simulated cases only")
-            state = self.read() or State()
-            if state.problems:
-                raise ValueError("; ".join(state.problems))
+            state = self._ready(review)
+            self._collector(state, details)
             self._unused(state, details["number"])
             self._keep(ADD, "added", actor, {"simulated": True, "details": details})
 
@@ -215,6 +268,7 @@ class Exhibits(CaseRecord):
         why = plain(why, "why this is corrected", MAX_TEXT)
         with self._alone():
             state, exhibit = self._open(exhibit_id, seen)
+            self._collector(state, details)
             self._unused(state, details["number"], exhibit_id)
             if details["zone"] != exhibit.zone:
                 raise ValueError("the time zone of an exhibit cannot be changed")
@@ -230,7 +284,7 @@ class Exhibits(CaseRecord):
             if corrects is None:
                 raise ValueError("only a correction can say that an event was entered in error")
             event = dict(kind=kind, at=None, giver="", receiver="", seal="", reason="",
-                         at_lab=False)
+                         at_lab=False, carrier="")
         elif kind not in KINDS:
             raise ValueError("choose an event from the list")
         else:
@@ -243,11 +297,21 @@ class Exhibits(CaseRecord):
                 "seal": _optional(event["seal"], "the seal number"),
                 "reason": plain(reason, "the reason", MAX_TEXT)
                 if reason.strip() or kind in NEED_REASON else "",
-                "at_lab": bool(event["at_lab"]) and kind == RECEIVED}
+                "at_lab": bool(event["at_lab"]) and kind == RECEIVED,
+                "carrier": _optional(event.get("carrier", ""), "the carrier")
+                if kind == HANDED_OVER else ""}
         if corrects is not None:
             why = plain(why, "why this is corrected", MAX_TEXT)
         with self._alone():
-            exhibit = self._open(exhibit_id, seen)[1]
+            state, exhibit = self._open(exhibit_id, seen)
+            for role, what in (("giver", "from (who had it)"), ("receiver", "to (who took it)")):
+                if event[role]:
+                    event[role] = state.registered(event[role], what)
+            if event["carrier"]:
+                event["carrier"] = state.registered(event["carrier"], "the carrier", (PERSON,))
+                if event["carrier"] in (event["giver"], event["receiver"]):
+                    raise ValueError("the carrier must be somebody other than from and to; leave"
+                                     " it empty if one hands it to the other directly")
             if corrects is not None and corrects not in {
                     e.sequence for e in exhibit.current() if e.kind != COLLECTED}:
                 raise ValueError(f"entry {corrects} cannot be corrected here")
@@ -255,12 +319,14 @@ class Exhibits(CaseRecord):
                 "exhibit": exhibit_id, **event, "corrects": corrects,
                 "why": why if corrects is not None else ""})
 
-    def set_limit(self, exhibit_id, hours, actor, reason, seen):
-        """The longest time from collection to the lab, in hours. None: do not check."""
+    def set_limit(self, exhibit_id, hours, actor, reason, seen, of=LAB_LIMIT):
+        """The longest time to the lab, or in transit, in hours. None: do not check."""
+        if of not in (LAB_LIMIT, TRANSIT_LIMIT):
+            raise ValueError("choose which limit this is")
         if hours is not None and not (math.isfinite(hours) and hours > 0):
             raise ValueError("the limit must be a number of hours above 0")
         actor, reason = plain(actor, "your name", MAX_NAME), plain(reason, "the reason", MAX_TEXT)
         with self._alone():
             self._open(exhibit_id, seen)
             self._keep(LIMIT, "limits", actor,
-                       {"exhibit": exhibit_id, "hours": hours, "reason": reason})
+                       {"exhibit": exhibit_id, "of": of, "hours": hours, "reason": reason})

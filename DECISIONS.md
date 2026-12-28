@@ -303,8 +303,8 @@ Decided for part 3b (your rules):
 - Simulated exhibits only, like scenes.
 - The custody checks are fixed rules over one exhibit's record. Events are taken by their recorded
   time, not by the order they were typed, so a paper record entered late is not flagged for that.
-- Any time between a handover and its receipt is flagged, however short. No tolerance is hidden in
-  the code. Names are compared without regard to capitals and spaces, and otherwise exactly.
+- Without a named carrier, any time between a handover and its receipt is flagged, however short.
+  No tolerance is hidden in the code. Names are compared without regard to capitals and spaces, and otherwise exactly.
 - A flag about the time without a holder, the order or the lab limit is never worked out from a
   time that is not known. The unknown time gets its own flag instead.
 - An exhibit that changes hands unsealed is flagged under the seal check.
@@ -314,3 +314,13 @@ Decided for part 3b (your rules):
   not written. Its 24 h and 48 h limits are made up and say so. A test checks that it covers every
   check and that one exhibit has no flags.
 - Flags have no colour, for the same reason as HARD, SOFT and GAP.
+- Holders are picked from people and places registered in the case (owner's decision). Each name is
+  an entry in the custody log. The code refuses any other name, not only the screen. Entries made
+  before this keep their typed names. Exhibits are collected and carried by a person, not a place.
+- A handover can name a carrier, who then has the exhibit until the receipt. The owner's rule:
+  transit is normal if the named recipient gives the receipt, the seal matches and it is within the
+  transit limit the owner sets. If any of these is not met, the trip is flagged. With no limit, the
+  time is shown and not flagged for its length. Without a carrier, the old flag stays.
+- "The seal matches" means that the handover and the receipt have the same number and neither has a
+  seal flag. An exhibit opened and resealed on the way is therefore flagged.
+- The receipt may say that the exhibit came from the giver or from the carrier.

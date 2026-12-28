@@ -12,9 +12,10 @@ START = datetime(2026, 12, 7, 4, 30, tzinfo=timezone.utc)  # 10:00 in India
 A, B, LAB = "Officer A", "Officer B", "Lab desk"
 
 
-def exhibit(*steps, limit=None, seal="S1"):
+def exhibit(*steps, limit=None, transit=None, seal="S1"):
     """steps: (hours after collection, kind, from, to, seal[, changes]). Entry 1 is the collection."""
-    made = Exhibit(1, dict(number="EX-1", type="phone", zone="Asia/Kolkata"), limit_hours=limit)
+    made = Exhibit(1, dict(number="EX-1", type="phone", zone="Asia/Kolkata"), limit_hours=limit,
+                   transit_hours=transit)
     rows = [(0, COLLECTED, A, "", seal), *steps]
     for sequence, (hours, kind, giver, receiver, number, *changes) in enumerate(rows, start=1):
         made.events.append(Event(**{**dict(
@@ -61,6 +62,82 @@ def test_an_exhibit_that_changes_hands_without_a_handover_is_flagged():
 def test_an_event_during_a_handover_has_no_holder():
     assert (cc.HOLDER, (2, 3)) in flags(
         (1, HANDED_OVER, A, B, "S1"), (2, SEAL_CHECKED, B, "", "S1"), (3, RECEIVED, A, B, "S1"))
+
+
+# Transit with a named carrier
+
+D = {"carrier": "Driver D"}
+
+
+def trip(hours=2, sent="S1", got="S1", to=LAB, by=A, **handover):
+    """A handover to the lab with a carrier, and a receipt some hours later."""
+    return [(1, HANDED_OVER, A, LAB, sent, {**D, **handover}), (1 + hours, RECEIVED, by, to, got)]
+
+
+def test_normal_transit_within_the_limit_is_not_flagged():
+    assert flags(*trip(), transit=2) == []  # exactly on the limit
+    assert flags(*trip(by="Driver D"), transit=2) == []  # received from the carrier's hands
+    note, = cc.transit_notes(exhibit(*trip(), transit=2))
+    assert "Driver D" in note and "2 h" in note and "within the limit" in note
+
+
+def test_without_a_limit_the_transit_time_is_shown_and_not_flagged():
+    assert flags(*trip(hours=50)) == []
+    note, = cc.transit_notes(exhibit(*trip(hours=50)))
+    assert "2 d 2 h" in note and "No transit limit is set" in note
+
+
+def test_transit_over_the_limit_is_flagged():
+    assert flags(*trip(hours=2.5), transit=2) == [(cc.TRANSIT, (2, 3))]
+    made, = cc.check(exhibit(*trip(hours=2.5), transit=2))
+    assert "2 h 30 min" in made.text and "limit set for this exhibit is 2 h" in made.text
+
+
+def test_without_a_carrier_the_time_is_still_flagged():
+    assert flags(*trip(carrier=""), transit=2) == [(cc.HOLDER, (2, 3))]
+    assert cc.transit_notes(exhibit(*trip(carrier=""))) == []
+
+
+@pytest.mark.parametrize("limit", [None, 24])
+def test_transit_is_flagged_if_somebody_else_gives_the_receipt(limit):
+    assert flags(*trip(to=B), transit=limit) == [(cc.TRANSIT, (2, 3)), (cc.RECEIPT, (2, 3))]
+
+
+@pytest.mark.parametrize("limit", [None, 24])
+@pytest.mark.parametrize("sent, got", [("S1", "S7"), ("S1", ""), ("", "S1"), ("S7", "S7")])
+def test_transit_is_flagged_if_the_seal_does_not_match(limit, sent, got):
+    assert {k for k, _ in flags(*trip(sent=sent, got=got), transit=limit)} == {
+        cc.TRANSIT, cc.SEAL}
+
+
+def test_transit_is_flagged_if_the_seal_was_changed_on_the_way():
+    steps = trip(hours=4, got="S2")
+    steps[1:1] = [(2, OPENED, "Driver D", "", "S1"), (3, RESEALED, "Driver D", "", "S2")]
+    assert flags(*steps, transit=24) == [(cc.TRANSIT, (2, 5))]
+
+
+def test_a_named_carrier_without_a_receipt_is_flagged():
+    assert flags((1, HANDED_OVER, A, LAB, "S1", D), transit=24) == [(cc.RECEIPT, (2,))]
+
+
+def test_only_the_carrier_has_it_on_the_way():
+    def check_by(who):
+        steps = trip()
+        return flags(steps[0], (2, SEAL_CHECKED, who, "", "S1"), steps[1], transit=24)
+    assert check_by("Driver D") == []
+    assert check_by(B) == [(cc.HOLDER, (2, 3))]
+
+
+def test_an_unknown_time_in_transit_is_not_guessed():
+    steps = [trip()[0], (None, RECEIVED, A, LAB, "S1")]
+    assert flags(*steps, transit=2) == [(cc.UNTIMED, (3,))]
+    note, = cc.transit_notes(exhibit(*steps, transit=2))
+    assert "cannot be worked out" in note
+
+
+def test_a_receipt_from_the_carrier_goes_to_the_carriers_own_handover_first():
+    assert flags(trip()[0], (2, HANDED_OVER, "Driver D", LAB, "S1"),
+                 (2, RECEIVED, "Driver D", LAB, "S1")) == [(cc.RECEIPT, (2,))]
 
 
 # Seals
@@ -178,6 +255,8 @@ def test_the_holder_now():
     assert cc.holder_now(exhibit(*CLEAN)) == "Owner"
     assert cc.holder_now(exhibit(*CLEAN[:2])) == B
     assert cc.holder_now(exhibit((1, HANDED_OVER, A, B, "S1"))) == "not recorded"
+    assert cc.holder_now(exhibit((1, HANDED_OVER, A, LAB, "S1", D))) == (
+        "Driver D, on the way to Lab desk")
     assert cc.holder_now(exhibit((1, DISPOSED, A, "", "S1"))) == "disposed of"
 
 
@@ -187,8 +266,10 @@ def every_flag():
     for i, first in enumerate(kinds):
         for j, second in enumerate(kinds):
             hours = (1, 2) if (i + j) % 3 else (2, None if j % 2 else 1)
-            yield from cc.check(exhibit((hours[0], *first), (hours[1], *second, {"at_lab": True}),
-                                        limit=0.5))
+            for carrier in ("", "Driver D"):
+                yield from cc.check(exhibit(
+                    (hours[0], *first, {"carrier": carrier if first[0] == HANDED_OVER else ""}),
+                    (hours[1], *second, {"at_lab": True}), limit=0.5, transit=0.5))
 
 
 def test_every_flag_names_its_events_asks_and_never_blames():

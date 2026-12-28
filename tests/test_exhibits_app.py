@@ -58,13 +58,23 @@ def new_case(screen):
     return press(screen, "new_scene")
 
 
-def add(screen, number="EX-1", simulated=True):
+def register(screen, name, kind):
     screen.text_input(key="exhibit_by").set_value("Asha")
+    widget(screen.text_input, "holder_name").set_value(name)
+    widget(screen.radio, "holder_kind").set_value(kind)
+    widget(screen.checkbox, "holder_simulated").check()
+    return press(screen, "holder_add")
+
+
+def add(screen, number="EX-1", simulated=True):
+    for name, kind in (("Officer A", "person"), ("Driver D", "person"), ("Lab desk", "place")):
+        register(screen, name, kind)
     widget(screen.text_input, "add_number").set_value(number)
     widget(screen.selectbox, "add_type").set_value("phone")
     for field, value in (("description", "Black *phone*"), ("place", "Hall table"),
-                         ("collected_by", "Officer A"), ("packaging", "Bag"), ("seal", "S-1")):
+                         ("packaging", "Bag"), ("seal", "S-1")):
         widget(screen.text_input, f"add_{field}").set_value(value)
+    widget(screen.selectbox, "add_collected_by").set_value("Officer A")
     widget(screen.datetime_input, "add_at").set_value(datetime(2026, 12, 7, 10, 5))
     if simulated:
         widget(screen.checkbox, "add_simulated").check()
@@ -81,12 +91,14 @@ def test_the_demo_shows_clean_and_flagged_exhibits_labelled_simulated(home, monk
     text = shown(home)
     assert "EX-1" in text and "blood swab" in text and "tool mark" in text
     assert "No flags" in text and "corrected by entry" in text  # the phone is shown first
+    assert "Driver D named as carrier" in text and "within the limit of 2 h" in text
     assert "No evidence imported" in text and "Checks failed" not in text
     metrics = {m.label: m.value for m in home.metric}
     assert int(metrics["Exhibit flags"]) >= 6
     ids = home.selectbox(key="exhibit").options
     home.selectbox(key="exhibit").select_index(1).run()
     assert custodychecks.HOLDER in shown(home) and "3 h 15 min" in shown(home)
+    assert custodychecks.TRANSIT in shown(home)
     assert custodychecks.LATE in shown(home) and "The limit set for this exhibit is 24 h" in shown(home)
     home.selectbox(key="exhibit").select_index(2).run()
     text = shown(home)
@@ -119,7 +131,7 @@ def test_an_exhibit_is_added_and_an_event_recorded_flagged_and_corrected(home):
     assert kind.value is None  # nothing is chosen for the user
     kind.set_value("seal checked").run()
     widget(home.datetime_input, "event_at").set_value(datetime(2026, 12, 7, 11, 0))
-    widget(home.text_input, "event_giver").set_value("Officer A")
+    widget(home.selectbox, "event_giver").set_value("Officer A")
     widget(home.text_input, "event_seal").set_value("S-2")
     press(home, "exhibit_record")
     text = shown(home)
@@ -127,7 +139,7 @@ def test_an_exhibit_is_added_and_an_event_recorded_flagged_and_corrected(home):
     assert "2026-12-07 11:00" in text
     assert widget(home.selectbox, "event_kind").value is None  # empty for the next one
     home.selectbox(key="correct_which").select_index(1).run()
-    assert widget(home.text_input, "fix_giver").value == "Officer A"
+    assert widget(home.selectbox, "fix_giver").value == "Officer A"
     widget(home.text_input, "fix_seal").set_value("S-1")
     press(home, "exhibit_correct")
     assert "Not recorded" in shown(home) and "why this is corrected" in shown(home)
@@ -140,7 +152,7 @@ def test_an_exhibit_is_added_and_an_event_recorded_flagged_and_corrected(home):
 def test_the_time_must_be_given_or_said_to_be_unknown(home):
     add(new_case(home))
     widget(home.selectbox, "event_kind").set_value("seal checked").run()
-    widget(home.text_input, "event_giver").set_value("Officer A")
+    widget(home.selectbox, "event_giver").set_value("Officer A")
     widget(home.text_input, "event_seal").set_value("S-1")
     press(home, "exhibit_record")
     assert "not known" in shown(home) and "EXHIBIT_EVENT" not in shown(home)
@@ -157,6 +169,54 @@ def test_a_lab_limit_is_never_filled_in_or_suggested(home):
     widget(home.text_input, "limit_reason").set_value("Agreed")
     press(home, "exhibit_limit")
     assert "Lab limit: 24 h" in shown(home) and "EXHIBIT_LIMIT" in shown(home)
+
+
+def record_trip(screen, carrier):
+    """Officer A to the lab, 11:00 to 13:30."""
+    for kind, hour, minute in (("handed over", 11, 0), ("received", 13, 30)):
+        widget(screen.selectbox, "event_kind").set_value(kind).run()
+        widget(screen.datetime_input, "event_at").set_value(datetime(2026, 12, 7, hour, minute))
+        widget(screen.selectbox, "event_giver").set_value("Officer A")
+        widget(screen.selectbox, "event_receiver").set_value("Lab desk")
+        widget(screen.text_input, "event_seal").set_value("S-1")
+        if kind == "handed over":
+            box = widget(screen.selectbox, "event_carrier")
+            assert box.value == "" and "Lab desk" not in box.options
+            box.set_value(carrier)
+        press(screen, "exhibit_record")
+        assert not screen.error
+
+
+def test_transit_with_a_carrier_is_shown_and_flagged_only_against_a_set_limit(home):
+    add(new_case(home))
+    record_trip(home, "Driver D")
+    text = shown(home)
+    assert "No flags" in text and "2 h 30 min" in text and "No transit limit is set" in text
+    home.radio(key="limit_of").set_value("transit").run()
+    assert widget(home.number_input, "limit_hours").value is None
+    widget(home.number_input, "limit_hours").set_value(2.0)
+    widget(home.text_input, "limit_reason").set_value("Agreed")
+    press(home, "exhibit_limit")
+    assert custodychecks.TRANSIT in shown(home) and "No lab limit is set" in shown(home)
+
+
+def test_a_trip_without_a_carrier_is_flagged(home):
+    add(new_case(home))
+    record_trip(home, "")
+    assert custodychecks.HOLDER in shown(home)
+
+
+def test_names_are_picked_from_the_register_which_starts_empty(home):
+    new_case(home)
+    assert "exhibit_add" not in [b.key for b in home.button]  # nobody to pick yet
+    assert "Register" in shown(home)
+    register(home, "Officer A", "person")
+    assert "exhibit_add" in [b.key for b in home.button]
+    assert widget(home.selectbox, "add_collected_by").options == ["Officer A"]
+    assert widget(home.selectbox, "add_collected_by").value is None
+    assert "EXHIBIT_HOLDER" in shown(home)
+    register(home, "officer a", "place")
+    assert "already registered" in shown(home)
 
 
 def test_an_exhibit_that_is_not_confirmed_as_simulated_is_refused(home):
