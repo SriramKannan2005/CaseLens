@@ -112,11 +112,11 @@ def test_the_case_page_names_the_case_its_data_and_its_state(home):  # noqa: F81
     press(home, "load_demo")
     case_id = home.session_state["case"][0]
     assert f"Demo {case_id[-4:]}" in drawn(home) and "SIMULATED DATA" in drawn(home)
-    assert "Files and log passed, 7 flags need explanation" in drawn(home)
+    assert "Files and log passed, 9 flags need explanation" in drawn(home)
     assert labels(home)["close_case"] == "Back to home"
     found = labels(home)
     assert [found[f"go_{n}"].split(" :small")[0] for n in range(len(STEPS))] == list(STEPS)
-    assert "7 flags to explain" in found["go_1"] and "7 files match" in found["go_2"]
+    assert "9 flags to explain" in found["go_1"] and "7 files match" in found["go_2"]
 
 
 def test_next_step_opens_the_step_it_names(home):  # noqa: F811

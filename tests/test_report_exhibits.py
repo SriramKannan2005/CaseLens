@@ -56,10 +56,10 @@ def test_the_verdict_names_what_passed_and_the_flags_still_open(build, demo):
     waiting = sum(not e.explained(f) for e in demo for f in check(e))
     verdict = re.search(r'<p class="verdict">(.*?)</p>',
                         made.data.decode("utf-8").split("<h2>Summary</h2>")[1])[1]
-    assert waiting == 7
+    assert waiting == 9
     assert verdict == ("NO EVIDENCE IMPORTED. FILES AND CUSTODY LOG PASSED."
-                       " 7 FLAGS NEED EXPLANATION."
-                       " 7 OF 7 HANDOVERS WITHOUT RECEIVER CONFIRMATION")
+                       " 9 FLAGS NEED EXPLANATION."
+                       " 5 OF 9 HANDOVERS WITHOUT RECEIVER CONFIRMATION")
     assert "ALL CHECKS" not in page.text
 
 
@@ -159,7 +159,7 @@ def test_the_summary_counts_exhibits_and_flags(build, demo):
     made, _ = build()
     top = made.data.decode("utf-8").split("<h2>Exhibits</h2>")[0]
     flags = [f for e in demo for f in check(e)]
-    assert "<td>Exhibits</td><td>3</td>" in top
+    assert "<td>Exhibits</td><td>4</td>" in top
     assert f"<td>Exhibit flags</td><td>{len(flags)}</td>" in top
     assert "1 with an explanation recorded" in top
 

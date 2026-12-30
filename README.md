@@ -108,7 +108,7 @@ tunnel or proxy on this computer that passes the page on. It sends no usage stat
 The home screen has three ways in:
 
 - **Try the demo** generates the simulated case (seed 1) in `data/demo`, imports it with
-  the same import code as any other case, under a new case id, enters three made-up exhibits
+  the same import code as any other case, under a new case id, enters four made-up exhibits
   through the same custody code as the exhibits screen, and opens it. Every press
   makes a new case, and cases cannot be deleted in CaseLens. It does not need Ollama.
 - **Open a case** lists every case, latest first, and finds one by part of its name. The three
@@ -402,7 +402,9 @@ Compatible. Copy photos over by cable, since phones cannot open CaseLens.
 
 An exhibit can be a phone, a blood swab, a tool mark or anything else. Open a case, or start a new
 case id, and choose **Exhibits**. **Load exhibits demo**, under **Advanced** on the home screen, makes a simulated case
-with three exhibits: a phone with a complete record, and a blood swab and a tool mark with gaps.
+with four exhibits: a phone with a complete record, a blood swab and a tool mark with gaps, and a blood
+swab marked for DNA examination that reached the FSL late and was opened again while held. The demo
+has 10 flags, of which 9 need explanation, and 5 of its 9 handovers have no receiver confirmation.
 
 - **On the screen:** one card per exhibit shows its type, number, who has it now and how many flags it
   has. **Open** shows its custody chain: a line from holder to holder with each seal number. A named

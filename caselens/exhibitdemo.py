@@ -1,4 +1,4 @@
-"""A made-up case with three exhibits: one with a clean record, two with planted gaps.
+"""A made-up case with four exhibits: one with a clean record, three with planted gaps.
 
 Everything is entered through the same code as on the screen, so every flag is
 worked out from the entries. Nobody and nothing in it is real.
@@ -10,15 +10,18 @@ from datetime import datetime, timedelta
 from caselens import importer
 from caselens.custody import CustodyLog
 from caselens.custodychecks import check
-from caselens.exhibits import (HANDED_OVER, LAB_LIMIT, OPENED, PERSON, PLACE, RECEIVED, RESEALED,
+from caselens.exhibits import (HANDED_OVER, HELD, LAB_LIMIT, OPENED, PERSON, PLACE, RECEIVED, RESEALED,
                                SEAL_CHECKED, TRANSIT_LIMIT, Exhibits)
 from caselens.review import load_review
 
 COLLECTOR, STORE, DRIVER, LAB = "Officer A", "Store desk", "Driver D", "Lab desk"
-HOLDERS = ((COLLECTOR, PERSON), (DRIVER, PERSON), (STORE, PLACE), (LAB, PLACE))
+CLERK, ANALYST = "Clerk S", "Analyst L"  # they confirm for the store and the lab
+HOLDERS = ((COLLECTOR, PERSON), (DRIVER, PERSON), (CLERK, PERSON), (ANALYST, PERSON),
+           (STORE, PLACE), (LAB, PLACE))
 ACTOR = "simulated demo"
 
-# number, details, limits in hours, then events: time, kind, from, to, seal[, reason or carrier]
+# number, details, limits in hours, then events: time, kind, from, to, seal[, reason or carrier
+# [, court permission reference]]
 PHONE = ("EX-1", dict(type="phone", description="Black phone with a cracked screen",
                       place="Hall table, 14 Example Road", collected="2026-12-07 10:05",
                       packaging="Antistatic bag", seal="S-1001"), {LAB_LIMIT: 48, TRANSIT_LIMIT: 2}, [
@@ -45,6 +48,23 @@ TOOL_MARK = ("EX-3", dict(type="tool mark", description="Cast of a pry mark on t
     ("2026-12-08 09:00", HANDED_OVER, STORE, DRIVER, "S-3001"),  # no receipt
     ("2026-12-08 10:10", HANDED_OVER, DRIVER, LAB, ""),  # no seal number
     ("2026-12-08 10:10", RECEIVED, DRIVER, LAB, "S-3007")])  # another seal number
+DNA_SWAB = ("EX-4", dict(type="blood swab", description="Swab of a stain on the stair rail",
+                         place="Stairs, 14 Example Road", collected="2026-12-07 11:40",
+                         packaging="Swab box in a paper bag", seal="S-4001"), {}, [
+    ("2026-12-07 13:00", HANDED_OVER, COLLECTOR, STORE, "S-4001"),
+    ("2026-12-07 13:00", RECEIVED, COLLECTOR, STORE, "S-4001"),
+    ("2026-12-09 14:00", HANDED_OVER, STORE, LAB, "S-4001", DRIVER),
+    ("2026-12-09 14:40", RECEIVED, STORE, LAB, "S-4001"),  # 51 h after collection
+    ("2026-12-10 10:00", OPENED, LAB, "", "S-4001", "Opened for examination"),  # before the mark
+    ("2026-12-10 12:30", RESEALED, LAB, "", "S-4002", "Examination finished"),
+    ("2026-12-14 09:00", HELD, LAB, "", "S-4002"),
+    ("2026-12-16 10:00", OPENED, LAB, "", "S-4002", "Opened again"),  # no permission reference
+    ("2026-12-16 11:00", RESEALED, LAB, "", "S-4003", "Closed again", "Made-up order 5")])
+DNA = ("EX-2", "EX-4")  # marked for DNA examination
+CONFIRMED = {  # which handover of the exhibit, who confirmed it, and when
+    "EX-1": ((0, CLERK, "2026-12-07 12:30"), (1, ANALYST, "2026-12-08 09:00")),
+    "EX-2": ((0, CLERK, "2026-12-07 16:15"),),
+    "EX-4": ((1, ANALYST, "2026-12-09 14:40"),)}
 
 
 def load_exhibit_demo(conn, log_conn, actor=ACTOR):
@@ -66,7 +86,7 @@ def add_exhibits(conn, log, case_dir, actor=ACTOR, days_later=0):
 
     for name, kind in HOLDERS:
         book.register(load_review(conn, log, case_dir), name, kind, actor, simulated=True)
-    for number, details, limits, events in (PHONE, SWAB, TOOL_MARK):
+    for number, details, limits, events in (PHONE, SWAB, TOOL_MARK, DNA_SWAB):
         book.add(load_review(conn, log, case_dir), {
             "number": number, "collected_by": COLLECTOR, "zone": "Asia/Kolkata", **details,
             "collected": moved(details["collected"])},
@@ -74,13 +94,18 @@ def add_exhibits(conn, log, case_dir, actor=ACTOR, days_later=0):
         for of, hours in limits.items():
             book.set_limit(latest().id, hours, actor, "Made-up limit for this demo",
                            latest().seen, of)
+        if number in DNA:
+            book.mark_dna(latest().id, True, "Made-up request for this demo", actor, latest().seen)
         for at, kind, giver, receiver, seal, *more in events:
-            more = more[0] if more else ""
+            more, permission = (*more, "", "")[:2]
             carried = kind == HANDED_OVER
             book.record(latest().id, dict(
                 kind=kind, at=moved(at), giver=giver, receiver=receiver, seal=seal,
                 reason="" if carried else more, carrier=more if carried else "",
-                at_lab=receiver == LAB), actor, latest().seen)
+                at_lab=receiver == LAB, permission=permission), actor, latest().seen)
+        for which, by, at in CONFIRMED.get(number, ()):
+            book.confirm(latest().id, latest().handovers()[which].sequence, by, moved(at), actor,
+                         latest().seen)
         if number == "EX-1":
             wrong = next(e for e in latest().current() if e.seal == "S-1010")
             book.record(latest().id, dict(

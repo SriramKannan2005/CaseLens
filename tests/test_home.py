@@ -87,7 +87,7 @@ def test_the_demo_holds_records_and_exhibits_from_the_same_day(app_db, settings,
         conn.close()
     assert not found.problems and found.data_label == "SIMULATED DATA"
     assert {"HARD", "SOFT", "GAP"} <= {f.label for f in found.findings}
-    assert [e.number for e in found.exhibits.exhibits] == ["EX-1", "EX-2", "EX-3"]
+    assert [e.number for e in found.exhibits.exhibits] == ["EX-1", "EX-2", "EX-3", "EX-4"]
     kinds = [[[f.kind for f in custodychecks.check(e)] for e in r.exhibits.exhibits]
              for r in (found, alone)]
     assert kinds[0] == kinds[1] and kinds[0][0] == [] and kinds[0][2]
@@ -232,14 +232,14 @@ def test_recent_cases_are_cards_with_a_status_checked_now(home, only, app_db, se
     case_id = exhibitdemo.load_exhibit_demo(app_db, app_db)
     only(case_id)
     home.run()
-    assert "3 exhibits" in drawn(home) and (
-        "Files and log passed, 7 flags need explanation" in drawn(home))
+    assert "4 exhibits" in drawn(home) and (
+        "Files and log passed, 9 flags need explanation" in drawn(home))
     assert "SIMULATED" in drawn(home)
     record = next(p for p in (tmp_path / "exhibits" / case_id).rglob("*") if p.is_file())
     record.write_bytes(record.read_bytes() + b" ")
     home.run()
     assert "Checks failed" in drawn(home)
-    assert "flag" not in drawn(home) and "passed" not in drawn(home) and "3 exhibits" not in drawn(home)
+    assert "flag" not in drawn(home) and "passed" not in drawn(home) and "4 exhibits" not in drawn(home)
 
 
 def test_a_recent_case_opens_from_its_card(home, only, monkeypatch):

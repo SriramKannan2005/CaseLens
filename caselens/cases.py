@@ -35,7 +35,7 @@ class DemoIncomplete(Exception):
 
 
 def load_demo(conn, log_conn, actor):
-    """Generate the simulated case, import it, then enter three made-up exhibits.
+    """Generate the simulated case, import it, then enter the made-up exhibits.
 
     Return its id, folder and import result.
     """

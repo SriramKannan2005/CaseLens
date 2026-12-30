@@ -22,7 +22,7 @@ Then, in stages (approved 30 December 2026), each stopping for the owner's revie
 4. Approved 30 December 2026, in this order, each stopping for the owner's review:
    a. Report with exhibits, flags and explanations (built).
    b. Image checks through ForensiX. Do not start until the owner confirms that the team agrees. D:\forensix_ai stays read-only. It runs from a copy in D:\forensix_run, outside Git, without .env or keys, as a separate process in its own Python environment. Detection only: no cloud calls. CaseLens must work without it.
-   Before c: custody rules from court directions (approved 30 December 2026): receiver confirmation of each handover, the 48-hour check, and the check on opening while held. See Rules.
+   Before c: custody rules from court directions (approved 30 December 2026): receiver confirmation of each handover, the 48-hour check, and the check on opening while held (built). See Rules.
    c. Video: container facts, repeated or missing frames, time jumps, bookmarks, frame extraction logged in custody.
    d. Picture checks on video, only if the owner's clips arrive by 15 January 2027 (the target for filming them stays 4 January). Each check is first measured on untouched clips and on clips with planted faults. An unreliable one is "experimental" and stays out of flags and summaries. Test conditions: see "Video checks: how they are tested" in DECISIONS.md.
    e. Results of b, c and d in the report.

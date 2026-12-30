@@ -113,7 +113,7 @@ def test_the_demo_shows_clean_and_flagged_exhibits_labelled_simulated(home, monk
     assert custodychecks.LATE in shown(home) and "The limit set for this exhibit is 24 h" in shown(home)
     open_exhibit(home, 2)
     text = shown(home)
-    assert len(cards) == 3 and not home.exception
+    assert len(cards) == 4 and not home.exception
     for kind in (custodychecks.SEAL, custodychecks.RECEIPT, custodychecks.ORDER):
         assert kind in text
     assert "not checked" in text and "tampering" not in text.lower()
@@ -127,10 +127,13 @@ def test_the_demo_covers_every_check_and_one_exhibit_is_clean(app_db, settings, 
     finally:
         conn.close()
     flags = [custodychecks.check(e) for e in review.exhibits.exhibits]
-    assert flags[0] == [] and flags[1] and flags[2]
+    assert [len(f) for f in flags] == [0, 3, 5, 2]
+    assert [e.dna for e in review.exhibits.exhibits] == [False, True, False, True]
+    assert custodychecks.DNA_LATE not in {f.kind for f in flags[1]}  # 46 h 50 min
+    assert [f.kind for f in flags[3]] == [custodychecks.DNA_LATE, custodychecks.HELD_OPEN]
+    assert cases.unconfirmed(review) == (5, 9)
     assert {f.kind for found in flags for f in found} == set(
-        custodychecks.CHECKS) - {custodychecks.UNTIMED, custodychecks.DNA_LATE,
-                                custodychecks.HELD_OPEN}  # not in the demo yet
+        custodychecks.CHECKS) - {custodychecks.UNTIMED}
 
 
 def test_an_exhibit_is_added_and_an_event_recorded_flagged_and_corrected(home):

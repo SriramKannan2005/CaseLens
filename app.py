@@ -169,7 +169,7 @@ def show_advanced(conn, log_conn, known):
                      " record is complete, and two have gaps to look at.")
             if st.button("Load exhibits demo", key="load_exhibit_demo"):
                 try:
-                    with st.spinner("Entering three made-up exhibits"):
+                    with st.spinner("Entering four made-up exhibits"):
                         open_case(exhibitdemo.load_exhibit_demo(conn, log_conn), "")
                 except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
                     note("error", "The exhibits demo was not loaded.", str(error))
@@ -196,7 +196,7 @@ def show_home(conn, log_conn):
                 words, button = st.columns([5, 3], vertical_alignment="center")
                 words.html(homeview.panel_html(
                     "open", "play", "See it work on a made-up case",
-                    "Camera, gate and phone records, a vehicle video and three exhibits.",
+                    "Camera, gate and phone records, a vehicle video and four exhibits.",
                     "it is made, checked and opened for you in a few seconds."))
                 if button.button("Try the demo", key="load_demo", type="primary",
                                  width="stretch"):
@@ -205,7 +205,7 @@ def show_home(conn, log_conn):
                         if made:
                             open_case(*made[:2])
                             note("success", f"Imported {made[2].events} events and entered"
-                                            " three exhibits.")
+                                            " four exhibits.")
                     except cases.DemoIncomplete as error:
                         open_case(*error.made[:2])
                         note("error", "The records were imported, but not every exhibit was"
