@@ -128,7 +128,7 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .cl-item .cl-state {{ font-size: .85rem; }}
 [class*="st-key-conflict_"] {{ border: 1px solid #C3D0D5; border-left: 6px solid {BLUE[0]}; border-radius: 6px;
   padding: .7rem .9rem; gap: .5rem; }}
-.cl-conflict {{ color: {INK}; line-height: 1.4; }}
+.cl-conflict, .cl-help {{ color: {INK}; line-height: 1.4; }}
 .cl-conflict header {{ display: flex; gap: .7rem; align-items: baseline; flex-wrap: wrap; margin-bottom: .5rem; }}
 .cl-conflict header strong {{ font-size: 1.1rem; }}
 .cl-label {{ background: {BLUE[1]}; color: {BLUE[0]}; border: 1px solid {BLUE[0]}; border-radius: 3px;
@@ -136,9 +136,15 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .cl-pair {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .7rem; }}
 .cl-record {{ background: #F4F7F8; border-radius: 6px; padding: .5rem .75rem; overflow-wrap: anywhere; }}
 .cl-record strong {{ display: block; }}
-.cl-conflict .cl-small {{ color: {SOFT}; font-size: .85rem; display: block; }}
+.cl-conflict .cl-small, .cl-help .cl-small, .cl-facts .cl-small {{ color: {SOFT}; font-size: .85rem; display: block; }}
 .cl-conflict p {{ margin: .5rem 0 0; }} .cl-help {{ margin-top: .5rem; }}
 .cl-help ul {{ margin: .2rem 0 0 !important; padding-left: 1.2rem !important; }}
+.cl-facts {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .7rem; color: {INK}; }}
+.cl-facts > div {{ background: {BLUE[1]}; border-radius: 6px; padding: .4rem .75rem; overflow-wrap: anywhere; }}
+.cl-facts strong {{ display: block; }}
+.st-key-speed_result {{ border: 1px solid #C3D0D5; border-left: 6px solid {BLUE[0]}; border-radius: 6px;
+  padding: .7rem .9rem; gap: .3rem; }}
+.st-key-speed_result h3 {{ padding: 0; color: {INK}; font-family: inherit; font-size: 1.3rem; font-weight: 700; }}
 .cl-chart {{ border: 1px solid #C3D0D5; border-radius: 6px; padding: .5rem .8rem .3rem; color: {INK};
   container-type: inline-size; }}
 .cl-lane {{ --lane: calc(100cqw - 8.5rem); display: grid; grid-template-columns: 8rem 1fr; gap: .5rem; border-top: 1px solid #DCE5E9;
@@ -388,16 +394,26 @@ def _record_html(name, event, zone):
             f'<span class="cl-small">{esc(event.source_file)} line {event.source_line}</span></div>')
 
 
+def help_html(advice):
+    if not advice:
+        return ""
+    return (f'<div class="cl-help"><strong>{esc(HEADING)}</strong><ul>' + "".join(
+        f'<li>{esc(s.what)} <span class="cl-small">Why: {esc(s.why)}</span></li>'
+        for s in advice) + "</ul></div>")
+
+
 def conflict_html(finding, advice, zone):
     """Two records side by side, in the order of their sources. Both are drawn alike."""
     travel = "" if finding.travel is None else f" Travel time used: {finding.travel} s."
-    helps = ""
-    if advice:
-        helps = (f'<div class="cl-help"><strong>{esc(HEADING)}</strong><ul>' + "".join(
-            f'<li>{esc(s.what)} <span class="cl-small">Why: {esc(s.why)}</span></li>'
-            for s in advice) + "</ul></div>")
     return (f'<div class="cl-conflict"><header><span class="cl-label">{finding.label}</span>'
             f"<strong>{MEANING[finding.label]}</strong><span>Subject {esc(finding.a.subject)}</span>"
             f'</header><div class="cl-pair">{_record_html("A", finding.a, zone)}'
             f'{_record_html("B", finding.b, zone)}</div>'
-            f"<p><strong>Why:</strong> {esc(finding.rule)}{travel}</p>{helps}</div>")
+            f"<p><strong>Why:</strong> {esc(finding.rule)}{travel}</p>{help_html(advice)}</div>")
+
+
+def facts_html(facts):
+    """(name, value) pairs in a row. The values may be typed text."""
+    return ('<div class="cl-facts">' + "".join(
+        f'<div><span class="cl-small">{esc(name)}</span><strong>{esc(value)}</strong></div>'
+        for name, value in facts) + "</div>")

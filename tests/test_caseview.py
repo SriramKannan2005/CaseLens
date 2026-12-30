@@ -242,3 +242,24 @@ def test_conflicts_are_cards_and_the_exact_wording_is_under_details(home):  # no
     assert "HARD  subject P1" not in drawn(home)
     home.checkbox(key="show_all").check().run()
     assert drawn(home).count('class="cl-conflict"') > 7 and "Consistent" in drawn(home)
+
+
+def test_speed_facts_are_escaped():
+    assert "&lt;b&gt;.avi" in caseview.facts_html([("Video: <b>.avi", "25 frames/s")])
+
+
+def test_the_speed_result_is_a_card_with_help_only_after_it_is_recorded(home):  # noqa: F811
+    press(home, "load_demo")
+    assert "Claimed speed" in drawn(home) and "There is no video" not in drawn(home)
+    before = drawn(home).count(HEADING)
+    press(home, "check_speed")  # both frames at 0
+    assert drawn(home).count(HEADING) == before + 1
+    assert "Checked" in labels(home)["go_5"]  # the step bar is up to date
+
+
+def test_the_speed_check_is_withheld_after_a_failed_check(home):  # noqa: F811
+    press(home, "load_demo")
+    with open(f"{home.session_state['case'][1]}/cctv_log.csv", "ab") as file:
+        file.write(b"\n")
+    home.run()
+    assert "Claimed speed" not in drawn(home) and "check_speed" not in labels(home)

@@ -48,6 +48,10 @@ def texts(screen):
     return "\n".join(t.value for t in screen.text)
 
 
+def drawn(screen):
+    return "\n".join(h.proto.body for h in screen.get("html"))
+
+
 def tables(screen):
     return "\n".join(t.value.to_csv(index=False) for t in screen.dataframe)
 
@@ -78,13 +82,13 @@ def test_an_own_experiment_is_labelled_so_and_judged_with_two_frames_per_mark(
     # 1.95 m in 0.520 s, 2.05 m in 0.250 s
     assert verdicts(screen) == ["SUPPORTED"] and "13.5 to 29.5 km/h" in texts(screen)
     assert "OWN SPEED SUPPORTED f2-12 13.5-29.52kmh" in tables(screen)
-    assert "+/- 2 frames" in texts(screen) and "27 to 90 ms" in texts(screen)
-    assert "SIMULATED" not in everything(screen).upper()
+    assert "+/- 2 frames" in drawn(screen) and "27 to 90 ms" in drawn(screen)
+    assert "SIMULATED" not in (everything(screen) + drawn(screen)).upper()
 
 
 def test_simulated_cases_keep_one_frame_per_mark(screen, folder):
     open_case(screen, folder)
-    assert "+/- 1 frame" in texts(screen) and "OWN" not in tables(screen)
+    assert "+/- 1 frame" in drawn(screen) and "OWN" not in tables(screen)
 
 
 def test_unmarked_data_is_refused_and_not_labelled(screen, tmp_path):

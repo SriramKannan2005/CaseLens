@@ -401,9 +401,20 @@ def decode(data, timed):
 
 
 def show_speed(review, log, case_dir):
+    st.html(caseview.head_html("open", "speed", "Speed check",
+                               "Does the video fit the claimed speed? Pick the frame at each"
+                               " mark."))
+    if review.problems:
+        st.html(caseview.withheld_html())
+        return
+    if not review.imported:
+        st.html(caseview.empty_html("open", "speed", "There is no video to check yet.",
+                                    "Import evidence first. The Evidence step shows how."))
+        return
     check = review.case.speed_check
     if check is None:
-        st.text("This case has no speed claim.")
+        st.html(caseview.empty_html("open", "speed", "This case has no speed claim.",
+                                    "There is nothing to do here. Go on to the report."))
         return
     try:  # hash checked again on this read
         data = read_evidence(log, case_dir, check.video)
@@ -420,10 +431,10 @@ def show_speed(review, log, case_dir):
         rule = f"+/- {OWN_MARK_ERROR_FRAMES} frames"
     else:
         rate, rule = f"{timing:g} frames/s", f"+/- {MARK_ERROR_FRAMES} frame"
-    st.text(f"Claim: {check.claim_kmh_low:.1f} to {check.claim_kmh_high:.1f} km/h\n"
-            f"Distance between the marks: {check.distance_m} m, "
-            f"+/- {check.distance_error_m} m\nVideo: {safe(check.video)}, {rate}\n"
-            f"Allowed error in each picked frame: {rule}")
+    st.html(caseview.facts_html([
+        ("Claimed speed", f"{check.claim_kmh_low:.1f} to {check.claim_kmh_high:.1f} km/h"),
+        ("Distance between the marks", f"{check.distance_m} m, +/- {check.distance_error_m} m"),
+        (f"Video: {check.video}", rate), ("Allowed error in each picked frame", rule)]))
     last = len(frames) - 1
     columns = st.columns(2)
     picked = []
@@ -435,7 +446,7 @@ def show_speed(review, log, case_dir):
             picked.append(number)
     # A verdict is shown only once it is in the custody log.
     picks = (log.case_id, hashlib.sha256(data).hexdigest(), *picked)
-    if st.button("Check speed", key="check_speed"):
+    if st.button("Check speed", key="check_speed", type="primary"):
         st.session_state.pop("speed", None)
         result = (check_timed_speed if own else check_speed)(
             *picked, timing, check.distance_m, check.distance_error_m,
@@ -449,17 +460,23 @@ def show_speed(review, log, case_dir):
             st.text(safe(error))
             return
         st.session_state["speed"] = (picks, result)
+        st.rerun()  # the step bar above is drawn before this
     recorded = st.session_state.get("speed")
     if recorded is None or recorded[0] != picks:
-        st.text("Pick both frames, then press Check speed. Each result is recorded "
-                "in the custody log.")
+        st.caption("Pick both frames, then press Check speed. Each result is recorded in the"
+                   " custody log.")
         return
-    st.subheader(recorded[1].verdict)
-    st.text(recorded[1].reason)
-    advice = format_suggestions(suggest_speed(recorded[1], check))
-    if advice:
-        st.text(advice)
-        st.caption(" ".join(SPEED_NOTES))
+    advice = suggest_speed(recorded[1], check)
+    with st.container(key="speed_result"):
+        st.subheader(recorded[1].verdict)
+        st.text(recorded[1].reason)
+        if advice:
+            st.html(caseview.help_html(advice))
+        with st.expander("Details"):
+            st.text(f"Frames {picked[0]} and {picked[1]}, recorded in the custody log.")
+            if advice:
+                st.text(format_suggestions(advice))
+                st.caption(" ".join(SPEED_NOTES))
 
 
 def show_report(conn, log, case_dir, review):
@@ -1374,12 +1391,8 @@ def show_case(conn, log, case_dir, review):
     with tabs[caseview.CONFLICTS]:
         show_conflicts(review)
     with tabs[caseview.SPEED]:
-        if withheld:
-            st.text("Withheld until the checks pass.")
-        elif not review.imported:
-            st.text("The speed check needs an imported video.")
-        else:
-            show_speed(review, log, case_dir)
+        show_speed(review, log, case_dir)
+        if review.imported and not withheld:
             review.custody = log.inspect()[0]  # include what was just recorded
     with tabs[caseview.REPORT]:
         if review.imported or review.scene or withheld:
