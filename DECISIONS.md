@@ -473,3 +473,18 @@ Decided for part 3b (your rules):
   in the report, and the Exhibits step stays open. Not amber: amber is only for "needs explanation".
 - The demo has a fourth exhibit for these rules. It now has 10 flags, 9 of them without an explanation.
   The phone is not marked as held, because only an exhibit marked for DNA examination can be.
+
+## Lab workflow (30 December 2026, owner's decisions)
+- It comes before the video module and is built in three parts: request to seal check with a draft
+  letter; examination, review and release; the lab section of the report.
+- Gates block only the release of results. What happened can always be recorded, even out of order.
+- Open flags do not block release. Their count is shown beside it.
+- Roles are labels, because there is no login. One person using two names cannot be detected.
+- Unreleased results and examination notes stay out of the report. A released result that is
+  corrected stays visible as "superseded, new version not yet released".
+- The draft letter follows "Guidelines for Forwarding Crime Exhibits", Forensic Science Laboratory,
+  Government of NCT of Delhi, printed pages 13 and 45 (file dated 31 May 2016). Page 13 is in guidance
+  that covers poisoning cases; page 45 is general. It is not an official form, other laboratories may
+  differ, and no compliance is claimed.
+- Page 45 also asks for exhibits within 7 days of collection. This is not a check, because CaseLens
+  does not suggest limits.

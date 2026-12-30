@@ -14,7 +14,7 @@ Then, in this order, one at a time, each planned and approved before building:
 4. Scene entry screen using verified checklists, recorded in the custody log (built).
 5. Similar past cases from simulated records only; they may add checklist items, never remove them.
 **Current scope (approved 28 December 2026): all forensic exhibits, one step at a time.**
-Step 1: exhibits (phone, blood swab, tool mark, other), their custody events in the existing hash-chained log, rule-based custody checks, an Exhibits screen, and a simulated demo. No lab results and no AI yet. Later steps need approval first.
+Step 1: exhibits (phone, blood swab, tool mark, other), their custody events in the existing hash-chained log, rule-based custody checks, an Exhibits screen, and a simulated demo. Lab results only as the lab workflow below allows, and no AI yet. Later steps need approval first.
 Then, in stages (approved 30 December 2026), each stopping for the owner's review:
 1. Fixes: recovery after a stop while saving, retiring or replacing a registered name, a backup command, a separate demo database (built).
 2. Exhibit screen: cards, a visual custody chain, flags in plain words, clearer forms. Screen code only (built, approved 30 December 2026).
@@ -23,6 +23,7 @@ Then, in stages (approved 30 December 2026), each stopping for the owner's revie
    a. Report with exhibits, flags and explanations (built).
    b. Image checks through ForensiX. Do not start until the owner confirms that the team agrees. D:\forensix_ai stays read-only. It runs from a copy in D:\forensix_run, outside Git, without .env or keys, as a separate process in its own Python environment. Detection only: no cloud calls. CaseLens must work without it.
    Before c: custody rules from court directions (approved 30 December 2026): receiver confirmation of each handover, the 48-hour check, and the check on opening while held (built). See Rules.
+   Also before c: the lab workflow (approved 30 December 2026), in three parts, each stopping for the owner's review: request to seal check with a draft forwarding letter; examination, review and release; the lab section of the report. See "Lab workflow" under Rules.
    c. Video: container facts, repeated or missing frames, time jumps, bookmarks, frame extraction logged in custody.
    d. Picture checks on video, only if the owner's clips arrive by 15 January 2027 (the target for filming them stays 4 January). Each check is first measured on untouched clips and on clips with planted faults. An unreliable one is "experimental" and stays out of flags and summaries. Test conditions: see "Video checks: how they are tested" in DECISIONS.md.
    e. Results of b, c and d in the report.
@@ -30,7 +31,7 @@ Then, in stages (approved 30 December 2026), each stopping for the owner's revie
    Cut: an LLM video summary, C2PA, automatic scene changes, checking every frame.
 Features freeze on 15 March 2027. Paused, do not continue without being asked: feature 5.
 The screen redesign: home screen with a demo case, overview, steps, timeline chart, conflict cards. Streamlit only, no new packages, and no change to analysis, custody or checking logic. The demo works without Ollama. The data label stays in view on every screen, failed checks withhold findings everywhere, and no wording or colour suggests who is at fault.
-Proposed only, do not build: LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic tracking, CARLA, optional modules.
+Proposed only, do not build: LLM answers about case evidence, 3D scene, guide agent, a login or real roles, gates on anything but release, automatic tracking, CARLA, optional modules.
 
 ## Rules
 - Never output guilt or innocence.
@@ -44,6 +45,17 @@ Proposed only, do not build: LLM answers about case evidence, 3D scene, guide ag
 - Custody checks are fixed rules. Each flag names the events behind it and asks for an explanation. It never says or suggests tampering, and never blames a person. An explanation is a new custody event with name and time; the flag stays, marked "explanation recorded", and an explanation never clears it. Late arrival at the lab and time in transit are checked only against limits the user sets; never suggest one. One exception, approved by the owner on 30 December 2026: 48 hours from collection to the FSL, for an exhibit marked "for DNA examination", from 2025 INSC 845, paragraph 44, direction 2. A recorded reason does not remove that flag.
 - Court directions (2025 INSC 845, paragraph 44): the marks are set by a person, never guessed. "Held pending trial or appeal" is offered only for an exhibit marked "for DNA examination". After it, opening or resealing without a court permission reference is flagged; earlier lab work never is. Samples collected before 15 July 2025, the judgment date, get neither flag, and the screen says why. The 48-hour flag asks for the case diary reference; a typed explanation is not the case diary, and the screen says so. Explained flags with no reference are counted beside "need explanation".
 - Receiver confirmation of a handover is a name and a time. Never call it a signature. A missing one is shown as "not recorded" and is not a flag; the report summary counts them beside the flags.
+- Lab workflow:
+  - Gates block only the release of results. A custody event can always be recorded, even out of order; a skipped step shows "not recorded".
+  - Release needs an accepted exhibit, a typed result, an approval of that exact result and passing checks. Open flags do not block it; their count is shown beside it.
+  - Roles are labels, and the screen and report say that identity is not verified. The reviewer's name must differ from everyone assigned to that exhibit or who typed its notes or results; a replaced name counts as the same person.
+  - A seal check accepts or returns an exhibit. A return needs a reason and stays in the history. Accepting never clears a flag.
+  - Results are only what the examiner types, shown as typed. CaseLens adds no finding, summary or score.
+  - Before release, the report leaves out results and examination notes and says "results not released".
+  - A result corrected after release: the released version stays visible, marked "superseded, new version not yet released", with its release history. Nothing released is silently replaced.
+  - An exhibit with no question shows "no question recorded", on screen and in the draft letter. It blocks nothing.
+  - The forwarding letter is a draft from recorded fields, with "not recorded" for the rest. It names the source of its format and claims no compliance.
+  - The demo's result reads "Example text for the demo, not a real result".
 - Scene items start NOT MARKED. Corrections are new entries, never edits.
 - Run on 127.0.0.1 only; no access from phones or other computers until there is a login.
 - Report own experiment results separately from simulated ones; never pool them.
