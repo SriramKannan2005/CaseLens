@@ -1,6 +1,6 @@
 """The lab record in plain words, for the screen and the report. Nothing here is escaped."""
 
-from caselens import custodychecks, lab
+from caselens import compare, custodychecks, lab
 from caselens.localtime import local
 
 
@@ -45,3 +45,44 @@ def steps_of(version, review):
                 f" Entry {e.sequence}." + (f" Reason: {e.data['reason']}" if e.data.get("reason")
                                            else ""))
             for e, what in sorted(made, key=lambda m: m[0].sequence)]
+
+
+def target_name(target, review):
+    """What a shown reference or candidate is, by its code. Never a role, which an examiner need not know."""
+    data = target.entry.data
+    if target.entry.kind == compare.REFERENCE:
+        return (f"Person {target.code}, reference sample {numbers([data['exhibit']], review.exhibits.exhibits)}."
+                f" Authority: {data['authority']}")
+    return f"Candidate {target.code}, from list {target.number}"
+
+
+def outcome(entry, review):
+    """(who, what they said, why and when) for one outcome. Only for one that both examiners have saved."""
+    data = entry.data
+    marks = [compare.DISCIPLINES[data["kind"]].label,
+             f"Corrects entry {entry.corrects}, {compare.CHANGED}: {entry.why}" if entry.corrects else "",
+             f"Reason: {data['reason']}" if data["reason"] else "",
+             f"{when(entry)}. Entry {entry.sequence}"]
+    return (f"{data['place'].capitalize()}: {lab.named(data['by'], review.exhibits)}",
+            data["outcome"].capitalize(), ". ".join(filter(None, marks)) + ".")
+
+
+def described(entry, review):
+    """Who described a questioned item, when, and whether that was after a reference was shown."""
+    state = review.lab
+    return (f"By {lab.named(entry.data['by'], review.exhibits)}, {when(entry)}. Entry {entry.sequence}."
+            + (f" Corrects entry {entry.corrects}: {entry.why}." if entry.corrects else "")
+            + (f" Saved {compare.AFTER}." if compare.is_after(state, entry) else ""))
+
+
+def list_source(entry, review):
+    count = len(entry.data["candidates"])
+    return (f"Candidate list {review.lab.number(entry)}: {count} candidate{'' if count == 1 else 's'} from"
+            f" {entry.data['source']}, held at {entry.data['held']}. {compare.SHUFFLED}")
+
+
+def covers(version):
+    """Which comparison entries a result lists, or "" if there are none."""
+    listed = version.data.get("covers")
+    return (f"Covers comparison {'entry' if len(listed) == 1 else 'entries'} {', '.join(map(str, listed))}."
+            if listed else "")

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import mysql.connector
 
-from caselens import custodychecks, forms, lab, scene
+from caselens import compare, custodychecks, forms, lab, scene
 from caselens.cases import diary_missing, exhibit_fact, open_flags, overview, unconfirmed
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import DATA, load_settings
@@ -29,7 +29,8 @@ from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
 from caselens.exhibits import MISTAKE
 from caselens.importer import ANCHOR_DIR
-from caselens.labwords import flags_beside, statement, steps_of, when
+from caselens.labwords import (covers, described, flags_beside, list_source, outcome, statement, steps_of,
+                               target_name, when)
 from caselens.localtime import UTC, local, span
 from caselens.parse import OWN_EXPERIMENT, safe
 from caselens.printing import make_pdf
@@ -63,7 +64,7 @@ TIMELINE, CUSTODY = (28, 10, 8, 10, 18, 10, 16), (5, 13, 10, 20, 14, 19, 19)
 UNVERIFIED = (11, 5, 12, 10, 17, 13, 16, 16)
 LISTS, ITEMS = (8, 20, 14, 22, 36), (28, 14, 13, 18, 17, 10)
 HISTORY, REGISTER = (6, 13, 13, 18, 10, 14, 14, 12), (30, 14, 56)
-FORM = (26, 40, 34)
+FORM, COMPARED, PERSONS = (26, 40, 34), (32, 20, 14, 34), (20, 30, 50)
 MARKS, PHOTOS = (7, 13, 11, 21, 12, 12, 12, 12), (7, 13, 11, 10, 18, 11, 17, 13)
 
 # Black and white only: meaning is carried by words and borders, never by colour.
@@ -527,17 +528,17 @@ def _typed(text):
     return f'<div class="typed">{_lines(text)}</div>'
 
 
-def _form(review, version, last):
+def _form(review, version):
     """The form of a released version, with what was said about its flags before the release."""
     form = version.data.get("form")
-    if not form:
-        return _p(lab.NO_FORM_USED)
     parts = [_lead(f"{forms.title(form)}. {lab.AS_TYPED}"),
              _table(("field", "recorded", "source of the field"),
                     [(label, value if HASH.fullmatch(value) else Lines(value), source)
-                     for label, value, source in forms.lines(form)], FORM)]
+                     for label, value, source in forms.lines(form)], FORM)] if form else [
+                         _p(lab.NO_FORM_USED)]
     for name, text in lab.form_flags(version).items():
-        given, later = review.lab.explained_until(version, name, last)
+        given, later = review.lab.explained_until(
+            version, name, review.lab.last_release(version))
         parts.append(f"<p>{_text(text)}. <strong>"
                      f"{'EXPLANATION RECORDED' if given else 'NEEDS EXPLANATION'}</strong></p>")
         parts += [_p(f"Explanation by {lab.named(e.data['by'], review.exhibits)}, {when(e)}:"
@@ -545,6 +546,8 @@ def _form(review, version, last):
         if later:
             parts.append(_p(f"{_count(later, 'explanation', 'explanations')} entered after the release"
                             f" {'is' if later == 1 else 'are'} not shown."))
+    if not form:
+        return "".join(parts)
     notes = [f"{n}." for n in forms.unchecked(form, lab.examined_on(version))]
     if left := forms.missing(form):
         notes.append(f"Needed fields that are not recorded: {', '.join(left)}.")
@@ -558,6 +561,37 @@ def _reruns(review, version):
                    for number, v, controls in review.lab.replaced(version))
 
 
+def _compared(review, version):
+    """What a released version covers: each item as described by then, and the exact outcomes it lists."""
+    state, listed = review.lab, compare.covered(review.lab, version)
+    if not listed:
+        return ""
+    last = state.last_release(version)
+    parts = [_p(f"{covers(version)} {compare.NO_ALGORITHM} {compare.SCREENS_ONLY}")]
+    for first in dict.fromkeys(e.data["questioned"] for e in listed):
+        q = [e for e in state.versions(compare.item(state, first)) if e.sequence <= last]
+        targets = {t.key: t for t in compare.targets(state, first)}
+        mine = [e for e in listed if e.data["questioned"] == first]
+        parts.append(f"<p><strong>{_text(compare.DISCIPLINES[q[-1].data['kind']].name)} comparison:"
+                     f" {_text(q[-1].data['item'])}</strong></p>")
+        for e in q:
+            parts += [_typed(e.data["text"]), _p(described(e, review))]
+        lists = {targets[e.data["target"]].entry.sequence: targets[e.data["target"]].entry for e in mine}
+        parts += [_p(list_source(e, review)) for e in lists.values() if e.kind == compare.CANDIDATES]
+        parts.append(_table(("compared with", "by", "outcome", "note"),
+                            [(target_name(targets[e.data["target"]], review), *outcome(e, review))
+                             for e in mine], COMPARED))
+    return "".join(parts)
+
+
+def _persons(review):
+    """The case codes and their roles. The Lab screen shows the examiners the codes only."""
+    people = review.lab.current(compare.PERSON)
+    return _lead("Persons, by case code:") + _table(
+        ("case code", "role", "entry"),
+        [(e.data["code"], e.data["role"], e.sequence) for e in people], PERSONS) if people else ""
+
+
 def _lab_result(review, result, beside):
     """Every version of a result that was released, and nothing of a newer one."""
     state, parts = review.lab, []
@@ -569,7 +603,8 @@ def _lab_result(review, result, beside):
         parts.append(
             f"<p><strong>Version {number}: {_text(label)}</strong></p>"
             + _typed(version.data["text"])
-            + _form(review, version, last) + _reruns(review, version)
+            + _form(review, version) + _reruns(review, version)
+            + _compared(review, version)
             + _p(f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}. Entry"
                  f" {version.sequence}. {lab.AS_TYPED}")
             + (_p(said) if (said := statement(version, review)) else "")
@@ -607,6 +642,11 @@ def _lab_exhibit(review, exhibit):
         f"Submitted: {'; '.join(sent) or lab.NOT_RECORDED}",
         f"Receiving desk: {'; '.join(desk) or lab.NOT_RECORDED}",
         f"Examiner: {'; '.join(given) or lab.NOT_RECORDED}"])]
+    told = {e.data["questioned"] for r in out for v, _, _ in state.releases(r)
+            for e in compare.covered(state, v)}
+    if waiting := sum(state.first(q).sequence not in told for q in compare.items(state, exhibit.id)):
+        parts.append(_p(f"{_count(waiting, 'comparison record', 'comparison records')} on this exhibit"
+                        f" {'is' if waiting == 1 else 'are'} not released, so not shown."))
     if not out:
         return "".join(parts) + f"<p><strong>{NOT_RELEASED}</strong></p>"
     parts += [_lab_result(review, r, flags_beside(exhibit)) for r in out]
@@ -627,7 +667,7 @@ def _lab(review):
             + _p("Only results and notes that were released are shown. The notes on an exhibit are"
                  " released with its result, as they stood then.")
             + (_p("Questions with no exhibit chosen:") + _bullets(loose) if loose else "")
-            + "".join(_lab_exhibit(review, e) for e in _held(review)))
+            + _persons(review) + "".join(_lab_exhibit(review, e) for e in _held(review)))
 
 
 def _custody(review, failed):

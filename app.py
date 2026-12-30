@@ -13,7 +13,7 @@ import mysql.connector
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
-from caselens import (answers, cases, caseview, config, custodychecks, exhibitdemo, exhibits,
+from caselens import (answers, cases, caseview, compare, config, custodychecks, exhibitdemo, exhibits,
                       exhibitview, forms, homeview, importer, knowledge, lab, labview, letter, ollama, scene)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
@@ -1453,7 +1453,7 @@ def decision_fields(key, known, holders, old=None):
         ("reason", f"{key}_reason", "Reason", reason, choice == lab.SENT_BACK)]
 
 
-def work_fields(kind, key, known, holders, old=None):
+def work_fields(kind, key, known, holders, old=None, state=None):
     """An assignment, a note or a result: which exhibit, who, when and what was typed."""
     start = old.data if old else {}
     who = "Assigned to" if kind == lab.ASSIGNMENT else "Examined by"
@@ -1489,6 +1489,17 @@ def work_fields(kind, key, known, holders, old=None):
             st.caption("This exhibit is marked for DNA examination. With this form the result can be"
                        " released only if the examiner states this. The statement is shown with the"
                        f" examiner's name, and a correction needs it again. {lab.CANNOT_CHECK}")
+        if exhibit and state and compare.items(state, exhibit.id):
+            ready = [e.sequence for e in state.current(compare.COMPARISON)
+                     if e.data["exhibit"] == exhibit.id and compare.is_open(state, e)]
+            # The key names the entries, so an older choice does not stay when they change.
+            data["covers"] = st.multiselect(
+                "Comparison entries this result covers", ready, ready,
+                key=f"{key}_covers_{exhibit.id}_{'_'.join(map(str, ready))}",
+                format_func=lambda n: f"Entry {n}")
+            st.caption("Every outcome that both examiners have saved is offered. A result on this exhibit can"
+                       " be released only if every reference shown and every candidate has both outcomes, and"
+                       " the result lists those entries.")
     return data, needed
 
 
@@ -1591,7 +1602,7 @@ def reviewer_fields(kind, key, state, known, holders, old=None):
             st.caption(f"The examiner states: \"{lab.NOT_DNA}\". {lab.CANNOT_CHECK}")
         mismatch = kind == lab.REVIEW and picked and lab.needs_reason(picked)
         if mismatch:
-            st.caption("The hashes on this form do not match, so an approval needs a written reason.")
+            st.caption(f"{mismatch}, so an approval needs a written reason.")
         must = kind == lab.WITHDRAWAL or choice == lab.REJECTED or mismatch
         if kind != lab.RELEASE:
             reason = typed("Reason" + (" *" if must else ""), f"{key}_reason",
@@ -1612,9 +1623,146 @@ def reviewer_fields(kind, key, state, known, holders, old=None):
     return data, needed
 
 
+def item_name(state, known, entry):
+    return safe(f"{known[entry.data['exhibit']].number}, {entry.data['item']} (number {state.number(entry)})")
+
+
+def compare_fields(kind, key, state, known, holders, old=None):
+    """One entry of the comparison register. What is still hidden is not offered or named."""
+    start, names = old.data if old else {}, {known[i].number: i for i in known}
+    data, needed = {}, []
+
+    def need(field, name, value, must=True):
+        needed.append((field, f"{key}_{field}", name, value, must))
+        return value
+
+    def chosen(field, name, options, now=None):
+        return need(field, name, pick(f"{name} *", options, f"{key}_{field}", now))
+
+    left, right = st.columns(2)
+    with left:
+        if kind == compare.PERSON:
+            data["code"] = need("code", "Case code", typed(
+                "Case code *", f"{key}_code", start.get("code", ""), disabled=bool(old),
+                help="A code such as P-1. Never a name."))
+        if kind in (compare.REFERENCE, compare.QUESTIONED):
+            kinds = {d.name: i for i, d in compare.DISCIPLINES.items()}
+            data["kind"] = kinds.get(chosen("kind", "Kind of comparison", kinds, next(
+                (n for n, i in kinds.items() if i == start.get("kind")), None)))
+            data["exhibit"] = names.get(chosen("exhibit", "Exhibit", names, next(
+                (n for n, i in names.items() if i == start.get("exhibit")), None)))
+        if kind == compare.QUESTIONED:
+            data["item"] = need("item", "Name of the print or image", typed(
+                "Name of the print or image, such as Mark A *", f"{key}_item", start.get("item", "")))
+        if kind in (compare.CANDIDATES, compare.SHOWN, compare.COMPARISON):
+            offered = {item_name(state, known, e): e.sequence for e in compare.items(state)}
+            now = start and item_name(state, known, compare.item(state, start["questioned"]))
+            data["questioned"] = offered.get(chosen("questioned", "Questioned print or image",
+                                                    [now] if old else offered, now or None))
+    with right:
+        if kind == compare.PERSON:
+            data["role"] = chosen("role", "Role in the case", compare.ROLES, start.get("role"))
+        elif kind == compare.REFERENCE:
+            data["person"] = chosen("person", "Case code of the person", [
+                e.data["code"] for e in state.current(compare.PERSON)] if state else [])
+            data["authority"] = need("authority", "Authority reference", typed(
+                "Authority reference *", f"{key}_authority",
+                help="The reference of the order or consent under which the sample was taken."))
+        else:
+            data["by"] = need("decider", "By", pick_holder("By *", holders, f"{key}_decider",
+                                                           start.get("by"), (exhibits.PERSON,)))
+            data["at"], data["zone"], time_needed = lab_time(key, "Time", old)
+            needed.append(time_needed)
+    if kind == compare.QUESTIONED:
+        data["text"] = need("description", "Description", beside(f"{key}_text", st.text_area(
+            "Description *", start.get("text", ""), key=f"{key}_text",
+            help="Made-up text only. Kept exactly as typed.")))
+    if kind == compare.CANDIDATES:
+        data["source"] = need("source", "Outside system", typed("Outside system it came from *",
+                                                                f"{key}_source"))
+        data["held"] = need("held", "Where the list is held", typed("Where the list is held *",
+                                                                    f"{key}_held"))
+        data["candidates"] = need("candidates", "Candidates", beside(f"{key}_candidates", st.text_area(
+            "Candidates, one code on each line *", key=f"{key}_candidates",
+            help="Codes only. Ranks and scores are refused, and the order is shuffled.")))
+    if kind in (compare.SHOWN, compare.COMPARISON):
+        now, targets = data["questioned"] or start.get("questioned"), {}
+        if now:
+            opened = compare.shown(state, now)
+            targets = {compare.label(t).capitalize(): t.key for t in compare.targets(state, now)
+                       if (t.key == start["target"] if old
+                           else (t.key in opened) == (kind == compare.COMPARISON))}
+        # The key names the item, so a choice is never carried over to another one.
+        field = f"target_{now or 0}"
+        name = pick("Reference or candidate *", targets, f"{key}_{field}", next(iter(targets)) if old else None)
+        needed.append(("target", f"{key}_{field}", "Reference or candidate", name, True))
+        data["target"] = targets.get(name)
+    if kind == compare.COMPARISON:
+        q = compare.item(state, data["questioned"]) if data["questioned"] else None
+        discipline = compare.DISCIPLINES[q.data["kind"]] if q else None
+        one, two = st.columns(2)
+        with one:
+            data["place"] = chosen("place", "Whose outcome", [start["place"]] if old else compare.PLACES,
+                                   start.get("place"))
+        with two:
+            data["outcome"] = chosen("outcome", "Outcome", discipline.outcomes if q else (),
+                                     start.get("outcome"))
+        must = data["outcome"] == compare.INCONCLUSIVE
+        data["reason"] = need("reason", "Reason", typed("Reason" + (" *" if must else ""), f"{key}_reason",
+                                                        start.get("reason", "")), must)
+        if discipline and discipline.label:
+            st.caption(f"{discipline.label.capitalize()}.")
+    return data, needed
+
+
+def show_comparisons(log, review, known, holders, name):
+    state, seen = review.lab, review.lab.seen if review.lab else 0
+    st.subheader("Comparison register")
+    st.caption(f"{compare.NO_ALGORITHM} Made-up records and labelled placeholders only: no real prints or"
+               " faces.")
+    st.caption(f"Persons are case codes. The questioned print is described before any reference is shown."
+               f" {compare.HELP} {compare.SCREENS_ONLY}")
+    if state and any(state.current(k) for k in (compare.REFERENCE, compare.QUESTIONED)):
+        st.html(labview.comparisons_html(review))
+    items = compare.items(state) if state else []
+    actions = [(compare.PERSON, "person", "Add a person by case code", "Person added", "Add this person")]
+    if state and state.current(compare.PERSON):
+        actions.append((compare.REFERENCE, "reference", "Register a reference sample",
+                        "Reference sample registered", "Register this sample"))
+    actions.append((compare.QUESTIONED, "questioned", "Describe a questioned print or image",
+                    "Description recorded", "Record this description"))
+    if items:
+        actions.append((compare.CANDIDATES, "candidates", "Type a candidate list from an outside system",
+                        "Candidate list recorded", "Record this list"))
+        if any(t.key not in compare.shown(state, q.sequence) for q in items
+               for t in compare.targets(state, q.sequence)):
+            actions.append((compare.SHOWN, "shown", "Show a reference or a candidate", "Showing recorded",
+                            "Show it and record that"))
+        if any(compare.shown(state, q.sequence) for q in items):
+            actions.append((compare.COMPARISON, "outcome", "Record an outcome", "Outcome recorded",
+                            "Record this outcome"))
+    for kind, form, title, done, button in actions:
+        with st.expander(title):
+            if kind == compare.REFERENCE:
+                st.caption("The sample is an exhibit of its own, with its own custody chain. This entry is"
+                           " hidden here until an entry shows it. It can be taken back before that, but"
+                           " not changed.")
+            if kind == compare.QUESTIONED:
+                st.caption("The first description stays. A later change is a new entry, marked if a"
+                           " reference was shown before it.")
+            if kind == compare.COMPARISON:
+                st.caption("The examiner and the second examiner must have different names. Neither can"
+                           " review the result.")
+            key = f"lab_{form}_{seen}"
+            data, needed = compare_fields(kind, key, state, known, holders)
+            save_lab(log, key, done, review, kind, data, needed, name, button)
+
+
 def lab_fields(kind, key, known, holders, old=None, state=None):
+    if kind in compare.KINDS:
+        return compare_fields(kind, key, state, known, holders, old)
     if kind in lab.WORK:
-        return work_fields(kind, key, known, holders, old)
+        return work_fields(kind, key, known, holders, old, state)
     if kind in (lab.REVIEW, lab.RELEASE):
         return reviewer_fields(kind, key, state, known, holders, old)
     if kind == lab.EXPLANATION:
@@ -1641,7 +1789,7 @@ def save_lab(log, key, done, review, kind, data, needed, name, button, **correct
 def show_lab_correction(log, review, known, holders, name):
     state = review.lab
     counting = {e.sequence: e for kind in lab.KINDS for e in state.current(kind)
-                if not state.locked(e, {})}
+                if not (state.locked(e, {}) and state.locked(e, None))}
     with st.expander("Correct an entry"):
         st.caption("The first entry stays in the history. The correction is a new entry. A released"
                    " result stays in view, and its correction becomes a new version that needs its own"
@@ -1654,7 +1802,10 @@ def show_lab_correction(log, review, known, holders, name):
         if chosen is None:
             return
         old, key = counting[chosen], f"lab_fix_{chosen}_{state.seen}"
-        mistake = not state.locked(old, None) and st.checkbox(
+        only = state.locked(old, {})  # it can be taken back, but not changed
+        if only:
+            st.caption("This entry can only be taken back.")
+        mistake = only or not state.locked(old, None) and st.checkbox(
             "It was entered by mistake and should not count", key=f"{key}_mistake")
         data, needed = (None, []) if mistake else lab_fields(old.kind, key, known, holders, old,
                                                              state)
@@ -1714,7 +1865,7 @@ def show_examination(log, review, known, holders, name):
             (lab.RESULT, "result", "Type a result", "Result recorded", "Record this result")):
         with st.expander(title):
             key = f"lab_{form}_{seen}"
-            data, needed = work_fields(kind, key, known, holders)
+            data, needed = work_fields(kind, key, known, holders, state=state)
             save_lab(log, key, done, review, kind, data, needed, name, button)
     with st.expander("Examination forms: every field and its source"):
         for i in forms.DISCIPLINES:
@@ -1727,6 +1878,7 @@ def show_examination(log, review, known, holders, name):
         st.caption(f"Page numbers are those of the PDF. {forms.CONTROL_RULE} {forms.HASH_RULE}"
                    " No compliance is claimed.")
 
+    show_comparisons(log, review, known, holders, name)
     st.subheader("Results: review and release")
     st.caption("Role label: Reviewer. The reviewer's name must differ from everyone who was assigned"
                " to the exhibit, or who gave or typed its notes or results. CaseLens compares names"
@@ -1763,9 +1915,9 @@ def show_examination(log, review, known, holders, name):
             data, needed = reviewer_fields(kind, key, state, known, holders)
             save_lab(log, key, done, review, kind, data, needed, name, button)
     if any(map(lab.form_flags, results)):
-        with st.expander("Explain a flag on an examination form"):
+        with st.expander("Explain a flag on a form, or outcomes that differ"):
             st.caption("An explanation is a new entry. The flag stays, marked \"explanation recorded\"."
-                       " It does not make a failed control pass, or hashes match.")
+                       " It does not make a failed control pass, or hashes match, or outcomes agree.")
             key = f"lab_explain_{seen}"
             data, needed = explanation_fields(key, state, known, holders)
             save_lab(log, key, "Explanation recorded", review, lab.EXPLANATION, data, needed, name,

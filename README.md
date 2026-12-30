@@ -502,6 +502,19 @@ examination, review and release of results.
   It does not stop a release, but the reviewer cannot approve the result without a written reason.
 - **Flags on a form:** a failed control, an overdue calibration and a hash mismatch need an explanation. The explanation is
   a new entry and never clears the flag. Overdue calibration does not stop a release.
+- **Comparison register:** for questioned fingerprints. CaseLens compares nothing itself: no matching, no
+  scores and no ranking. Persons are case codes, never names. The screen shows codes only; the role
+  is in the report. A reference sample is an exhibit of its own, with an authority reference.
+  - The questioned print is described before any reference is shown. Showing one is an entry. A later
+    change is a new entry marked "after the reference was shown", and the first description stays.
+  - A candidate list from an outside system has its source and where it is held. Only codes are
+    accepted. Ranks and scores are refused, and the order is shuffled.
+  - Outcomes are identification, exclusion, inconclusive with a reason, and not compared. The examiner
+    and the second examiner have different names. Neither outcome is shown until both are saved. If they
+    differ, both stay, it is flagged, and the reviewer must give a written reason to approve.
+  - A result lists the exact entries it covers. On an exhibit with a questioned print, a release needs both
+    outcomes for every candidate and every reference that was shown. Neither examiner can review.
+  - Labelled placeholders only: no real prints. Without a login this hides things on the screens only.
 - **Review:** a second person approves one exact version of a result, or sends it back with a reason. The
   reviewer's name, and the name typed with the entry, must differ from everyone who was assigned to
   the exhibit, or who gave or typed its notes or results. Corrected entries count too, and a replaced
@@ -526,6 +539,8 @@ examination, review and release of results.
   notes that were released. Otherwise it says "results not released". A superseded or withdrawn
   version is shown and marked as such. A newer version that is not released is left out. Beside each
   released result are the open flags on its exhibit and "Identity is not verified".
+- **Comparisons** are shown only with a released result that covers them: the description of the print, the
+  source of a candidate list, and both examiners' outcomes. Others are only counted.
 - **Notes** have no release of their own. A release takes the notes on that exhibit with it, as they
   stood then. A later note waits for the next release.
 - **Examination forms** of released versions are shown in full, with the source of each field, the flags

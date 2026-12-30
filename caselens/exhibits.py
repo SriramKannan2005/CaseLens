@@ -258,6 +258,14 @@ def same_name(a, b):
     return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
 
 
+def name_now(name, state):
+    """A name as it is written now, if it was replaced since."""
+    for old in state.retired if state else ():
+        if old.replacement and same_name(old.name, name):
+            name = old.replacement
+    return name
+
+
 def _time(text, zone):
     """Stored text, or None for a time recorded as not known."""
     return None if text is None else datetime.strptime(text, TIME).replace(

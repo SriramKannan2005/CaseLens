@@ -615,10 +615,38 @@ Decided for part 3b (your rules):
 
 ### Lab examination forms, row 3: forms in the report (31 December 2026)
 - Only the form of a released version is shown, every field with its source, and "not recorded" where
-  nothing was entered. Explanations of its flags are shown as they stood at the last release or
-  withdrawal. Later ones are counted, not shown, because nobody approved them for release.
+  nothing was entered. Explanations of its flags are shown as they stood at the last
+  release. Later ones are counted, not shown, because nobody approved them for release.
 - The rerun line names controls only, as the owner asked. It is one line for each earlier version since
   the last released one. An earlier version replaced because of a hash mismatch is named on the screen,
   but not in the report.
 - The screen now also names a replaced version whose control was not recorded, so that it says no less
   than the report.
+
+### Lab examination forms, row 4: the fingerprint comparison register (31 December 2026)
+- Its entries are lab entries, so the log, the files, corrections, backup and checks are the same.
+- An outcome is hidden from everybody until both are saved, also from the examiner who saved it. There is
+  no login, so CaseLens cannot tell who is looking. It is not shown on the board, in the history, in the
+  list of entries to correct, or in a refusal, and it cannot be corrected until then. A result cannot list it.
+- A reference or a candidate list is hidden until an entry shows it, so it cannot be changed before that,
+  only taken back. After it was shown it stays. An outcome is never taken back, only corrected, and the
+  correction says that it was made after both were shown.
+- The exhibit of a reference sample can still be seen under Exhibits, like every exhibit. The rule
+  allows for that: without a login this hides things only on the screens.
+- Neither examiner can type for the other, because the name typed with an entry counts too. Whoever
+  described the print is the examiner, so not the second one.
+- A result on an exhibit with a questioned print cannot be released without the comparison entries it
+  covers. This holds whatever form it has, or another form would be a way around it. A different
+  examination belongs on an exhibit of its own, such as a lift.
+- "Every candidate needs a typed outcome" is read strictly: both examiners give one, "not compared"
+  included. A reference that was never shown needs none. A questioned print with nothing compared stops
+  the release.
+- A description changed after the approval stops the release until there is a new review. The report shows
+  descriptions, and explanations of flags, as they stood at the release, not at a later withdrawal.
+- Outcomes that differ do not block a release. As for a hash mismatch, the reviewer must give a written
+  reason. This was not in the owner's rule and is the stricter reading.
+- A code has a digit in it, so that a first name is refused. Lines with "rank", "score", "percent" or
+  "match" are refused as candidates. A number hidden inside a code cannot be noticed.
+- The order is shuffled once and kept, so the record shows what the examiner saw. The typed order is not
+  kept anywhere.
+- Roles are neutral: complainant, witness, had lawful access, person asked for a sample, not stated.

@@ -15,7 +15,7 @@ import json
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from caselens import exhibits, forms
+from caselens import compare, exhibits, forms
 from caselens.caserecord import CaseRecord, read_files
 from caselens.checklist import MAX_NAME, MAX_TEXT, plain
 from caselens.config import DATA
@@ -23,7 +23,7 @@ from caselens.custody import KNOWLEDGE_LOG
 from caselens.custodychecks import in_order
 from caselens.exhibits import (COLLECTED, HANDED_OVER, OPENED, PERSON, RESEALED, RETURNED,
                                SEALED, TIME, ZONES, State as ExhibitState, _checked_time, _optional,
-                               _time, read_exhibits, same_name)
+                               _time, name_now, read_exhibits, same_name)
 from caselens.importer import LAB_PREFIX
 from caselens.parse import OWN_EXPERIMENT
 
@@ -34,13 +34,15 @@ REVIEW, RELEASE, WITHDRAWAL = (LAB_PREFIX + n for n in ("REVIEW", "RELEASE", "WI
 EXPLANATION = LAB_PREFIX + "EXPLANATION"
 KINDS = {QUESTION: "questions", SUBMISSION: "submissions", DECISION: "decisions",
          ASSIGNMENT: "assignments", NOTE: "notes", RESULT: "results", REVIEW: "reviews",
-         RELEASE: "releases", WITHDRAWAL: "withdrawals", EXPLANATION: "explanations"}
-WORK = (ASSIGNMENT, NOTE, RESULT)  # whoever is named in one cannot review that exhibit
+         RELEASE: "releases", WITHDRAWAL: "withdrawals", EXPLANATION: "explanations",
+         **compare.KINDS}
+WORK = (ASSIGNMENT, NOTE, RESULT, *compare.WORK)  # whoever is named in one cannot review that exhibit
 ACCEPTED, SENT_BACK = "accepted", "returned to the sender"
 APPROVED, REJECTED = "approved", "sent back to the examiner"
 ROLES = {QUESTION: "Officer", SUBMISSION: "Officer", DECISION: "Receiving desk",
          ASSIGNMENT: "Examiner", NOTE: "Examiner", RESULT: "Examiner", REVIEW: "Reviewer",
-         RELEASE: "Reviewer", WITHDRAWAL: "Reviewer", EXPLANATION: "Examiner"}
+         RELEASE: "Reviewer", WITHDRAWAL: "Reviewer", EXPLANATION: "Examiner",
+         **compare.ROLE_LABELS}
 AS_TYPED = "Typed by the examiner. Not checked by CaseLens."
 RELEASED, UNRELEASED, WITHDRAWN = "released", "not released", "withdrawn"
 SUPERSEDED = "superseded, new version not yet released"
@@ -100,7 +102,8 @@ class State:
     def corrected_by(self, entry):
         return next((e for e in self.entries if e.corrects == entry.sequence), None)
 
-    def _first(self, entry):
+    def first(self, entry):
+        """The first version of an entry that was corrected."""
         while entry.corrects:
             entry = next(e for e in self.entries if e.sequence == entry.corrects)
         return entry
@@ -108,7 +111,7 @@ class State:
     def number(self, entry):
         """Its number among its kind. A correction keeps it, and it is never used again."""
         firsts = [e for e in self.entries if e.kind == entry.kind and not e.corrects]
-        return firsts.index(self._first(entry)) + 1
+        return firsts.index(self.first(entry)) + 1
 
     def current(self, kind):
         """The entries that count, each in the place of the one it corrects."""
@@ -145,7 +148,7 @@ class State:
 
     def versions(self, result):
         """Every version of a result, first to last."""
-        chain = [self._first(result)]
+        chain = [self.first(result)]
         while newer := self.corrected_by(chain[-1]):
             chain.append(newer)
         return [e for e in chain if e.data is not None]
@@ -277,8 +280,14 @@ class State:
         return max(e.sequence for v, out, back in self.releases(version) if v is version
                    for e in (out, back) if e)
 
+    def last_release(self, version):
+        """The entry of its last release. What was said about it since was not approved."""
+        return max(out.sequence for v, out, _ in self.releases(version) if v is version)
+
     def locked(self, entry, data):
         """Whether an entry can no longer be corrected in this way. data None: taken back."""
+        if entry.kind in compare.KINDS:
+            return compare.locked(self, entry, data)
         if entry.kind in (RELEASE, WITHDRAWAL):
             return True
         if entry.kind == REVIEW:
@@ -287,7 +296,7 @@ class State:
         return entry.kind == RESULT and data is None and bool(self.releases(entry))
 
     def workers(self, exhibit_id):
-        """Every name that was assigned to an exhibit, or gave or typed its notes or results.
+        """Every name that was assigned to an exhibit, or gave or typed its notes, comparisons or results.
 
         Entries that were corrected count too, or a correction could make room for a review.
         """
@@ -343,14 +352,6 @@ def trip_back(exhibit, decision):
                       else e.sequence > decision.sequence)), None)
 
 
-def name_now(name, state):
-    """A name as it is written now, if it was replaced since."""
-    for old in state.retired if state else ():
-        if old.replacement and same_name(old.name, name):
-            name = old.replacement
-    return name
-
-
 def named(name, state):
     """A registered name as it was entered, with the one it was replaced with, if any."""
     now = name_now(name, state)
@@ -364,14 +365,16 @@ def second_person(name, exhibit_id, state, held):
 
 
 def form_flags(version):
-    """{field name: words} for what needs an explanation on the form of a result."""
+    """{name: words} for what needs an explanation: on the form of a result, or outcomes that differ."""
     form = version.data.get("form")  # results from before there were forms have none
-    return forms.flags(form, examined_on(version)) if form else {}
+    return (forms.flags(form, examined_on(version)) if form else {}) | version.data.get("differ", {})
 
 
 def needs_reason(version):
-    """Whether an approval needs a written reason: the hashes on the form do not match."""
-    return bool((form := version.data.get("form")) and forms.mismatches(form))
+    """Why an approval needs a written reason, or "": hashes or outcomes that do not agree."""
+    if (form := version.data.get("form")) and forms.mismatches(form):
+        return "The hashes on this form do not match"
+    return "Two outcomes that this result covers differ" if version.data.get("differ") else ""
 
 
 def examined_on(version):
@@ -389,6 +392,7 @@ def blocked(state, held, version):
     elif not all(second_person(n, exhibit, state, held)
                  for n in (approval.data["by"], approval.actor)):
         missing.append(NOT_SECOND)
+    missing += compare.unseen(state, exhibit, approval)
     form = version.data.get("form")
     if form:
         missing += forms.blocking(form)
@@ -397,7 +401,7 @@ def blocked(state, held, version):
             missing.append(NO_FORM)
         elif form["definition"]["id"] != DNA and not version.data.get("not_dna"):
             missing.append(NOT_SAID)
-    return missing
+    return missing + compare.missing(state, version)
 
 
 def _marked_dna(state, exhibit_id):
@@ -466,7 +470,7 @@ def _note(data, state, _, old, __):
             "text": forms.as_typed(data["text"], "the note", MAX_RESULT)}
 
 
-def _result(data, state, _, old, __):
+def _result(data, state, lab, old, _):
     made = {**_work(data, state, old, "who examined it", "result"),
             "text": forms.as_typed(data["text"], "the result", MAX_RESULT)}
     given, before = data.get("form"), old and old.data.get("form")
@@ -479,6 +483,8 @@ def _result(data, state, _, old, __):
             raise ValueError(f"\"{NOT_DNA}\" is only for a result with another form, on an exhibit that"
                              " is marked for DNA examination")
         made["not_dna"] = True
+    if covers := compare.checked_covers(data.get("covers") or [], made["exhibit"], lab):
+        made |= {"covers": covers, "differ": compare.disagreements(lab, covers)}
     return made
 
 
@@ -567,7 +573,8 @@ def _withdrawal(data, state, lab, _, actor):
 
 CHECKED = {QUESTION: _question, SUBMISSION: _submission, DECISION: _decision,
            ASSIGNMENT: _assignment, NOTE: _note, RESULT: _result, REVIEW: _review,
-           RELEASE: _release, WITHDRAWAL: _withdrawal, EXPLANATION: _explanation}
+           RELEASE: _release, WITHDRAWAL: _withdrawal, EXPLANATION: _explanation,
+           **compare.CHECKED}
 
 
 class Lab(CaseRecord):
@@ -596,6 +603,8 @@ class Lab(CaseRecord):
                 raise ValueError(f"entry {corrects} cannot be corrected here")
             old = next((e for e in state.entries if e.sequence == corrects), None)
             if old and state.locked(old, data):
+                if kind in compare.KINDS:
+                    raise ValueError(f"entry {corrects} {compare.STAYS}")
                 raise ValueError(f"entry {corrects} belongs to a released result, so it stays as it"
                                  " is. Correct the result, which makes a new version, or withdraw it")
             if data is not None:

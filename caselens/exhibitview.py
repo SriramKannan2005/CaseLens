@@ -72,6 +72,11 @@ TO_DO = {
 
 # How a refusal starts, and the field it is about. The longer ones come first.
 MESSAGES = (
+    ("the name of the print", "item"), ("the case code", "code"), ("role:", "role"),
+    ("person:", "person"), ("kind:", "kind"), ("the authority", "authority"), ("questioned:", "questioned"),
+    ("candidates:", "candidates"), ("the source of the list", "source"), ("where the list", "held"),
+    ("target:", "target"), ("place:", "place"), ("outcome:", "outcome"), ("the examiner and", "decider"),
+    ("who typed the list", "decider"), ("who looked at it", "decider"), ("who compared", "decider"),
     ("exhibit number", "number"), ("the exhibit number", "number"),
     ("choose an exhibit type", "type"), ("taken from:", "taken_from"), ("the description", "description"),
     ("where it was collected", "place"), ("time collected", "at"), ("time of the event", "at"),
