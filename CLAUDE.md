@@ -22,8 +22,9 @@ Then, in stages (approved 30 December 2026), each stopping for the owner's revie
 4. Approved 30 December 2026, in this order, each stopping for the owner's review:
    a. Report with exhibits, flags and explanations (built).
    b. Image checks through ForensiX. Do not start until the owner confirms that the team agrees. D:\forensix_ai stays read-only. It runs from a copy in D:\forensix_run, outside Git, without .env or keys, as a separate process in its own Python environment. Detection only: no cloud calls. CaseLens must work without it.
+   Before c: custody rules from court directions (approved 30 December 2026): receiver confirmation of each handover, the 48-hour check, and the check on opening while held. See Rules.
    c. Video: container facts, repeated or missing frames, time jumps, bookmarks, frame extraction logged in custody.
-   d. Picture checks on video, only if the owner's clips are ready by 4 January. Each check is first measured on untouched clips and on clips with planted faults. An unreliable one is "experimental" and stays out of flags and summaries. Test conditions: see "Video checks: how they are tested" in DECISIONS.md.
+   d. Picture checks on video, only if the owner's clips arrive by 15 January 2027 (the target for filming them stays 4 January). Each check is first measured on untouched clips and on clips with planted faults. An unreliable one is "experimental" and stays out of flags and summaries. Test conditions: see "Video checks: how they are tested" in DECISIONS.md.
    e. Results of b, c and d in the report.
    f. Document checks, only if there is time.
    Cut: an LLM video summary, C2PA, automatic scene changes, checking every frame.
@@ -41,6 +42,8 @@ Proposed only, do not build: LLM answers about case evidence, 3D scene, guide ag
 - Exhibits are simulated only. Custody events are never edited: a correction is a new event that names the one it corrects, and both stay visible. A time that is not known is recorded as not known, never guessed.
 - Holders and carriers are picked from people and places registered in the case, with made-up names. Transit is not flagged only if a carrier is named, the named recipient gives the receipt, the seal matches and it is within the transit limit the user set. With no limit, show the time without a flag. Without a carrier, keep the flag.
 - Custody checks are fixed rules. Each flag names the events behind it and asks for an explanation. It never says or suggests tampering, and never blames a person. An explanation is a new custody event with name and time; the flag stays, marked "explanation recorded", and an explanation never clears it. Late arrival at the lab and time in transit are checked only against limits the user sets; never suggest one. One exception, approved by the owner on 30 December 2026: 48 hours from collection to the FSL, for an exhibit marked "for DNA examination", from 2025 INSC 845, paragraph 44, direction 2. A recorded reason does not remove that flag.
+- Court directions (2025 INSC 845, paragraph 44): the marks are set by a person, never guessed. "Held pending trial or appeal" is offered only for an exhibit marked "for DNA examination". After it, opening or resealing without a court permission reference is flagged; earlier lab work never is. Samples collected before 15 July 2025, the judgment date, get neither flag, and the screen says why. The 48-hour flag asks for the case diary reference; a typed explanation is not the case diary, and the screen says so.
+- Receiver confirmation of a handover is a name and a time. Never call it a signature. A missing one is shown as "not recorded" and is not a flag; the report summary counts them beside the flags.
 - Scene items start NOT MARKED. Corrections are new entries, never edits.
 - Run on 127.0.0.1 only; no access from phones or other computers until there is a login.
 - Report own experiment results separately from simulated ones; never pool them.

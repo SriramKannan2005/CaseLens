@@ -450,3 +450,18 @@ Decided for part 3b (your rules):
 - "Never suggest a limit" has one exception: 48 hours from collection to the FSL, for an exhibit
   marked "for DNA examination". It comes from Kattavellai @ Devakar v State of Tamil Nadu, 2025 INSC
   845, paragraph 44, direction 2. It is not built yet. CaseLens claims no legal compliance.
+- The target for filming the 10 clips stays 4 January 2027. Picture checks may use clips that arrive
+  by 15 January 2027.
+
+## Custody rules from court directions (30 December 2026, owner's decisions)
+- They are built before the video module. The source is Kattavellai @ Devakar v State of Tamil Nadu,
+  2025 INSC 845, 15 July 2025, paragraph 44, read in the copy on the Andhra Pradesh High Court's
+  site. That copy was not compared with the Supreme Court's own file.
+- Direction 3 is about DNA samples, so "held pending trial or appeal" is offered only for an exhibit
+  marked "for DNA examination".
+- Samples collected before 15 July 2025 in India get neither flag, because the directions apply
+  "henceforth". The screen and the report say so.
+- The reason for a delay belongs in the case diary. CaseLens asks for its reference and cannot look
+  in the diary. A typed explanation does not stand in for it.
+- A missing receiver confirmation is shown and counted, but is not a flag.
+- These are checks on what was recorded. They do not show compliance with the judgment.
