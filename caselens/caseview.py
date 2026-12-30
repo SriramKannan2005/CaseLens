@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from caselens import answers, cases
+from caselens import answers, cases, lab
 from caselens import contradictions as pairs
 from caselens.contradictions import NONE
 from caselens.exhibitview import AMBER, esc, icon_rule
@@ -24,9 +24,10 @@ from caselens.scene import COLLECTED, NOT_MARKED
 from caselens.suggest import HEADING
 
 OVERVIEW, SCENE, EXHIBITS, EVIDENCE = "Overview", "Scene", "Exhibits", "Evidence"
+LAB = "Lab"
 TIMELINE, CONFLICTS, SPEED = "Timeline", "Conflicts", "Speed check"
 REPORT, CUSTODY = "Report", "Custody log"
-STEPS = (SCENE, EXHIBITS, EVIDENCE, TIMELINE, CONFLICTS, SPEED, REPORT, CUSTODY)
+STEPS = (SCENE, EXHIBITS, LAB, EVIDENCE, TIMELINE, CONFLICTS, SPEED, REPORT, CUSTODY)
 
 # A step's state. "explain" is the only amber one: a flag without an explanation.
 DONE, ATTENTION, EXPLAIN, NOT_STARTED = "done", "attention", "explain", "not_started"
@@ -59,7 +60,7 @@ def _step_rules():
     for state, (icon, colour, back, line) in looks.items():
         mask = icon_rule(icon, HOME_ICONS[icon]).split("{", 1)[1]
         rules.append(f'[class*="st-key-step_{state}_"] button::before {{ content: ""; position: absolute;'
-                     f" right: .2rem; top: .2rem; width: .95rem; height: .95rem; background: {colour};"
+                     f" right: .15rem; top: .15rem; width: .8rem; height: .8rem; background: {colour};"
                      f"{mask}"
                      f'[class*="st-key-step_{state}_"] button {{ background: {back}; color: {colour};'
                      f" border: 1px solid {line}; border-top: 5px solid {line}; }}\n"
@@ -96,7 +97,7 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .st-key-steps {{ gap: .35rem; }}
 .st-key-steps [data-testid="stHorizontalBlock"] {{ gap: .4rem; }}
 .st-key-steps button {{ min-height: 3.9rem; padding: .25rem .3rem; position: relative; }}
-.st-key-steps button p {{ font-weight: 600; font-size: .95rem; line-height: 1.2; white-space: normal; }}
+.st-key-steps button p {{ font-weight: 600; font-size: .88rem; line-height: 1.2; white-space: normal; }}
 .st-key-steps button p span {{ display: block; font-weight: 400; font-size: .8rem !important; }}
 .st-key-steps button:hover {{ box-shadow: 0 0 0 2px {BLUE[0]}; }}
 {_step_rules()}{HELD}
@@ -235,6 +236,7 @@ def steps(review):
             put(EXHIBITS, ATTENTION, f"{_count(missing, 'diary reference')} missing")
         else:
             put(EXHIBITS, DONE, _count(len(held), "exhibit"))
+        put(LAB, *_lab_step(review.lab))
         counts = Counter(f.label for f in review.findings)
         look = sum(n for label, n in counts.items() if label != NONE)
         for name in (TIMELINE, CONFLICTS):
@@ -253,7 +255,7 @@ def steps(review):
     else:
         put(SPEED, UNUSED, "No speed claim")
     built = [n for n, e in enumerate(review.custody) if e.action == REPORT_ACTION]
-    if not (review.imported or review.scene or review.exhibits):
+    if not (review.imported or review.entered_here):
         put(REPORT, WAITING, "Nothing to report")
     elif not built:
         put(REPORT, NOT_STARTED, "Not built yet")
@@ -263,6 +265,22 @@ def steps(review):
         put(REPORT, DONE, "Built")
     put(CUSTODY, *((DONE, cases.PASSED) if review.custody else (WAITING, "Nothing recorded")))
     return [made[name] for name in STEPS]
+
+
+def _lab_step(record):
+    """Not used is not open: many cases have no lab work. Nothing here holds up another step."""
+    if record is None:
+        return UNUSED, "Not used"
+    sent = {i for e in record.current(lab.SUBMISSION) for i in e.data["exhibits"]}
+    sent |= {e.data["exhibit"] for e in record.current(lab.DECISION)}
+    if not sent:
+        return ATTENTION, "Not submitted"
+    choices = [d and d.data["choice"] for d in map(record.standing_decision, sent)]
+    if None in choices:
+        return ATTENTION, f"{choices.count(None)} to check in"
+    if back := choices.count(lab.SENT_BACK):
+        return ATTENTION, f"{back} sent back"
+    return DONE, f"{len(choices)} accepted"
 
 
 def next_step(made, here):
@@ -457,6 +475,10 @@ WORDS = {"INGEST": "Evidence file recorded", "IMPORT_COMPLETE": "Import finished
          "EXHIBIT_EXPLAIN": "Explanation recorded",
          "EXHIBIT_MARK": "Exhibit marked for DNA examination, or not",
          "EXHIBIT_CONFIRM": "Receiver confirmation recorded",
+         "LAB_QUESTION": "Question to the lab recorded",
+         "LAB_SUBMISSION": "Submission to the lab recorded",
+         "LAB_DECISION": "Exhibit accepted or returned by the lab",
+         "LETTER": "Draft forwarding letter built",
          "SCENE_LIST": "Scene checklist recorded", "SCENE_MARK": "Scene item marked",
          "SCENE_PHOTO": "Staged photo recorded", "SCENE_PHOTO_WITHDRAW": "Staged photo withdrawn",
          "KB_APPROVE": "Document approved", "KB_ANSWER": "Answer recorded",

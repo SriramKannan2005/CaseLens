@@ -1,4 +1,5 @@
 """A made-up case with four exhibits: one with a clean record, three with planted gaps.
+It also has made-up questions to the lab, two submissions and the desk's decisions.
 
 Everything is entered through the same code as on the screen, so every flag is
 worked out from the entries. Nobody and nothing in it is real.
@@ -7,7 +8,7 @@ worked out from the entries. Nobody and nothing in it is real.
 import uuid
 from datetime import datetime, timedelta
 
-from caselens import importer
+from caselens import importer, lab
 from caselens.custody import CustodyLog
 from caselens.custodychecks import check
 from caselens.exhibits import (HANDED_OVER, HELD, LAB_LIMIT, OPENED, PERSON, PLACE, RECEIVED, RESEALED,
@@ -67,6 +68,24 @@ CONFIRMED = {  # which handover of the exhibit, who confirmed it, and when
     "EX-4": ((1, ANALYST, "2026-12-09 14:40"),)}
 
 
+# The lab record. EX-3 has no question, and its trip back is not recorded.
+QUESTIONS = (("Which files were deleted from this phone in the last week?", ("EX-1",)),
+             ("Is this stain blood, and can a DNA profile be made from it?", ("EX-2", "EX-4")))
+SUBMISSIONS = (  # time, exhibits, what was filled in, enclosures; the memo number is left out once
+    ("2026-12-08 08:00", ("EX-1", "EX-3"),
+     dict(laboratory="Example Forensic Science Laboratory", case_ref="Made-up FIR 14",
+          station="Example Road", officer=COLLECTOR), (0, 1, 2)),
+    ("2026-12-09 06:00", ("EX-2", "EX-4"),
+     dict(laboratory="Example Forensic Science Laboratory", memo="Made-up memo 7",
+          case_ref="Made-up FIR 14", station="Example Road", officer=COLLECTOR,
+          authority="Station head T"), (0, 1, 2, 7)))
+DECISIONS = (("EX-1", lab.ACCEPTED, "2026-12-08 09:30", ""),
+             ("EX-3", lab.SENT_BACK, "2026-12-08 10:30",
+              "The seal number on the box, S-3007, is not the one recorded, S-3001"),
+             ("EX-2", lab.ACCEPTED, "2026-12-09 10:00", ""),
+             ("EX-4", lab.ACCEPTED, "2026-12-09 15:00", ""))
+
+
 def load_exhibit_demo(conn, log_conn, actor=ACTOR):
     """Enter the made-up exhibits under a new case id, and return that id."""
     case_id = f"exhibits-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
@@ -116,3 +135,26 @@ def add_exhibits(conn, log, case_dir, actor=ACTOR, days_later=0):
             book.explain(latest().id, check(latest())[0], "Made-up explanation for this demo: the"
                          " store desk was closed, and the bag stayed in a locked car", actor,
                          latest().seen)
+    add_lab(conn, log, case_dir, actor, moved)
+
+
+def add_lab(conn, log, case_dir, actor, moved):
+    """Enter the made-up lab record. moved: gives a time as this case has it."""
+    desk, review, seen = lab.Lab(log), load_review(conn, log, case_dir), 0
+
+    def enter(kind, data):
+        nonlocal seen
+        if "at" in data:
+            data = {**data, "at": moved(data["at"]), "zone": "Asia/Kolkata"}
+        seen = desk.record(review, kind, data, actor, seen, True)  # checks the log again
+
+    ids = {e.number: e.id for e in Exhibits(log).read().exhibits}
+    for text, about in QUESTIONS:
+        enter(lab.QUESTION, {"text": text, "exhibits": [ids[n] for n in about]})
+    for at, sent, given, enclosed in SUBMISSIONS:
+        enter(lab.SUBMISSION, {**dict.fromkeys(lab.LETTER_FIELDS, ""), **given, "at": at,
+                               "exhibits": [ids[n] for n in sent],
+                               "enclosures": [lab.ENCLOSURES[i] for i in enclosed]})
+    for number, choice, at, reason in DECISIONS:
+        enter(lab.DECISION, {"exhibit": ids[number], "choice": choice, "by": ANALYST, "at": at,
+                             "reason": reason})

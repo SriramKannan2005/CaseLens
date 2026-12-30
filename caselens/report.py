@@ -203,6 +203,10 @@ def _advice(suggestions):
     return _p(HEADING) + _bullets(f"{s.what} Why: {s.why}" for s in suggestions)
 
 
+def _count(number, one, many):
+    return f"{number} {one if number == 1 else many}"
+
+
 def _verdict(review):
     """What passed, with the number of flags that still need explanation beside it."""
     beside = open_flags(review).upper()
@@ -233,6 +237,10 @@ def _summary(review, speeds, problems):
     rows = [(f"{f.label} pairs" if f.label in (HARD, SOFT, GAP) else f.label, f.value, f.note)
             for f in overview(review)[:-1]]
     rows += _exhibit_counts(review)
+    if review.lab:
+        rows.append(("Lab record", _count(len(review.lab.entries), "entry", "entries"),
+                     "Questions, submissions and decisions of the receiving desk. They are listed in"
+                     " the custody log, and this report does not show what they say yet."))
     if review.imported:
         rows.append(("Speed results", f"{len(speeds)} recorded" if review.case.speed_check
                      else "No claim", "; ".join(entry.action for entry, _ in speeds)))
@@ -541,7 +549,7 @@ def build_report(conn, log, case_dir, actor):
     """
     review = load_review(conn, log, case_dir)
     log_damaged = bool(log.inspect()[1])
-    if (not log_damaged and review.scene is None and review.exhibits is None
+    if (not log_damaged and not review.entered_here
             and not any(e.action == INGEST for e in review.custody)):
         raise ValueError(f"nothing has been imported for case {log.case_id}")
     problems, speeds = list(review.problems), []

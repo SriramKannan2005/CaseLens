@@ -13,7 +13,7 @@ import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
 from caselens import (answers, cases, caseview, config, custodychecks, exhibitdemo, exhibits,
-                      exhibitview, homeview, importer, knowledge, ollama, scene)
+                      exhibitview, homeview, importer, knowledge, lab, labview, letter, ollama, scene)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -49,7 +49,7 @@ div:has(> .st-key-data_label), .st-key-data_label {
 [data-testid="stCaptionContainer"] { color: #44575F; opacity: 1; }
 [data-testid="stCaptionContainer"] p { color: #44575F; }
 .st-key-data_label p { color: #16252C; }
-""" + exhibitview.STYLE + homeview.STYLE + caseview.STYLE + "</style>"
+""" + exhibitview.STYLE + homeview.STYLE + caseview.STYLE + labview.STYLE + "</style>"
 CLIP_ONLY = "This case holds only a speed clip, so there are no events."
 
 
@@ -488,7 +488,7 @@ def show_report(conn, log, case_dir, review):
     st.html(caseview.head_html("open", "report", "Report",
                                "A PDF of this case. You see it here first, then you can download"
                                " it."))
-    if not (review.imported or review.scene or review.exhibits or review.problems):
+    if not (review.imported or review.entered_here or review.problems):
         st.html(caseview.empty_html(
             "open", "report", "There is nothing to report yet.",
             "Record the scene, add an exhibit or import evidence first. The steps above lead there."))
@@ -519,17 +519,22 @@ def show_report(conn, log, case_dir, review):
         st.warning("CHECKS FAILED: this report has no findings.")
     if not made.recorded:
         st.warning("NOT RECORDED: the custody log is damaged.")
-    with st.container(border=True, key="report_panel"):
+    show_pdf("report", made, file_name(log.case_id, made))
+
+
+def show_pdf(what, made, name):
+    """The pages, then the download of the same bytes above them."""
+    with st.container(border=True, key=f"{what}_panel"):
         above = st.container()  # filled only once the pages are shown
         try:
-            st.pdf(made.data, height=REPORT_HEIGHT, key="report_pages",
-                   alt="Preview of the report")
+            st.pdf(made.data, height=REPORT_HEIGHT, key=f"{what}_pages",
+                   alt=f"Preview of the {what}")
         except StreamlitAPIException as error:
-            st.error("The report cannot be shown, so it is not offered for download.")
+            st.error(f"The {what} cannot be shown, so it is not offered for download.")
             st.text(safe(error))
             return
-        above.download_button("Download this PDF", made.data, file_name(log.case_id, made),
-                              "application/pdf", key="download_report", on_click="ignore")
+        above.download_button("Download this PDF", made.data, name,
+                              "application/pdf", key=f"download_{what}", on_click="ignore")
         with above.expander("Details"):
             st.caption(f"SHA-256 {made.sha256}. {HASH_COVERS}")
 
@@ -900,17 +905,18 @@ def beside(key, value):
     return value
 
 
-def save(form, done, needed, book, action, *args):
+def save(form, done, needed, book, action, *args, note="exhibit_saved"):
     """Run a change to an exhibit. Say what was saved, or put each error beside its field.
 
     needed: (field, its key, its label, its value, whether it must be filled in)
+    note: where the confirmation is kept for the screen that shows it
     """
     keys = {field: (key, label, value) for field, key, label, value, _ in needed}
     wrong = {key: (value, "Give a date and time, or say that it is not known." if field == "at"
                    else "Tick this to confirm." if field == "simulated"
                    else "Fill in this field.")
              for field, key, _, value, must in needed
-             if must and (value in ("", False) or isinstance(value, str) and not value.strip())}
+             if must and (value in ("", False, []) or isinstance(value, str) and not value.strip())}
     names = [label for _, key, label, _, _ in needed if key in wrong]
     message = f"Fill in: {', '.join(names)}." if names else ""
     if not wrong:
@@ -925,7 +931,7 @@ def save(form, done, needed, book, action, *args):
         else:
             number = len(book.log.inspect()[0])
             text = f"{done}. Saved as custody log entry {number}."
-            st.session_state["exhibit_saved"] = text
+            st.session_state[note] = text
             st.session_state["form_error"] = None
             st.session_state["field_errors"] = {}
             if done == "Exhibit added":
@@ -1378,6 +1384,211 @@ def show_exhibits(log, review):
     show_register(book, review, holders, name)
 
 
+def question_fields(key, known, old=None):
+    """What was asked, and about which exhibits: the data, and what save() needs."""
+    start = old.data if old else {"text": "", "exhibits": []}
+    text = beside(f"{key}_question", st.text_area("Question to the lab *", start["text"],
+                                                  key=f"{key}_question"))
+    about = beside(f"{key}_exhibits", st.multiselect(
+        "Exhibits it is about", list(known), start["exhibits"], key=f"{key}_exhibits",
+        format_func=lambda i: safe(known[i].number),
+        help="You can leave this empty and add the exhibits later with a correction."))
+    return {"text": text, "exhibits": about}, [
+        ("question", f"{key}_question", "Question to the lab", text, True),
+        ("exhibits", f"{key}_exhibits", "Exhibits it is about", about, False)]
+
+
+def lab_time(key, label, old):
+    zone = old.data["zone"] if old else st.selectbox("Time zone", exhibits.ZONES,
+                                                     key=f"{key}_zone")
+    at = typed_time(key, label, zone, old and old.at, not (old and old.at is None))
+    return at, zone, ("at", f"{key}_at", label, at, True)
+
+
+def submission_fields(key, known, old=None):
+    start = old.data if old else {}
+    left, right = st.columns(2)
+    with left, group("What was submitted, and when"):
+        sent = beside(f"{key}_exhibits", st.multiselect(
+            "Exhibits *", list(known), start.get("exhibits", []), key=f"{key}_exhibits",
+            format_func=lambda i: safe(known[i].number)))
+        at, zone, time_needed = lab_time(key, "Time of the submission", old)
+        enclosures = st.multiselect("Enclosures that are attached", lab.ENCLOSURES,
+                                    start.get("enclosures", []), key=f"{key}_enclosures")
+    with right, group("For the letter"):
+        st.caption("Made-up names and references only. What you leave empty reads \"not recorded\".")
+        given = {name: typed(label, f"{key}_{name}", start.get(name, ""))
+                 for name, label in lab.LETTER_FIELDS.items()}
+    return {**given, "exhibits": sent, "at": at, "zone": zone, "enclosures": enclosures}, [
+        ("exhibits", f"{key}_exhibits", "Exhibits", sent, True), time_needed]
+
+
+def decision_fields(key, known, holders, old=None):
+    start = old.data if old else {}
+    choices = (lab.ACCEPTED, lab.SENT_BACK)
+    left, right = st.columns(2)
+    with left, group("What the desk decided"):
+        names = {known[i].number: i for i in known}
+        first = next((n for n, i in names.items() if i == start.get("exhibit")), None)
+        number = pick("Exhibit *", names, f"{key}_exhibit", first)
+        choice = beside(f"{key}_choice", st.radio(
+            "Decision *", choices, choices.index(start["choice"]) if old else None,
+            key=f"{key}_choice", format_func=str.capitalize) or "")
+        reason = typed("Reason" + (" *" if choice == lab.SENT_BACK else ""), f"{key}_reason",
+                       start.get("reason", ""))
+    with right, group("Who and when"):
+        by = pick_holder("Decided by *", holders, f"{key}_decider", start.get("by"),
+                         (exhibits.PERSON,))
+        at, zone, time_needed = lab_time(key, "Time of the decision", old)
+    return {"exhibit": names.get(number), "choice": choice, "by": by, "at": at, "zone": zone,
+            "reason": reason}, [
+        ("exhibit", f"{key}_exhibit", "Exhibit", number, True),
+        ("choice", f"{key}_choice", "Decision", choice, True),
+        ("decider", f"{key}_decider", "Decided by", by, True), time_needed,
+        ("reason", f"{key}_reason", "Reason", reason, choice == lab.SENT_BACK)]
+
+
+def lab_fields(kind, key, known, holders, old=None):
+    if kind == lab.QUESTION:
+        return question_fields(key, known, old)
+    if kind == lab.SUBMISSION:
+        return submission_fields(key, known, old)
+    return decision_fields(key, known, holders, old)
+
+
+def save_lab(log, key, done, review, kind, data, needed, name, button, **correction):
+    """The end of each lab form: the tick, the button, and why it was refused."""
+    book, seen = lab.Lab(log), review.lab.seen if review.lab else 0
+    simulated = ticked("This is made up for a simulated case", f"{key}_simulated")
+    if st.button(button, key=f"{key.rsplit('_', 1)[0]}_save", type="primary"):
+        save(key, done, [*needed, ("simulated", f"{key}_simulated", "This is made up", simulated,
+                                   True), ("by", "lab_by", "Your name", name, True)],
+             book, lambda: book.record(review, kind, data, name, seen, simulated, **correction),
+             note="lab_saved")
+    form_end(key, "Not recorded")
+
+
+def show_lab_correction(log, review, known, holders, name):
+    state = review.lab
+    counting = {e.sequence: e for kind in lab.KINDS for e in state.current(kind)}
+    with st.expander("Correct an entry"):
+        st.caption("The first entry stays in the history. The correction is a new entry.")
+        chosen = st.selectbox(
+            "Entry to correct", list(counting), index=None, key=f"lab_which_{state.seen}",
+            format_func=lambda n: safe(f"Entry {n}: {labview.NAMES[counting[n].kind]}"
+                                       f" {state.number(counting[n])}, "
+                                       f"{labview.words(counting[n], review)}"[:140]))
+        if chosen is None:
+            return
+        old, key = counting[chosen], f"lab_fix_{chosen}_{state.seen}"
+        mistake = st.checkbox("It was entered by mistake and should not count",
+                              key=f"{key}_mistake")
+        data, needed = (None, []) if mistake else lab_fields(old.kind, key, known, holders, old)
+        why = typed("Why this is corrected *", f"{key}_why")
+        save_lab(log, key, "Correction recorded", review, old.kind, data,
+                 [*needed, ("why", f"{key}_why", "Why this is corrected", why, True)], name,
+                 "Record this correction", corrects=chosen, why=why)
+
+
+def show_letter(conn, log, case_dir, review, name):
+    sent = {e.sequence: e for e in review.lab.current(lab.SUBMISSION)} if review.lab else {}
+    st.subheader("Draft forwarding letter")
+    st.caption(letter.SOURCE)
+    if not sent:
+        st.html(caseview.empty_html("exhibits", "report", "No submission is recorded yet.",
+                                    "Record one above, then build its draft letter here."))
+        return
+    chosen = st.selectbox("Submission", list(sent), len(sent) - 1, key="letter_of",
+                          format_func=lambda n: safe(
+                              f"Submission {review.lab.number(sent[n])}: "
+                              + labview.numbers(sent[n].data["exhibits"], list(
+                                  review.exhibits.exhibits))))
+
+    def state():
+        return log.case_id, case_dir, review.custody[-1].entry_hash
+
+    if st.button("Build draft letter", key="build_letter", type="primary"):
+        st.session_state.pop("letter", None)
+        try:
+            with st.spinner("Checking everything again, then making the PDF"):
+                made = letter.build_letter(conn, log, case_dir, chosen, name)
+        except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
+            st.error("No letter was built.")
+            st.text(safe(error))
+        else:
+            review.custody = log.inspect()[0]  # include the LETTER entry
+            st.session_state["letter"] = (state(), made)
+            st.rerun()
+    offered = st.session_state.get("letter")
+    if offered and offered[0] == state():
+        show_pdf("letter", offered[1], letter.file_name(log.case_id, offered[1]))
+    else:
+        st.caption("The pages appear here before they can be downloaded. Each draft is recorded in"
+                   " the custody log.")
+
+
+def show_lab(conn, log, case_dir, review):
+    st.html(caseview.head_html("exhibits", "custody", "Lab",
+                               "What was asked, what was submitted, and what the receiving desk"
+                               " decided." + made_up(review, "requests")))
+    if review.problems and not review.empty:
+        st.html(caseview.withheld_html())
+        return
+    if review.data_label == OWN_EXPERIMENT:
+        st.html(caseview.empty_html("exhibits", "custody", "This case has no lab workflow.",
+                                    "An own experiment holds only a speed clip."))
+        return
+    place = st.empty()  # kept, so that nothing below it moves
+    if saved := st.session_state.pop("lab_saved", None):
+        place.success(saved)
+        st.toast(saved)
+    st.caption(f"{lab.NOT_VERIFIED} Steps can be entered in any order, and nothing here has to come"
+               " before a custody event. Handovers, receipts and seal checks are entered under"
+               " Exhibits. Fields marked * are needed.")
+    name = typed("Your name, recorded with each entry *", "lab_by")
+    known = {e.id: e for e in review.exhibits.exhibits} if review.exhibits else {}
+    holders = review.exhibits.holders if review.exhibits else []
+    seen = review.lab.seen if review.lab else 0
+    if known:
+        st.html(labview.board_html(review))
+    else:
+        st.html(caseview.empty_html(
+            "exhibits", "exhibits", "No exhibits yet.",
+            "You can record questions now. Add an exhibit under Exhibits before a submission."))
+
+    st.subheader("Request")
+    st.caption("Role label: Officer")
+    if review.lab and review.lab.current(lab.QUESTION):
+        st.html(labview.questions_html(review))
+    with st.expander("Add a question", expanded=not review.lab):
+        key = f"lab_ask_{seen}"
+        data, needed = question_fields(key, known)
+        save_lab(log, key, "Question recorded", review, lab.QUESTION, data, needed, name,
+                 "Record this question")
+    if known:
+        st.subheader("Submission")
+        st.caption("Role label: Officer")
+        with st.expander("Record a submission"):
+            key = f"lab_send_{seen}"
+            data, needed = submission_fields(key, known)
+            save_lab(log, key, "Submission recorded", review, lab.SUBMISSION, data, needed, name,
+                     "Record this submission")
+        show_letter(conn, log, case_dir, review, name)
+        st.subheader("Seal check: accept or return")
+        st.caption("Role label: Receiving desk. Record the seal check itself under Exhibits."
+                   " Accepting an exhibit does not clear a flag. For the trip back, record a normal"
+                   " handover.")
+        with st.expander("Record a decision"):
+            key = f"lab_decide_{seen}"
+            data, needed = decision_fields(key, known, holders)
+            save_lab(log, key, "Decision recorded", review, lab.DECISION, data, needed, name,
+                     "Record this decision")
+    if review.lab:
+        show_lab_correction(log, review, known, holders, name)
+        with st.expander("History: every entry, corrections included"):
+            st.html(labview.history_html(review))
+
+
 def row_name(row):
     return safe(row.item["text"] + (f" ({row.device})" if row.device else ""))
 
@@ -1542,6 +1753,8 @@ def show_case(conn, log, case_dir, review):
         show_scene(log, review)
     with tabs[caseview.EXHIBITS]:
         show_exhibits(log, review)
+    with tabs[caseview.LAB]:
+        show_lab(conn, log, case_dir, review)
     with tabs[caseview.EVIDENCE]:
         show_evidence(conn, log, review)
     with tabs[caseview.TIMELINE]:

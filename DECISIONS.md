@@ -488,3 +488,15 @@ Decided for part 3b (your rules):
   differ, and no compliance is claimed.
 - Page 45 also asks for exhibits within 7 days of collection. This is not a check, because CaseLens
   does not suggest limits.
+
+### Part 1: request to seal check (30 December 2026)
+- The seal number in the letter is the one recorded at the time of submission, so a letter built late
+  does not show a seal that the lab put on.
+- Decisions of the desk are ordered by their own times, not by when they were typed. A return entered
+  late does not undo a later acceptance.
+- A question can be recorded before any exhibit exists.
+- A question or submission taken back keeps its number, and the number is not used again.
+- An unused Lab step reads "Not used" and does not count as open.
+- The report gives the number of lab entries and says that it does not show them yet. That is part 3.
+- The demo has 2 questions, 2 submissions and 4 decisions. EX-3 has no question, was returned, and has
+  no trip back recorded. This changes none of the demo's 10 flags.

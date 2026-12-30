@@ -222,3 +222,10 @@ def test_the_real_pdf_has_the_label_on_every_page_and_all_of_the_exhibits(
         assert re.sub(r"\s", "", exhibit.description) in whole
         for flag in check(exhibit):
             assert re.sub(r"\s", "", flag.text) in whole
+
+
+def test_the_report_says_that_it_does_not_show_the_lab_record_yet(build, demo):
+    _, page = build()
+    assert "Lab record" in page.text and "8 entries" in page.text
+    assert "does not show what they say yet" in page.text
+    assert "Which files were deleted" not in page.text

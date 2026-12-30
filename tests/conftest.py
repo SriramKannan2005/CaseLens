@@ -2,8 +2,15 @@ import uuid
 
 import pytest
 
+from caselens import lab
 from caselens.config import load_settings
 from caselens.db import connect
+
+
+@pytest.fixture(autouse=True)
+def labs(tmp_path, monkeypatch):
+    """No test touches the real lab files."""
+    monkeypatch.setattr(lab, "LABS", tmp_path / "lab")
 
 
 @pytest.fixture(scope="session")

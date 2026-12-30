@@ -79,6 +79,9 @@ MESSAGES = (
     ("why it is marked", "mark"), ("why the mark", "mark"), ("why this", "why"),
     ("the limit must", "hours"), ("the explanation", "text"), ("the new name", "replacement"),
     ("the name to retire", "old"), ("the name", "name"), ("your name", "by"),
+    ("the question", "question"), ("exhibits:", "exhibits"), ("exhibit:", "exhibit"),
+    ("time of the submission", "at"), ("time of the decision", "at"),
+    ("choose whether to accept", "choice"), ("who decided", "decider"),
     ("choose a person or a place", "kind"), ("confirm that", "simulated"))
 
 STYLE = """

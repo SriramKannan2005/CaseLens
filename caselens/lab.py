@@ -1,0 +1,256 @@
+"""The lab workflow, first part: what was asked, what was submitted, and what the desk decided.
+
+Every entry is in the case's own custody log, with its details in a file whose hash is in
+that entry. Nothing is edited: a correction is a new entry that names the one it corrects.
+
+No step here is needed before another, and none is needed before a custody event. What
+happened can always be recorded, even out of order. Roles are labels: there is no login.
+"""
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from caselens import exhibits
+from caselens.caserecord import CaseRecord, read_files
+from caselens.checklist import MAX_NAME, MAX_TEXT, plain
+from caselens.config import DATA
+from caselens.custody import KNOWLEDGE_LOG
+from caselens.custodychecks import in_order
+from caselens.exhibits import (COLLECTED, HANDED_OVER, OPENED, PERSON, RESEALED, RETURNED,
+                               SEALED, ZONES, State as ExhibitState, _checked_time, _optional,
+                               _time, read_exhibits, same_name)
+from caselens.importer import LAB_PREFIX
+from caselens.parse import OWN_EXPERIMENT
+
+LABS = DATA / "lab"
+QUESTION, SUBMISSION, DECISION = (LAB_PREFIX + n for n in ("QUESTION", "SUBMISSION", "DECISION"))
+KINDS = {QUESTION: "questions", SUBMISSION: "submissions", DECISION: "decisions"}
+ACCEPTED, SENT_BACK = "accepted", "returned to the sender"
+ROLES = {QUESTION: "Officer", SUBMISSION: "Officer", DECISION: "Receiving desk"}
+NOT_VERIFIED = "Roles are labels. Identity is not verified."
+NO_QUESTION = "no question recorded"
+NOT_RECORDED = "not recorded"
+LETTER_FIELDS = {"laboratory": "Laboratory", "memo": "Memo number",
+                 "case_ref": "Case reference (FIR or DD entry)", "station": "Police station",
+                 "officer": "Investigating officer", "authority": "Forwarding authority"}
+# From the guidelines that letter.SOURCE names.
+ENCLOSURES = ("Copy of the FIR or DD entry", "Copy of the seizure memo", "Sample seal",
+              "Copy of the medico-legal examination, if any",
+              "Copy of the post-mortem report, in a case of death",
+              "Copy of the statements of relatives or witnesses",
+              "Copy of the medical treatment given before death, if any", "Road certificate")
+
+
+@dataclass(frozen=True)
+class Entry:
+    sequence: int  # its custody log entry
+    kind: str  # QUESTION, SUBMISSION or DECISION
+    data: dict | None  # None: the entry it corrects was made by mistake
+    actor: str
+    entered: datetime
+    corrects: int | None
+    why: str
+
+    @property
+    def at(self):
+        """The time it is about, or None if that is not known."""
+        return _time(self.data["at"], self.data["zone"]) if self.data else None
+
+
+@dataclass
+class State:
+    entries: list = field(default_factory=list)  # every one, in the order entered
+    problems: list = field(default_factory=list)  # any of these withholds the record
+
+    @property
+    def seen(self):
+        """Its latest entry, so a change made elsewhere is noticed."""
+        return self.entries[-1].sequence if self.entries else 0
+
+    def corrected_by(self, entry):
+        return next((e for e in self.entries if e.corrects == entry.sequence), None)
+
+    def _first(self, entry):
+        while entry.corrects:
+            entry = next(e for e in self.entries if e.sequence == entry.corrects)
+        return entry
+
+    def number(self, entry):
+        """Its number among its kind. A correction keeps it, and it is never used again."""
+        firsts = [e for e in self.entries if e.kind == entry.kind and not e.corrects]
+        return firsts.index(self._first(entry)) + 1
+
+    def current(self, kind):
+        """The entries that count, each in the place of the one it corrects."""
+        latest = []
+        for entry in (e for e in self.entries if e.kind == kind and not e.corrects):
+            while newer := self.corrected_by(entry):
+                entry = newer
+            if entry.data is not None:
+                latest.append(entry)
+        return latest
+
+    def standing(self, entry):
+        newer = self.corrected_by(entry)
+        return "; ".join(filter(None, (
+            f"corrects entry {entry.corrects}: {entry.why}" if entry.corrects else "",
+            f"corrected by entry {newer.sequence}" if newer else "")))
+
+    def questions(self, exhibit_id):
+        return [e for e in self.current(QUESTION) if exhibit_id in e.data["exhibits"]]
+
+    def submissions(self, exhibit_id):
+        return [e for e in self.current(SUBMISSION) if exhibit_id in e.data["exhibits"]]
+
+    def decisions(self, exhibit_id):
+        """By their times, so that one entered late takes its own place."""
+        return in_order([e for e in self.current(DECISION) if e.data["exhibit"] == exhibit_id])
+
+    def standing_decision(self, exhibit_id):
+        made = self.decisions(exhibit_id)
+        return made[-1] if made else None
+
+
+def _known(state, ids):
+    return all(any(e.id == i for e in state.exhibits) for i in ids)
+
+
+def read_lab(entries, folder):
+    """The lab record in a checked custody log, or None if there is none."""
+    entries = [e for e in entries if e.action.startswith(LAB_PREFIX)]
+    if not entries:
+        return None
+    state = State()
+
+    def apply(entry, data):
+        record = json.loads(data)
+        if entry.action not in KINDS:
+            raise ValueError("unknown lab entry")
+        state.entries.append(Entry(entry.sequence, entry.action, record["data"], entry.actor,
+                                   entry.timestamp, record["corrects"], record["why"]))
+
+    read_files(entries, folder, "lab", state.problems, apply)
+    return state
+
+
+def seal_at(exhibit, moment):
+    """The seal number that was on it at a time, going by the record. "" if there was none.
+
+    moment None: as the record stands now.
+    """
+    seal = ""
+    for event in in_order(exhibit.current()):
+        if moment and event.at and event.at > moment:
+            break
+        if event.kind in (COLLECTED, SEALED, RESEALED):
+            seal = event.seal
+        elif event.kind == OPENED:
+            seal = ""
+    return seal
+
+
+def trip_back(exhibit, decision):
+    """The first handover or return recorded after an exhibit was sent back, or None."""
+    return next((e for e in in_order(exhibit.current()) if e.kind in (HANDED_OVER, RETURNED)
+                 and (e.at > decision.at if e.at and decision.at
+                      else e.sequence > decision.sequence)), None)
+
+
+def named(name, state):
+    """A registered name as it was entered, with the one it was replaced with, if any."""
+    now = name
+    for old in state.retired if state else ():
+        if old.replacement and same_name(old.name, now):
+            now = old.replacement
+    return name if now == name else f"{name} (now {now})"
+
+
+def _exhibits(data, state, must):
+    ids = list(dict.fromkeys(data["exhibits"]))
+    if must and not ids:
+        raise ValueError("exhibits: choose at least one")
+    if not _known(state, ids):
+        raise ValueError("exhibits: choose from the exhibits in this case")
+    return ids
+
+
+def _zone(data):
+    if data["zone"] not in ZONES:
+        raise ValueError("choose a time zone from the list")
+    return data["zone"]
+
+
+def _question(data, state):
+    return {"text": plain(data["text"], "the question", MAX_TEXT),
+            "exhibits": _exhibits(data, state, must=False)}
+
+
+def _submission(data, state):
+    if not set(data["enclosures"]) <= set(ENCLOSURES):
+        raise ValueError("choose each enclosure from the list")
+    return {**{name: _optional(data[name], label.lower())
+               for name, label in LETTER_FIELDS.items()},
+            "exhibits": _exhibits(data, state, must=True),
+            "at": _checked_time(data["at"], "time of the submission"), "zone": _zone(data),
+            "enclosures": [e for e in ENCLOSURES if e in data["enclosures"]]}
+
+
+def _decision(data, state):
+    if data["choice"] not in (ACCEPTED, SENT_BACK):
+        raise ValueError("choose whether to accept it or return it")
+    if not _known(state, [data["exhibit"]]):
+        raise ValueError("exhibit: choose one from this case")
+    reason = data["reason"]
+    return {"exhibit": data["exhibit"], "choice": data["choice"],
+            "by": state.registered(data["by"], "who decided", (PERSON,)),
+            "at": _checked_time(data["at"], "time of the decision"), "zone": _zone(data),
+            "reason": plain(reason, "the reason", MAX_TEXT)
+            if reason.strip() or data["choice"] == SENT_BACK else ""}
+
+
+CHECKED = {QUESTION: _question, SUBMISSION: _submission, DECISION: _decision}
+
+
+class Lab(CaseRecord):
+    def __init__(self, log):
+        super().__init__(log, LABS / log.case_id)
+
+    def record(self, review, kind, data, actor, seen, simulated, corrects=None, why=""):
+        """Make one entry and return its number. review: the checked case that was on screen.
+
+        corrects: the entry it replaces. data None: that one was entered by mistake.
+        """
+        if data is None and corrects is None:
+            raise ValueError("only a correction can say that an entry was made by mistake")
+        if not simulated:
+            raise ValueError("confirm that this is made-up, simulated text")
+        actor = plain(actor, "your name", MAX_NAME)
+        why = plain(why, "why this is corrected", MAX_TEXT) if corrects is not None else ""
+        with self._alone():
+            state, held = self._ready(review)
+            if state.seen != seen:
+                raise ValueError("the lab record has changed since it was shown; look at it again")
+            if corrects is not None and corrects not in {e.sequence for e in state.current(kind)}:
+                raise ValueError(f"entry {corrects} cannot be corrected here")
+            if data is not None:
+                data = CHECKED[kind](data, held)
+            self._keep(kind, KINDS[kind], actor, {
+                "simulated": True, "role_label": ROLES[kind], "data": data, "corrects": corrects,
+                "why": why})
+            return self.log.entries()[-1].sequence
+
+    def _ready(self, review):
+        """(lab record, exhibits), read again, if something new can be put in this case."""
+        if self.log.case_id.lower() == KNOWLEDGE_LOG.lower():
+            raise ValueError(f"the case id {KNOWLEDGE_LOG} is reserved for the knowledge base")
+        if review.problems and not review.empty:
+            raise ValueError("nothing can be added while the case's checks fail")
+        if review.data_label == OWN_EXPERIMENT:
+            raise ValueError("the lab workflow is for simulated cases only")
+        entries = self.log.entries()
+        state = read_lab(entries, self.folder) or State()
+        held = read_exhibits(entries, exhibits.EXHIBITS / self.log.case_id) or ExhibitState()
+        if state.problems or held.problems:
+            raise ValueError("; ".join(state.problems + held.problems))
+        return state, held

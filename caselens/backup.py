@@ -1,9 +1,9 @@
-"""Back up the exhibit and scene files, and check a backup.
+"""Back up the exhibit, scene and lab files, and check a backup.
 
     python -m caselens.backup make E:/caselens-backups
     python -m caselens.backup check E:/caselens-backups/caselens-backup-20261230T101500Z
 
-The files in data/exhibits and data/scenes are named in the custody log, and a case
+The files in data/exhibits, data/scenes and data/lab are named in the custody log, and a case
 fails its checks if one is lost. Nothing here changes or removes any of them. A
 backup is always a new folder. The check only reads.
 """
@@ -19,23 +19,24 @@ from pathlib import Path
 
 import mysql.connector
 
-from caselens import exhibits, scene
+from caselens import exhibits, lab, scene
 from caselens.config import ConfigError, load_settings
 from caselens.custody import CustodyLog
 from caselens.db import connect
 from caselens.evidence import read_unloaded
-from caselens.importer import ANCHOR_DIR, EXHIBIT_PREFIX, SCENE_PREFIX
+from caselens.importer import ANCHOR_DIR, EXHIBIT_PREFIX, LAB_PREFIX, SCENE_PREFIX
 from caselens.parse import safe
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = "backup.json"  # every file with its SHA-256, written last
 UNFINISHED = "-UNFINISHED"
-HOLDS = ("It holds data/exhibits and data/scenes only. It does not hold the database, data/anchors"
+PREFIXES = {EXHIBIT_PREFIX: "exhibits", SCENE_PREFIX: "scenes", LAB_PREFIX: "lab"}
+HOLDS = ("It holds data/exhibits, data/scenes and data/lab only. It does not hold the database, data/anchors"
          " or the folders that cases were imported from. A case needs those too.")
 
 
 def _folders():
-    return {"exhibits": exhibits.EXHIBITS, "scenes": scene.SCENES}
+    return {"exhibits": exhibits.EXHIBITS, "scenes": scene.SCENES, "lab": lab.LABS}
 
 
 @dataclass
@@ -61,7 +62,7 @@ def _put(path, data):
 
 
 def make(destination):
-    """Copy both folders into a new folder under destination."""
+    """Copy these folders into a new folder under destination."""
     destination = Path(destination).resolve()
     if any(destination.is_relative_to(Path(p).resolve()) for p in (ROOT, *_folders().values())):
         raise ValueError("choose a folder outside the project, best on another drive: a backup"
@@ -71,7 +72,7 @@ def make(destination):
              for top, folder in _folders().items() if folder.is_dir()
              for path in sorted(folder.rglob("*")) if path.is_file()]
     if not names:
-        raise ValueError("there is nothing to back up: no exhibit or scene files were found")
+        raise ValueError("there is nothing to back up: no exhibit, scene or lab files were found")
     final = destination / f"caselens-backup-{made_at:%Y%m%dT%H%M%S%fZ}"
     working = final.with_name(final.name + UNFINISHED)
     working.mkdir(parents=True)
@@ -149,9 +150,9 @@ def check(folder, conn=None, anchor_dir=ANCHOR_DIR, cases=None):
 
 def _cases(conn):
     with conn.cursor() as cursor:
-        cursor.execute("SELECT DISTINCT case_id FROM custody_log WHERE LEFT(`action`, %s) = %s"
-                       " OR LEFT(`action`, %s) = %s ORDER BY case_id",
-                       (len(EXHIBIT_PREFIX), EXHIBIT_PREFIX, len(SCENE_PREFIX), SCENE_PREFIX))
+        cursor.execute("SELECT DISTINCT case_id FROM custody_log WHERE "
+                       + " OR ".join(["LEFT(`action`, %s) = %s"] * len(PREFIXES))
+                       + " ORDER BY case_id", [v for p in PREFIXES for v in (len(p), p)])
         return [row[0] for row in cursor.fetchall()]
 
 
@@ -163,8 +164,7 @@ def _compare(result, log, listed, good, made_at):
                                f" files cannot be compared: {'; '.join(problems)}")
         return
     for entry in entries:
-        top = ("exhibits" if entry.action.startswith(EXHIBIT_PREFIX) else
-               "scenes" if entry.action.startswith(SCENE_PREFIX) else None)
+        top = next((t for p, t in PREFIXES.items() if entry.action.startswith(p)), None)
         if top is None or entry.file_path is None:
             continue
         name = f"{top}/{log.case_id}/{entry.file_path}"
@@ -180,7 +180,7 @@ def _compare(result, log, listed, good, made_at):
 
 
 def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR, cases=None):
-    parser = argparse.ArgumentParser(description="Back up exhibit and scene files, or check one.")
+    parser = argparse.ArgumentParser(description="Back up exhibit, scene and lab files, or check one.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("make", help="copy the files into a new folder").add_argument("folder")
     checking = commands.add_parser("check", help="check a backup")

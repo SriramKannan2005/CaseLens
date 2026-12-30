@@ -7,11 +7,12 @@ import shutil
 
 import pytest
 
-from caselens import backup, exhibits, scene
+from caselens import backup, exhibits, lab, scene
 from caselens.checklist import CASE_TYPES, DEVICE_TYPES
 from caselens.custody import CustodyLog
 from caselens.db import connect
 from caselens.exhibits import Exhibits
+from caselens.lab import QUESTION, Lab
 from caselens.review import load_review
 
 ROOT = backup.ROOT
@@ -180,3 +181,18 @@ def test_the_commands(filled, anchors, settings, tmp_path, capsys):
     assert "BACKUP CHECK FAILED" in capsys.readouterr().out
     assert backup.main(["check", str(tmp_path / "nothing")], on_test_db, anchors) == 1
     assert backup.main(["make", str(ROOT / "backups")]) == 1
+
+
+def test_lab_files_are_backed_up_and_compared_with_the_log(filled, app_db, anchors, tmp_path):
+    Lab(filled).record(load_review(app_db, filled, tmp_path), QUESTION,
+                       {"text": "Which seal was on it?", "exhibits": []}, "Asha", 0, True)
+    folder = backup.make(tmp_path / "elsewhere").folder
+    copy, = (folder / "lab").rglob("*.json")
+    result = backup.check(folder, filled.conn, anchors, [filled.case_id])
+    assert result.compared == 4 and not result.problems
+    copy.unlink()
+    assert "is missing" in found(folder, filled, anchors)
+    shutil.rmtree(lab.LABS)
+    with pytest.raises(ValueError, match="Tamper|lab file"):
+        problems = load_review(app_db, filled, tmp_path).problems
+        raise ValueError(problems[0])

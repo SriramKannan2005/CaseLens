@@ -124,7 +124,7 @@ the knowledge base. A demo case has a short name on this screen, such as "Demo d
 of its case id.
 
 An open case has a header with its name, the kind of data and its state, and **Back to home**.
-They stay in view. Below it is a step bar: scene, exhibits, evidence, timeline, conflicts, speed
+They stay in view. Below it is a step bar: scene, exhibits, lab, evidence, timeline, conflicts, speed
 check, report and custody log. Each step says whether it is done, needs attention or is not
 started. Amber is used only for flags without an explanation. **Next step** opens the first open
 step after the one on screen.
@@ -404,7 +404,8 @@ An exhibit can be a phone, a blood swab, a tool mark or anything else. Open a ca
 case id, and choose **Exhibits**. **Load exhibits demo**, under **Advanced** on the home screen, makes a simulated case
 with four exhibits: a phone with a complete record, a blood swab and a tool mark with gaps, and a blood
 swab marked for DNA examination that reached the FSL late and was opened again while held. The demo
-has 10 flags, of which 9 need explanation, and 5 of its 9 handovers have no receiver confirmation.
+has 10 flags, of which 9 need explanation, and 5 of its 9 handovers have no receiver confirmation. It
+also has a made-up lab record: one exhibit has no question, and one was returned to the sender.
 
 - **On the screen:** one card per exhibit shows its type, number, who has it now and how many flags it
   has. **Open** shows its custody chain: a line from holder to holder with each seal number. A named
@@ -456,9 +457,33 @@ has 10 flags, of which 9 need explanation, and 5 of its 9 handovers have no rece
   own words and is not checked. If a later entry changes what the flag says, the explanation no
   longer marks it, but stays in the history.
 
+### Lab workflow
+
+The **Lab** step holds what was asked, what was submitted and what the receiving desk decided.
+Examination, review and release are not built yet.
+
+- **Nothing here blocks a custody event.** Steps can be entered in any order. What is missing shows
+  "not recorded". A case without a lab record is not held up: its Lab step reads "Not used".
+- **Request:** numbered questions and the exhibits each is about. A question can come before any
+  exhibit. An exhibit with none shows "no question recorded".
+- **Submission:** which exhibits, when, and the fields for the letter. The handover itself is recorded
+  under Exhibits.
+- **Seal check:** the desk accepts or returns each exhibit. A return needs a reason and stays in the
+  history. Decisions are ordered by their own times. Accepting never clears a flag, and the trip back
+  is a normal handover.
+- **Corrections are new entries.** Both stay in the history, and a number is never used twice.
+- **Roles are labels.** There is no login, so identity is not verified.
+- **Draft forwarding letter:** a PDF from the recorded fields, shown before it can be downloaded.
+  Anything missing reads "not recorded". Seal numbers are those recorded at the time of submission.
+  Its SHA-256 goes into the custody log as a `LETTER` entry. It needs Edge or Chrome, like the report.
+  The format is based on *Guidelines for Forwarding Crime Exhibits*, Forensic Science Laboratory,
+  Government of NCT of Delhi, pages 13 and 45. It is not an official form, and no compliance is
+  claimed.
+- The report says how many lab entries there are, not yet what they say.
+
 ### Backing up the files
 
-`data/exhibits` and `data/scenes` are not in Git, and a case fails its checks if a file there is lost.
+`data/exhibits`, `data/scenes` and `data/lab` are not in Git, and a case fails its checks if a file there is lost.
 Choose a folder outside the project, best on another drive:
 
 ```powershell
@@ -466,7 +491,7 @@ Choose a folder outside the project, best on another drive:
 .\.venv\Scripts\python -m caselens.backup check E:\caselens-backups\caselens-backup-<time>
 ```
 
-- **make** copies both folders into a new folder with a list of every file's SHA-256. It never
+- **make** copies the three folders into a new folder with a list of every file's SHA-256. It never
   changes, removes or overwrites anything. One that was cut off ends in `-UNFINISHED`.
 - **check** compares the copy with its list, and then with the custody log of every case. The list
   shows that the copy is as it was made. Only the log shows that the files were right when they were
