@@ -11,6 +11,15 @@ Choices made while building, with the reason. "You" means the project owner.
 - Saving that file is retried for up to 5 s if another program has it open (28 December 2026). Before,
   one refused save left the log one entry ahead of the file, and the case failed its checks for good.
 - Nothing is appended to a log that fails its check, so damage is not hidden.
+- Recovery after a stop between the two saves (approved 30 December 2026): a pending file holds the
+  hash of the one entry about to be saved, and is written before it. Written afterwards, it could
+  only repeat what the database says, including an entry somebody else added.
+- The pending file also says whether a recovery has begun, so that a stop during the recovery cannot
+  finish an entry without a `RECOVERED` note.
+- Every save takes the case lock. A problem is reported only if it is still there while nobody else
+  holds the lock, so a save in another window is not mistaken for damage. An import now holds the
+  lock on the log's own connection, because its entries take the same lock.
+- Someone who can change both the database and the anchor folder can still rewrite history.
 - `.env` is read by a few lines of our own code, to avoid a package.
 - One file has one name: other spellings and links are refused (from security review).
 

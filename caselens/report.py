@@ -24,7 +24,7 @@ from caselens.cases import overview
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import load_settings
 from caselens.contradictions import GAP, HARD, NONE, SOFT, describe
-from caselens.custody import CustodyLog, TamperError
+from caselens.custody import CustodyLog, TamperError, interruption
 from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
 from caselens.importer import ANCHOR_DIR
@@ -415,6 +415,9 @@ def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR, report_dir=REPORT_DIR)
     conn, log_conn = connect(settings), connect(settings)
     try:
         log = CustodyLog(log_conn, args.case_id, anchor_dir)
+        settled = log.recover()
+        if settled:
+            print(interruption(settled))
         report = build_report(conn, log, args.case_dir, args.actor)
         path = Path(report_dir) / file_name(args.case_id, report)
         path.parent.mkdir(parents=True, exist_ok=True)

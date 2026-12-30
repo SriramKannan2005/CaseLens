@@ -126,16 +126,23 @@ def test_a_saved_hash_file_briefly_in_use_does_not_damage_the_log(log):
     assert len(log.entries()) == 2
 
 
-def test_a_saved_hash_that_can_never_be_written_is_an_error(log, monkeypatch):
+def test_a_saved_hash_that_can_never_be_written_is_an_error_and_is_settled_later(
+        log, monkeypatch):
     log.append("analyst", "NOTE")
+    swap = os.replace
 
-    def refuse(*_):
-        raise PermissionError("in use")
+    def refuse(source, target):
+        if str(target).endswith(".anchor.json"):
+            raise PermissionError("in use")
+        swap(source, target)
     monkeypatch.setattr(custody, "SAVE_WAIT", 0.1)
     monkeypatch.setattr(os, "replace", refuse)
     with pytest.raises(PermissionError):
         log.append("analyst", "NOTE")
-    assert "after the saved latest hash" in problems(log)
+    assert "did not finish" in problems(log)
+    monkeypatch.setattr(os, "replace", swap)
+    log.recover()
+    assert [e.action for e in log.entries()] == ["NOTE", "NOTE", "RECOVERED entry 2"]
 
 
 def test_an_entry_added_by_someone_else_is_detected(log, app_db, case_id):

@@ -132,10 +132,24 @@ It is **tamper-evident, not tamper-proof**:
 
 - Someone who can change both the database and the saved hash file can rewrite
   the log without being noticed.
-- If the program stops between writing an entry and saving its hash, the log is
-  reported as having an entry added after the saved hash.
-- Two programs appending to one case at the same moment is not supported. The
-  database refuses the duplicate, so the chain does not fork.
+- Two windows can work on one case. One save waits for the other, up to 5 s, and then says
+  that the case is being changed in another window. That is not a failed check.
+
+### If CaseLens stops while saving
+
+An entry is saved in the database first and its hash in the file second. Before both, the
+hash of exactly that entry is written to `<case_id>.pending.json`, next to the saved hash.
+When the case is opened again, or the next entry is made:
+
+| Found | What CaseLens does |
+|---|---|
+| The log is one entry ahead, and that entry is exactly the pending one | Finishes the save and adds a `RECOVERED` entry |
+| The entry is not in the log | Adds an `ENTRY_NOT_SAVED` entry with the planned hash. It never fills the entry in. An entry removed at that moment would look the same, so it asks why CaseLens stopped |
+| Both saves were finished | Removes the pending file |
+| Anything else, such as an added, edited or removed entry, or a changed pending file | The checks fail, as before |
+
+A stop during the recovery is settled in the same way. A log damaged like this before
+30 December 2026 has no pending file, so it stays failed. There is no way to accept it anyway.
 
 ## Import a case
 

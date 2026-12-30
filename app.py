@@ -16,7 +16,7 @@ from caselens import (answers, cases, config, custodychecks, exhibitdemo, exhibi
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
-from caselens.custody import CustodyLog, TamperError
+from caselens.custody import CustodyLog, TamperError, interruption
 from caselens.db import connect
 from caselens.evidence import read_evidence
 from caselens.localtime import UTC, local
@@ -269,7 +269,7 @@ def show_speed(review, log, case_dir):
         try:
             log.append("analyst", action_text(*picked, result, own), check.video,
                        picks[1])
-        except (TamperError, OSError, mysql.connector.Error) as error:
+        except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
             st.error("The result could not be recorded in the custody log, "
                      "so it is not shown.")
             st.text(safe(error))
@@ -334,8 +334,23 @@ def show_custody(review):
     show_entries(review.custody, review.zone)
 
 
+def settle(log):
+    """Finish or note a save that was cut off, before the log is checked."""
+    try:
+        entry = log.recover()
+    except (OSError, mysql.connector.Error) as error:
+        st.warning("A save was cut off, and it could not be settled yet.")
+        st.text(safe(error))
+    else:
+        if entry:
+            st.warning(interruption(entry))
+
+
 def show_entries(entries, zone):
     st.caption("Append-only and hash-chained: tamper-evident, not tamper-proof.")
+    for entry in entries:
+        if about := interruption(entry):
+            st.text(f"Entry {entry.sequence}: {about}")
     st.dataframe([{
         "#": e.sequence, f"time ({zone})": local(e.timestamp, zone),
         "actor": safe(e.actor),
@@ -989,12 +1004,15 @@ def main():
         return
     try:
         if library:
-            show_knowledge(knowledge_base(log_conn))
+            base = knowledge_base(log_conn)
+            settle(base.log)
+            show_knowledge(base)
             return
         if not case_id:
             show_home(conn, log_conn)
             return
         log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
+        settle(log)
         review = load_review(conn, log, case_dir)
         if review.empty and not log.inspect()[1]:
             show_label(label, NO_EVIDENCE.upper())

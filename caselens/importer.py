@@ -5,13 +5,13 @@
 
 import argparse
 import hashlib
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 from caselens.clock import DIFFERENCE_ERROR, READING_ERROR, estimate_offsets, to_events
 from caselens.config import load_settings
-from caselens.custody import KNOWLEDGE_LOG, CustodyLog, TamperError
+from caselens.custody import (KNOWLEDGE_LOG, CustodyLog, ImportInProgress, TamperError,
+                              only_one_change)
 from caselens.db import connect
 from caselens.evidence import (read_evidence, read_unloaded, recorded_hash,
                                register_file)
@@ -38,27 +38,6 @@ def _log_failure(log, actor, action, name=None, data=None):
         pass
 
 
-class ImportInProgress(Exception):
-    pass
-
-
-@contextmanager
-def only_one_change(conn, case_id):
-    """Hold a MySQL named lock, so imports and other entries of one case cannot overlap."""
-    key = f"{conn.database}/{case_id}".encode("utf-8")
-    name = "caselens-" + hashlib.sha256(key).hexdigest()[:40]  # names max out at 64
-    with conn.cursor() as cursor:
-        cursor.execute("SELECT GET_LOCK(%s, 0)", (name,))
-        if cursor.fetchone()[0] != 1:
-            raise ImportInProgress(f"case {case_id} is being changed in another window")
-    try:
-        yield
-    finally:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT RELEASE_LOCK(%s)", (name,))
-            cursor.fetchone()
-
-
 @dataclass(frozen=True)
 class ImportResult:
     case_id: str
@@ -80,7 +59,8 @@ def import_case(conn, log, case_dir, actor):
         raise ValueError(f"the case id {KNOWLEDGE_LOG} is reserved for the knowledge base")
     if log.conn is conn:
         raise ValueError("the custody log needs its own database connection")
-    with only_one_change(conn, log.case_id):
+    # Held by the log's connection, because every entry takes the same lock.
+    with only_one_change(log.conn, log.case_id):
         return _import(conn, log, case_dir, actor)
 
 

@@ -16,7 +16,7 @@ from caselens.clock import Event, estimate_offsets, to_events
 from caselens.config import load_settings
 from caselens import exhibits, scene
 from caselens.contradictions import NONE, compare, format_finding
-from caselens.custody import CustodyLog, TamperError
+from caselens.custody import CustodyLog, ImportInProgress, TamperError, interruption
 from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
 from caselens.importer import (ANCHOR_DIR, COMPLETE, EVENT_COLUMNS, EXHIBIT_PREFIX,
@@ -174,9 +174,15 @@ def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR):
     conn, log_conn = connect(settings), connect(settings)
     try:
         log = CustodyLog(log_conn, args.case_id, anchor_dir)
+        settled = log.recover()
+        if settled:
+            print(interruption(settled))
         result = load_review(conn, log, args.case_dir)
         print(format_review(result, args.all))
         return 1 if result.problems else 0
+    except ImportInProgress as error:
+        print(f"{error}; try again in a moment")
+        return 1
     finally:
         conn.close()
         log_conn.close()

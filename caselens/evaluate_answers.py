@@ -23,7 +23,7 @@ import mysql.connector
 
 from caselens.answers import KEPT_ANSWERS, MIN_WORDS, PROMPT_SHA256, keep, make_answer
 from caselens.config import load_settings
-from caselens.custody import KNOWLEDGE_LOG, CustodyLog, TamperError
+from caselens.custody import KNOWLEDGE_LOG, CustodyLog, TamperError, interruption
 from caselens.db import connect
 from caselens.importer import ANCHOR_DIR
 from caselens.knowledge import CURRENT, SOURCES, KnowledgeBase
@@ -171,7 +171,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     conn = connect(load_settings())
     try:
-        base = KnowledgeBase(CustodyLog(conn, KNOWLEDGE_LOG, ANCHOR_DIR), SOURCES)
+        log = CustodyLog(conn, KNOWLEDGE_LOG, ANCHOR_DIR)
+        settled = log.recover()
+        if settled:
+            print(interruption(settled))
+        base = KnowledgeBase(log, SOURCES)
         saved, text = run(base, Ollama(), args.questions, KEPT_ANSWERS, args.actor)
     except (TamperError, Unavailable, ValueError, OSError, mysql.connector.Error) as error:
         print("Nothing was reported:")
