@@ -1,6 +1,6 @@
 # CaseLens
 
-Workbench for the custody and analysis of forensic exhibits, digital and physical. Final-year research prototype, one developer. Deadline: 13 January 2027.
+Workbench for the custody and analysis of forensic exhibits, digital and physical. Final-year research prototype, one developer. Deadline: 31 March 2027.
 
 ## Stack
 Python 3.11+, MySQL 8, mysql-connector-python, pytest, tzdata, Streamlit, OpenCV only for reading video frames, numpy for holding them, pypdf for reading PDF text, SQLite (in Python) for the search index, streamlit-pdf for showing the report. The report PDF is printed by the Edge or Chrome already installed, without a window. The only LLM allowed is a local one through Ollama, for the knowledge base: mistral:7b is approved, on localhost only, at temperature 0. Another model needs approval first. Ask before adding anything else.
@@ -27,7 +27,7 @@ Then, in stages (approved 30 December 2026), each stopping for the owner's revie
    e. Results of b, c and d in the report.
    f. Document checks, only if there is time.
    Cut: an LLM video summary, C2PA, automatic scene changes, checking every frame.
-Features freeze on 6 January 2027. Paused, do not continue without being asked: feature 5.
+Features freeze on 15 March 2027. Paused, do not continue without being asked: feature 5.
 The screen redesign: home screen with a demo case, overview, steps, timeline chart, conflict cards. Streamlit only, no new packages, and no change to analysis, custody or checking logic. The demo works without Ollama. The data label stays in view on every screen, failed checks withhold findings everywhere, and no wording or colour suggests who is at fault.
 Proposed only, do not build: LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic tracking, CARLA, optional modules.
 
@@ -40,7 +40,7 @@ Proposed only, do not build: LLM answers about case evidence, 3D scene, guide ag
 - A scene may start under a new case id before any import. Until evidence is imported, say "no evidence imported", not "checks failed". A real failed check withholds the scene record too.
 - Exhibits are simulated only. Custody events are never edited: a correction is a new event that names the one it corrects, and both stay visible. A time that is not known is recorded as not known, never guessed.
 - Holders and carriers are picked from people and places registered in the case, with made-up names. Transit is not flagged only if a carrier is named, the named recipient gives the receipt, the seal matches and it is within the transit limit the user set. With no limit, show the time without a flag. Without a carrier, keep the flag.
-- Custody checks are fixed rules. Each flag names the events behind it and asks for an explanation. It never says or suggests tampering, and never blames a person. An explanation is a new custody event with name and time; the flag stays, marked "explanation recorded", and an explanation never clears it. Late arrival at the lab and time in transit are checked only against limits the user sets; never suggest one.
+- Custody checks are fixed rules. Each flag names the events behind it and asks for an explanation. It never says or suggests tampering, and never blames a person. An explanation is a new custody event with name and time; the flag stays, marked "explanation recorded", and an explanation never clears it. Late arrival at the lab and time in transit are checked only against limits the user sets; never suggest one. One exception, approved by the owner on 30 December 2026: 48 hours from collection to the FSL, for an exhibit marked "for DNA examination", from 2025 INSC 845, paragraph 44, direction 2. A recorded reason does not remove that flag.
 - Scene items start NOT MARKED. Corrections are new entries, never edits.
 - Run on 127.0.0.1 only; no access from phones or other computers until there is a login.
 - Report own experiment results separately from simulated ones; never pool them.

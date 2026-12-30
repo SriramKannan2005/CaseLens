@@ -444,3 +444,9 @@ Decided for part 3b (your rules):
 - The thresholds are written down before the test run.
 - Every result says that it comes from one phone, 10 clips and faults planted by our own script, so
   it does not show how real edited footage would be judged.
+
+## New dates, and one fixed limit (30 December 2026, owner's decisions)
+- The deadline is 31 March 2027 and features freeze on 15 March 2027. These replace 13 and 6 January.
+- "Never suggest a limit" has one exception: 48 hours from collection to the FSL, for an exhibit
+  marked "for DNA examination". It comes from Kattavellai @ Devakar v State of Tamil Nadu, 2025 INSC
+  845, paragraph 44, direction 2. It is not built yet. CaseLens claims no legal compliance.
