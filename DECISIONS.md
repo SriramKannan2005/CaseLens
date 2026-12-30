@@ -297,6 +297,17 @@ Decided for part 3b (your rules):
 - It never shows "0 of 0" scene items, which would read as finished work: it says that there
   is no scene, or no items.
 
+## Separate demo database (30 December 2026)
+
+- Demos can run in a database of their own (owner's decision). It is optional: the demo buttons still
+  work in the main database.
+- It is a switch in the environment, set by `python -m caselens.demo`, so that every command and the
+  screen use it in the same way.
+- It has its own data folder. Both databases hold a log called `knowledge-base`, and they would
+  otherwise overwrite each other's saved hash and fail the check.
+- Without the demo database nothing starts, because a demo in the main database by mistake could not
+  be removed.
+
 ## Exhibits and custody checks (step 1 of the wider scope)
 
 - 28 December 2026: CaseLens now covers all forensic exhibits (owner's decision). Feature 5, the

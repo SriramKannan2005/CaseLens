@@ -14,12 +14,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from caselens.config import DATA
 from caselens.knowledge import normalise
 from caselens.ollama import OPTIONS, BadReply, Unavailable
 from caselens.parse import safe
 from caselens.version import software_version
 
-KEPT_ANSWERS = Path(__file__).resolve().parent.parent / "data" / "knowledge"
+KEPT_ANSWERS = DATA / "knowledge"
 ANSWER = "KB_ANSWER"
 NOT_FOUND = "Not found in the sources."
 SUMMARY_LABEL = "model's summary, not checked"

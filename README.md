@@ -50,8 +50,31 @@ Passwords are shown only when a user is first created. If you lose one, run
 
 | User | Can do |
 |------|--------|
-| `caselens_app` | `SELECT` and `INSERT` only, in both databases |
+| `caselens_app` | `SELECT` and `INSERT` only, in every database |
 | `caselens_tamper` | `SELECT`, `UPDATE`, `DELETE` on the **test** custody log only, so tests can tamper with real rows |
+
+### A separate database for demos (optional)
+
+Demo cases cannot be deleted in CaseLens. To keep them apart from your own cases, run this once as
+admin from the project folder. It creates `caselens_demo` and changes nothing in the other databases.
+
+```powershell
+mysql -u root -p -e "source setup_demo.sql"
+```
+
+Add `DEMO_DB_NAME=caselens_demo` to `.env`, then start the demo with:
+
+```powershell
+.\.venv\Scripts\python -m caselens.demo
+```
+
+- The side panel says **DEMO DATABASE**. Saved hashes, exhibits, scenes and reports go into
+  `data/demo_database`, so nothing is shared with your own cases.
+- Its knowledge base is also separate and starts empty. It does not read `docs/sources`.
+- If the demo database is not ready, it says how to make it and starts nothing. It never falls back
+  to your main database.
+- For another command, such as a backup, set `$env:CASELENS_DEMO = "1"` in that window first.
+- Demo cases you already have stay in the main database.
 
 ### Upgrading a database made before M3
 

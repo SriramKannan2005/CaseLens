@@ -22,7 +22,7 @@ import mysql.connector
 from caselens import scene
 from caselens.cases import overview
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
-from caselens.config import load_settings
+from caselens.config import DATA, load_settings
 from caselens.contradictions import GAP, HARD, NONE, SOFT, describe
 from caselens.custody import CustodyLog, TamperError, interruption
 from caselens.db import connect
@@ -40,7 +40,7 @@ from caselens.version import software_version
 from caselens.video import read_frames, read_timed_frames
 
 ROOT = Path(__file__).resolve().parent.parent
-REPORT_DIR = ROOT / "data" / "reports"
+REPORT_DIR = DATA / "reports"
 ACTION = "REPORT"
 SPEED_ACTION = re.compile(r"(?:OWN )?SPEED [A-Z]+ f(\d{1,9})-(\d{1,9})(?: \S+)?")
 NO_EVIDENCE = "NO EVIDENCE IMPORTED"

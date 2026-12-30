@@ -6,10 +6,9 @@
 import argparse
 import hashlib
 from dataclasses import dataclass
-from pathlib import Path
 
 from caselens.clock import DIFFERENCE_ERROR, READING_ERROR, estimate_offsets, to_events
-from caselens.config import load_settings
+from caselens.config import DATA, load_settings
 from caselens.custody import (KNOWLEDGE_LOG, CustodyLog, ImportInProgress, TamperError,
                               only_one_change)
 from caselens.db import connect
@@ -17,7 +16,7 @@ from caselens.evidence import (read_evidence, read_unloaded, recorded_hash,
                                register_file)
 from caselens.parse import SIMULATED, CaseError, parse_case, safe
 
-ANCHOR_DIR = Path(__file__).resolve().parent.parent / "data" / "anchors"
+ANCHOR_DIR = DATA / "anchors"
 COMPLETE = "IMPORT_COMPLETE"
 SCENE_PREFIX = "SCENE_"  # the actions of a scene record
 EXHIBIT_PREFIX = "EXHIBIT_"  # the actions of exhibits and their events

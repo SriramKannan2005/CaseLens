@@ -16,16 +16,16 @@ import math
 import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from caselens.caserecord import CaseRecord, read_files
 from caselens.checklist import MAX_NAME, MAX_TEXT, plain
+from caselens.config import DATA
 from caselens.custody import KNOWLEDGE_LOG
 from caselens.importer import EXHIBIT_PREFIX
 from caselens.parse import OWN_EXPERIMENT
 
-EXHIBITS = Path(__file__).resolve().parent.parent / "data" / "exhibits"
+EXHIBITS = DATA / "exhibits"
 ADD, CORRECT = EXHIBIT_PREFIX + "ADD", EXHIBIT_PREFIX + "CORRECT"
 EVENT, LIMIT = EXHIBIT_PREFIX + "EVENT", EXHIBIT_PREFIX + "LIMIT"
 HOLDER, EXPLAIN = EXHIBIT_PREFIX + "HOLDER", EXHIBIT_PREFIX + "EXPLAIN"

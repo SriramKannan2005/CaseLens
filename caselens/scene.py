@@ -13,17 +13,17 @@ import json
 import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
-from pathlib import Path
 
 from caselens.answers import keep
 from caselens.caserecord import CaseRecord, read_files
 from caselens.checklist import ANY, CASE_TYPES, DEVICE_TYPES, MAX_NAME, MAX_TEXT, plain
+from caselens.config import DATA
 from caselens.custody import KNOWLEDGE_LOG
 from caselens.importer import SCENE_PREFIX
 from caselens.localtime import UTC, local
 from caselens.parse import OWN_EXPERIMENT
 
-SCENES = Path(__file__).resolve().parent.parent / "data" / "scenes"
+SCENES = DATA / "scenes"
 LIST, MARK = SCENE_PREFIX + "LIST", SCENE_PREFIX + "MARK"
 PHOTO, WITHDRAW = SCENE_PREFIX + "PHOTO STAGED", SCENE_PREFIX + "PHOTO_WITHDRAW"
 COLLECTED, NOT_FOUND, NOT_APPLICABLE = "collected", "not found", "not applicable"

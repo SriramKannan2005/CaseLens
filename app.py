@@ -112,6 +112,9 @@ def show_home(conn, log_conn):
             except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
                 note("error", "The exhibits demo was not loaded.", str(error))
             st.rerun()
+        if not config.DEMO_MODE:
+            st.caption("Demo cases cannot be deleted. To keep them in a separate database, start"
+                       " CaseLens with: python -m caselens.demo")
     left, right = st.columns(2, gap="large")
     with left:
         st.subheader("Open case")
@@ -1019,6 +1022,8 @@ def main():
                 st.caption("Case folder")
                 st.text(safe(case_dir))
             st.button("Close case", key="close_case", on_click=close_case)
+        if config.DEMO_MODE:
+            st.caption("DEMO DATABASE: kept apart from your own cases")
     if case_id:
         show_label(label, NOT_VERIFIED)  # until the checks below have run
     if library:

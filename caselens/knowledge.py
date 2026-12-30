@@ -18,12 +18,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from caselens.config import SOURCES  # noqa: F401  (the folder the screen and commands use)
 from caselens.custody import KNOWLEDGE_LOG  # noqa: F401  (the screen's log for this)
 from caselens.evidence import INGEST, read_unloaded
 from caselens.parse import has_control_characters
 from caselens.pdftext import read_pages
 
-SOURCES = Path(__file__).resolve().parent.parent / "docs" / "sources"
 KEPT = "approved"  # the folder inside SOURCES for approved copies, old versions included
 APPROVE = "KB_APPROVE"
 CURRENT, SUPERSEDED = "current", "superseded"

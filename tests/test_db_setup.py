@@ -30,11 +30,15 @@ def test_app_user_cannot_change_the_custody_log(app_db, settings, database, sql)
     refused(app_db, sql, ACCESS_DENIED)
 
 
-def test_app_user_is_granted_only_select_and_insert(app_db):
+def test_app_user_is_granted_only_select_and_insert(app_db, settings):
     grants = [row[0] for row in run(app_db, "SHOW GRANTS")]
     table_grants = [g for g in grants if not g.startswith("GRANT USAGE")]
-    assert len(table_grants) == 4
-    assert all(g.startswith("GRANT SELECT, INSERT ON ") for g in table_grants)
+    names = [settings.database, settings.test_database]
+    if any("`caselens_demo`" in g for g in table_grants):  # only once setup_demo.sql was run
+        names.append("caselens_demo")
+    assert sorted(table_grants) == sorted(
+        f"GRANT SELECT, INSERT ON `{name}`.`{table}` TO `{settings.user}`@`localhost`"
+        for name in names for table in ("event", "custody_log"))
 
 
 def test_tamper_user_has_nothing_outside_the_test_custody_log(tamper_db, settings):

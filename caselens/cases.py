@@ -8,10 +8,10 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 
 from caselens import importer
 from caselens.checklist import NOT_NOTHING
+from caselens.config import DATA
 from caselens.contradictions import GAP, HARD, SOFT
 from caselens.custody import KNOWLEDGE_LOG, CustodyLog
 from caselens.custodychecks import check
@@ -19,7 +19,7 @@ from caselens.generate import generate_case
 from caselens.parse import OWN_EXPERIMENT
 from caselens.scene import NOT_MARKED
 
-DEMOS = Path(__file__).resolve().parent.parent / "data" / "demo"
+DEMOS = DATA / "demo"
 DEMO_SEED = 1  # the same made-up case each time, under a new case id
 
 

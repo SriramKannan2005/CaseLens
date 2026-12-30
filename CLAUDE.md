@@ -15,7 +15,12 @@ Then, in this order, one at a time, each planned and approved before building:
 5. Similar past cases from simulated records only; they may add checklist items, never remove them.
 **Current scope (approved 28 December 2026): all forensic exhibits, one step at a time.**
 Step 1: exhibits (phone, blood swab, tool mark, other), their custody events in the existing hash-chained log, rule-based custody checks, an Exhibits screen, and a simulated demo. No lab results and no AI yet. Later steps need approval first.
-Paused, do not continue without being asked: feature 5, the rest of the screen redesign (steps, timeline chart, conflict cards), and further work on the PDF report. The report does not include exhibits yet.
+Then, in stages (approved 30 December 2026), each stopping for the owner's review:
+1. Fixes: recovery after a stop while saving, retiring or replacing a registered name, a backup command, a separate demo database (built).
+2. Exhibit screen: cards, a visual custody chain, flags in plain words, clearer forms. Screen code only. Wait for the owner to say continue.
+3. Rest of the screen: home, case page with steps, the same design everywhere. Wait for approval of stage 2.
+4. Plan only: ForensiX (D:\forensix_ai, read-only) for images and documents, a video module, and a report with exhibits.
+Features freeze on 6 January 2027. Paused, do not continue without being asked: feature 5 and further work on the PDF report. The report does not include exhibits yet.
 The screen redesign: home screen with a demo case, overview, steps, timeline chart, conflict cards. Streamlit only, no new packages, and no change to analysis, custody or checking logic. The demo works without Ollama. The data label stays in view on every screen, failed checks withhold findings everywhere, and no wording or colour suggests who is at fault.
 Proposed only, do not build: LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic tracking, CARLA, optional modules.
 
@@ -33,6 +38,9 @@ Proposed only, do not build: LLM answers about case evidence, 3D scene, guide ag
 - Speed rule: +/-1 frame per mark for simulated video; +/-2 for own clips, timed from each frame's stored time, never from an assumed constant rate.
 - Claim no legal or standards compliance.
 - Every event has a time range or is explicitly marked unknown (start_time and end_time both NULL, treated as GAP; never invent a range), plus source file, source line and module.
+- After a stop between the two saves of a custody entry, only the exact entry in the pending file may be accepted, and the log records it. Anything else fails the check; there is no "accept anyway".
+- Two registered holders are never merged. A name is replaced only by one that nobody else has or had.
+- Demo mode never falls back to the main database, and shares no folder with it.
 - Custody log is append-only and hash-chained. Call it tamper-evident, not tamper-proof.
 - Secrets live in .env. Never print or commit them.
 - Never commit data, videos, case files, database dumps, keys or .env.

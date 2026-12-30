@@ -4,7 +4,14 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_ENV = Path(__file__).resolve().parent.parent / ".env"
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_ENV = ROOT / ".env"
+DEMO_SWITCH = "CASELENS_DEMO"
+DEMO_MODE = os.environ.get(DEMO_SWITCH) == "1"
+# Everything CaseLens keeps outside the database. The demo database has its own, because
+# both have a log called knowledge-base, whose saved hash would otherwise be shared.
+DATA = ROOT / "data" / "demo_database" if DEMO_MODE else ROOT / "data"
+SOURCES = DATA / "sources" if DEMO_MODE else ROOT / "docs" / "sources"
 
 
 class ConfigError(Exception):
@@ -35,8 +42,12 @@ KEYS = {
 }
 
 
-def load_settings(path=None):
-    """Read KEY=value lines. CASELENS_ENV_FILE selects a different file."""
+def load_settings(path=None, demo_mode=None):
+    """Read KEY=value lines. CASELENS_ENV_FILE selects a different file.
+
+    In demo mode, database is the demo database. It never falls back to the main one.
+    """
+    demo_mode = DEMO_MODE if demo_mode is None else demo_mode
     path = Path(path or os.environ.get("CASELENS_ENV_FILE") or DEFAULT_ENV)
     if not path.is_file():
         raise ConfigError(f"{path} not found. Copy .env.example to .env and fill it in.")
@@ -54,6 +65,14 @@ def load_settings(path=None):
 
     chosen = {name: values[key] for name, key in KEYS.items()}
     chosen["port"] = int(chosen["port"])
-    if chosen["database"] == chosen["test_database"]:
+    main, test = chosen["database"].casefold(), chosen["test_database"].casefold()
+    if main == test:
         raise ConfigError("TEST_DB_NAME must differ from DB_NAME")
+    demo = values.get("DEMO_DB_NAME", "")
+    if demo.casefold() in (main, test):
+        raise ConfigError("DEMO_DB_NAME must differ from DB_NAME and TEST_DB_NAME")
+    if demo_mode:
+        if not demo:
+            raise ConfigError(f"Missing value in {path}: DEMO_DB_NAME, which demo mode needs")
+        chosen["database"] = demo
     return Settings(**chosen)
