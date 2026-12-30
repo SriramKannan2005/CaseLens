@@ -485,10 +485,20 @@ def show_report(conn, log, case_dir, review):
         return (log.case_id, case_dir, review.custody[-1].entry_hash if review.custody else "",
                 tuple(review.problems))
 
+    st.html(caseview.head_html("open", "report", "Report",
+                               "A PDF of this case. You see it here first, then you can download"
+                               " it."))
+    if not (review.imported or review.scene or review.problems):
+        st.html(caseview.empty_html(
+            "open", "report", "There is nothing to report yet.",
+            "Record the scene or import evidence first. The steps above lead there."))
+        return
     if review.exhibits:
         st.caption("The report does not include exhibits yet. Only their entries in the custody"
                    " log are listed in it.")
-    if st.button("Build report", key="build_report"):
+    if review.problems:
+        st.caption("The checks failed, so a report built now says so and has no findings.")
+    if st.button("Build report", key="build_report", type="primary"):
         st.session_state.pop("report", None)
         try:
             with st.spinner("Checking everything again, then making the PDF"):
@@ -499,8 +509,13 @@ def show_report(conn, log, case_dir, review):
         else:
             review.custody = log.inspect()[0]  # include the REPORT entry
             st.session_state["report"] = (state(), made)
+            st.rerun()  # the step bar above is drawn before this
     offered = st.session_state.get("report")
     if offered is None or offered[0] != state():
+        st.html(caseview.empty_html(
+            "open", "report", "No report is open.",
+            "Press Build report. Everything is checked again, then the pages appear here. Each"
+            " report is recorded in the custody log."))
         return
     made = offered[1]
     if not made.passed:
@@ -518,7 +533,8 @@ def show_report(conn, log, case_dir, review):
             return
         above.download_button("Download this PDF", made.data, file_name(log.case_id, made),
                               "application/pdf", key="download_report", on_click="ignore")
-        above.caption(f"SHA-256 {made.sha256}. {HASH_COVERS}")
+        with above.expander("Details"):
+            st.caption(f"SHA-256 {made.sha256}. {HASH_COVERS}")
 
 
 def show_custody(review):
@@ -1395,10 +1411,7 @@ def show_case(conn, log, case_dir, review):
         if review.imported and not withheld:
             review.custody = log.inspect()[0]  # include what was just recorded
     with tabs[caseview.REPORT]:
-        if review.imported or review.scene or withheld:
-            show_report(conn, log, case_dir, review)
-        else:
-            st.text("A report needs a scene record or imported evidence first.")
+        show_report(conn, log, case_dir, review)
     with tabs[caseview.CUSTODY]:
         show_custody(review)
 

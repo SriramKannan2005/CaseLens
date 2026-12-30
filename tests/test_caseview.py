@@ -263,3 +263,12 @@ def test_the_speed_check_is_withheld_after_a_failed_check(home):  # noqa: F811
         file.write(b"\n")
     home.run()
     assert "Claimed speed" not in drawn(home) and "check_speed" not in labels(home)
+
+
+def test_the_report_step_says_what_to_do_before_there_is_one(home):  # noqa: F811
+    press(home, "load_demo")
+    assert "No report is open." in drawn(home) and "build_report" in labels(home)
+    press(home, "close_case")
+    new_case(home, f"test-{uuid.uuid4().hex}")
+    assert "There is nothing to report yet." in drawn(home)
+    assert "build_report" not in labels(home)
