@@ -11,6 +11,7 @@ from test_caseview import new_case
 from test_exhibits import add as add_exhibit
 from test_exhibits import REGISTERED, register
 from test_exhibits_app import home, press, shown, widget  # noqa: F401
+from test_documentchecks import PDF
 from test_imagechecks import FOUND, PNG
 
 CLIP = mov_bytes([0, 40, 80, 120, 1400, 1440])
@@ -107,3 +108,16 @@ def test_without_forensix_the_step_says_so_and_offers_no_check(home, app_db, tmp
     box.set_value(REGISTERED + 1).run()
     add(home, "SIMULATED DATA", "a.png", PNG)
     assert "ForensiX is not set up" in drawn(home) and "forensix_run" not in {b.key for b in home.button}
+
+
+def test_a_document_shows_indicators_only(home, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(forensix, "missing", lambda: "")
+    monkeypatch.setattr(forensix, "run", lambda task, files: [
+        {"format": "pdf", "indicators": {"page_tree_audit": ["PAGE_COUNT_MISMATCH"]}, "modules": {}}])
+    new_case(home, f"test-{uuid.uuid4().hex}")
+    home.text_input(key="file_by").set_value("Asha").run()
+    add(home, "SIMULATED DATA", "a.pdf", PDF)
+    press(home, "forensix_run")
+    text = drawn(home)
+    assert "Indicators recorded" in text and "The number of pages the PDF states" in text
+    assert "does not show that anyone changed" in text and not home.error

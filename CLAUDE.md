@@ -28,7 +28,7 @@ Then, in stages (approved 30 December 2026), each stopping for the owner's revie
    c. Video: container facts, repeated or missing frames, time jumps, bookmarks, frame extraction logged in custody (built). On the "File checks" step, never a flag and not in the report yet.
    d. Picture checks on video, only if the owner's clips arrive by 15 January 2027 (the target for filming them stays 4 January). Each check is first measured on untouched clips and on clips with planted faults. An unreliable one is "experimental" and stays out of flags and summaries. Test conditions: see "Video checks: how they are tested" in DECISIONS.md.
    e. Results of b, c and d in the report.
-   f. Document checks, only if there is time.
+   f. Document checks, only if there is time (built, as indicators only).
    Planned, not started: vehicle route reconstruction from simulated records (GPS log, toll crossings, camera sightings, witness accounts) on the existing timeline. Only after lab workflow parts 1 to 3 and the owner's approval; do not design or code it before then. Gaps stay unknown, no route is drawn between two points, and a vehicle record does not identify the driver. Offline map of made-up places. GPS records name made-up places like the other logs, not raw coordinates.
    Cut: an LLM video summary, C2PA, automatic scene changes, checking every frame.
 Features freeze on 15 March 2027. Paused, do not continue without being asked: feature 5.

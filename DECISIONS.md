@@ -731,3 +731,17 @@ Written before the code. The owner approved the module without a separate review
 - Metadata comes from a fixed list: format, size, camera, software and two dates. A location is not in it.
   The picture is not drawn on the page, because a browser would receive the original with its metadata.
 - Error-level analysis is not shown: in ForensiX's own measurement it never raised its flag on 800 images.
+
+### Document checks: indicators only (31 December 2026)
+- PDF, Word, Excel and PowerPoint files, new and old formats, are known by their contents and not by their
+  name. They are simulated only, and belong to an exhibit if a person picks one.
+- Every indicator that the copied code can raise has plain words and an ordinary cause beside it. A test
+  reads the code and fails if one has none. The words are this project's own. Where ForensiX's notes give
+  no ordinary cause, the page says that, and that damage was not ruled out.
+- ForensiX's strengths (low to high) and its verdict are not shown, because no error rate for them was
+  measured here. The names of its indicators are not shown either.
+- A part that could not be completed is named. "No indicator" is never shown as "unchanged".
+- Pictures inside a document are not scored: the error rates are for photographs that are files of their own.
+- Tried on three published PDFs, the code reported a second save for each. They had only been saved for
+  fast web view, which also leaves two end marks. So that cause is named beside this indicator.
+- Known gaps of the copied code (signatures, unreadable parts) are in `forensix/README.md`.

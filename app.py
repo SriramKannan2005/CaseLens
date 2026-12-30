@@ -13,8 +13,8 @@ import mysql.connector
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
-from caselens import (answers, cases, caseview, compare, config, custodychecks, exhibitdemo, exhibits,
-                      exhibitview, filechecks, filesview, forensix, forms, homeview, imagechecks, importer,
+from caselens import (answers, cases, caseview, compare, config, custodychecks, documentchecks,
+                      exhibitdemo, exhibits, exhibitview, filechecks, filesview, forensix, forms, homeview, imagechecks, importer,
                       knowledge, lab, labview, letter, ollama, scene, video, videofacts)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
@@ -1858,7 +1858,16 @@ def show_image(files, review, file, name):
         st.html(filesview.image_html(latest))
 
 
-SHOW_FILE = {filechecks.VIDEO: show_video, filechecks.IMAGE: show_image}
+def show_document(files, review, file, name):
+    latest = forensix_check(files, review, file, name, filechecks.INDICATORS, "Look for indicators",
+                            lambda data: documentchecks.check(data, filechecks.kind_of(data)[1]),
+                            "Indicators recorded")
+    if latest:
+        st.html(filesview.document_html(latest))
+
+
+SHOW_FILE = {filechecks.VIDEO: show_video, filechecks.IMAGE: show_image,
+             filechecks.DOCUMENT: show_document}
 
 
 def show_added(log, review):

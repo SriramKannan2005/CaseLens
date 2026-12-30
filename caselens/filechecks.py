@@ -8,8 +8,10 @@ never pooled. Nothing here is a flag or a finding.
 """
 
 import hashlib
+import io
 import json
 import struct
+import zipfile
 import zlib
 from collections import namedtuple
 from dataclasses import dataclass, field
@@ -31,18 +33,39 @@ BOOKMARK, UNMARK, FRAME = (FILE_PREFIX + n for n in ("BOOKMARK", "UNMARK", "FRAM
 FOLDERS = {KEPT: "kept", ADD: "added", ADD_OWN: "added", CHECK: "checks", BOOKMARK: "bookmarks", UNMARK: "bookmarks",
            FRAME: "frames"}
 
-VIDEO, IMAGE = "video", "image"
-FACTS, SCORES = "video facts", "image scores"
+VIDEO, IMAGE, DOCUMENT = "video", "image", "document"
+FACTS, SCORES, INDICATORS = "video facts", "image scores", "document indicators"
 # own: whether it may be the owner's own clip. exhibit: whether it must belong to one
 Kind = namedtuple("Kind", "endings limit own exhibit", defaults=(False,))
 KINDS = {VIDEO: Kind(("mp4", "m4v", "mov", "avi"), 100_000_000, True),
-         IMAGE: Kind(("jpg", "jpeg", "png"), 25_000_000, False, True)}
-CHECKS = {FACTS: VIDEO, SCORES: IMAGE}  # which kind of file each check is for
+         IMAGE: Kind(("jpg", "jpeg", "png"), 25_000_000, False, True),
+         DOCUMENT: Kind(("pdf", "docx", "xlsx", "pptx", "doc", "xls", "ppt"), 25_000_000, False)}
+CHECKS = {FACTS: VIDEO, SCORES: IMAGE, INDICATORS: DOCUMENT}  # which kind of file each check is for
 CLIP_RULE = ("My own clip, filmed for this project, with no people, number plates, documents or"
              " screens in it")
 MADE_UP = "This is a made-up, simulated file, with no real person's data in it"
 LOCATION = ("A file can hold a location. CaseLens does not show or record it, but it stays inside the"
             " kept original.")
+
+
+OFFICE = {"word/document.xml": ".docx", "xl/workbook.xml": ".xlsx", "ppt/presentation.xml": ".pptx"}
+OLD_OFFICE = {"WordDocument": ".doc", "PowerPoint Document": ".ppt", "Workbook": ".xls", "Book": ".xls"}
+
+
+def _document(data):
+    """The ending of a PDF or Office document, or "". Nothing inside is unpacked."""
+    if data.startswith(b"%PDF-"):
+        return ".pdf"
+    if data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        return next((ending for name, ending in OLD_OFFICE.items()
+                     if name.encode("utf-16-le") + b"\0\0" in data), "")
+    if data.startswith(b"PK\x03\x04"):
+        try:
+            names = set(zipfile.ZipFile(io.BytesIO(data)).namelist())
+        except (zipfile.BadZipFile, ValueError, NotImplementedError):
+            return ""
+        return next((ending for name, ending in OFFICE.items() if name in names), "")
+    return ""
 
 
 def kind_of(data):
@@ -53,7 +76,8 @@ def kind_of(data):
     for start, ending in ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png")):
         if data.startswith(start):
             return IMAGE, ending
-    return None, ""
+    ending = _document(data)
+    return (DOCUMENT, ending) if ending else (None, "")
 
 
 @dataclass(frozen=True)

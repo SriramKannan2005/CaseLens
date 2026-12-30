@@ -595,6 +595,21 @@ so and everything else works.
 - Camera, software and dates are shown as the file states them. A location is not shown or recorded, and the
   image itself is not shown, because the kept original can hold one.
 
+### File checks: documents
+
+A PDF, Word, Excel or PowerPoint document up to 25 MB can be added too, always simulated. **Look for
+indicators** runs the ForensiX document code on this computer. It lists what is unusual in how the file is
+built, for example a PDF with more than one end mark, a page count that does not fit, or a part that nothing
+refers to. Each indicator stands beside an ordinary cause for it, or says that none is known.
+
+- **Limits.** An indicator does not show that anyone changed the document, and no indicator does not show
+  that it is unchanged. How often they are wrong was not measured for CaseLens. ForensiX's strengths and
+  verdict are not shown.
+- A part of the check that could not be completed is named, because that is not the same as finding
+  nothing. Signatures are not verified, and pictures inside a document are not checked.
+- The author and other personal details stored in a document are not shown. Nothing here is a flag, and
+  nothing is in the report.
+
 ### Backing up the files
 
 `data/exhibits`, `data/scenes`, `data/lab` and `data/files` are not in Git, and a case fails its checks if a file there is lost.

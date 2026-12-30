@@ -1,13 +1,14 @@
 """How the added files are drawn. Every typed text and every text from a file is escaped."""
 
-from caselens import imagechecks
+from caselens import documentchecks, imagechecks
 from caselens.caseview import esc, facts_html as pairs_html, item_html
 from caselens.filechecks import FACTS
 from caselens.localtime import UTC, local
 from caselens.parse import OWN_EXPERIMENT, SIMULATED
 from caselens.videofacts import MEANING, words
 
-ACCEPTED = "MP4, MOV or AVI video, up to 100 MB. JPEG or PNG image, up to 25 MB."
+ACCEPTED = ("MP4, MOV or AVI video, up to 100 MB. JPEG or PNG image, up to 25 MB."
+            " PDF, Word, Excel or PowerPoint document, up to 25 MB.")
 ORIGINS = {SIMULATED: "A made-up, simulated file", OWN_EXPERIMENT: "My own experiment clip"}
 LIMITS = ("What is read here describes the file. It is not a flag or a finding, and it is not in the"
           " report.")
@@ -79,6 +80,19 @@ def image_html(check):
             + pairs_html(imagechecks.metadata(result), "exhibits") + _small(imagechecks.STORED)
             + _small(f"Model SHA-256 {result['model_sha256']}. ForensiX commit {result['forensix']}."
                      f" {_by(check)}."))
+
+
+def document_html(check):
+    """The recorded indicators of a document, each beside an ordinary cause."""
+    result = check.data["result"]
+    rows, missing = documentchecks.rows(result), documentchecks.not_done(result)
+    return ("<h3>Indicators in how the file is built</h3>" + _small(documentchecks.MEANING)
+            + (_table(("Indicator", "An ordinary cause"), rows) if rows
+               else f"<p>{esc(documentchecks.NONE)}</p>")
+            + (f"<p>These parts of the check could not be completed, so they say nothing:"
+               f" {esc(', '.join(missing))}.</p>" if missing else "")
+            + _small(documentchecks.PICTURES,
+                     f"ForensiX commit {result['forensix']}. {_by(check)}."))
 
 
 def frame_name(file, number):
