@@ -12,7 +12,7 @@ from caselens.review import Review
 from test_home import home, press  # noqa: F401  (home is a fixture)
 
 COUNTS = ["Events", "Sources", "HARD", "SOFT", "GAP", "Unmarked scene items"]
-CHECKS = "Custody and file checks"
+CHECKS = "Files and custody log"
 
 
 def review(**changes):
@@ -63,6 +63,21 @@ def test_an_own_experiment_has_no_events_or_pairs_and_is_never_called_simulated(
     facts = cases.overview(review(events=[], findings=[], data_label=OWN_EXPERIMENT))
     assert {f.value for f in facts[:6]} == {"None"}
     assert "simulated" not in " ".join(f.label + f.value + f.note for f in facts).lower()
+
+
+def test_the_check_result_has_the_flags_still_to_explain_beside_it(monkeypatch):
+    monkeypatch.setattr(cases, "check", lambda exhibit: exhibit.flags)
+
+    def note(*exhibits, **changes):
+        held = SimpleNamespace(exhibits=[SimpleNamespace(flags=flags, explained=answered.__contains__)
+                                         for flags, answered in exhibits])
+        return cases.overview(review(exhibits=held, **changes))[-1].note
+
+    assert note((["a", "b"], ["b"]), (["c"], [])).startswith("2 flags need explanation.")
+    assert note((["a"], [])).startswith("1 flag needs explanation.")
+    assert note((["a"], ["a"])).startswith("0 flags need explanation.")
+    assert "flag" not in cases.overview(review())[-1].note  # no exhibits, so nothing to count
+    assert "flag" not in note((["a"], []), problems=["changed"])
 
 
 def metrics(screen):

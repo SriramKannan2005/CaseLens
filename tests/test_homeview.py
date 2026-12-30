@@ -28,7 +28,7 @@ def test_text_is_readable_on_every_colour(name):
 
 
 def test_a_case_name_cannot_add_html_or_hide_characters():
-    card = CaseCard("<img src=x onerror=alert(1)>\u202e", "case", "<b>x</b>", "passed", "Checks passed")
+    card = CaseCard("<img src=x onerror=alert(1)>\u202e", "case", "<b>x</b>", "passed", "Files and log passed")
     drawn = case_card_html(card)
     assert "<img" not in drawn and "<b>" not in drawn and "\u202e" not in drawn
     assert "&lt;img" in drawn

@@ -112,7 +112,7 @@ def test_the_case_page_names_the_case_its_data_and_its_state(home):  # noqa: F81
     press(home, "load_demo")
     case_id = home.session_state["case"][0]
     assert f"Demo {case_id[-4:]}" in drawn(home) and "SIMULATED DATA" in drawn(home)
-    assert "Needs explanation" in drawn(home)
+    assert "Files and log passed, 7 flags need explanation" in drawn(home)
     assert labels(home)["close_case"] == "Back to home"
     found = labels(home)
     assert [found[f"go_{n}"].split(" :small")[0] for n in range(len(STEPS))] == list(STEPS)
@@ -135,7 +135,7 @@ def test_a_failed_check_shows_no_count_anywhere_on_the_page(home):  # noqa: F811
     with open(f"{home.session_state['case'][1]}/cctv_log.csv", "ab") as file:
         file.write(b"\n")
     home.run()
-    assert "Checks failed" in drawn(home) and "Needs explanation" not in drawn(home)
+    assert "Checks failed" in drawn(home) and "explanation" not in drawn(home)
     found = labels(home)
     assert all("Withheld" in found[f"go_{n}"] for n in range(len(STEPS) - 1))
 

@@ -371,7 +371,7 @@ def test_a_report_before_an_import_has_the_scene_and_says_no_evidence(
     made, text = page(app_db, log, tmp_path)
     assert made.passed and made.recorded and not made.imported
     assert "NO EVIDENCE IMPORTED" in text and "CHECKS FAILED" not in text
-    assert "ALL CHECKS PASSED" not in text and "SIMULATED DATA" in text
+    assert "NO EVIDENCE IMPORTED. FILES AND CUSTODY LOG PASSED" in text and "SIMULATED DATA" in text
     assert "<h2>Findings</h2>" not in text and "<h2>Scene record</h2>" in text
     assert "NOT MARKED: 2 of 4" in text and "does not say whether" in text
     assert text.count("<td>NOT MARKED</td>") == 2
@@ -388,7 +388,7 @@ def test_a_report_before_an_import_has_the_scene_and_says_no_evidence(
 def test_a_report_after_an_import_has_both(app_db, log, book, folder):
     importer.import_case(app_db, log, folder, "analyst")
     made, text = page(app_db, log, folder)
-    assert made.passed and made.imported and "ALL CHECKS PASSED" in text
+    assert made.passed and made.imported and "FILES AND CUSTODY LOG PASSED" in text
     assert "<h2>Findings</h2>" in text and "NOT MARKED: 4 of 4" in text
     assert "NO EVIDENCE IMPORTED" not in text
 

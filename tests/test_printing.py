@@ -51,7 +51,7 @@ def test_the_report_is_an_a4_pdf_with_the_label_and_number_on_every_page(app_db,
     assert len(pages) > 2
     for number, text in enumerate(pages, start=1):
         assert LABEL in text and f"Page {number} of {len(pages)}" in text
-    assert "Summary" in pages[0] and "ALL CHECKS PASSED" in pages[0]
+    assert "Summary" in pages[0] and "FILES AND CUSTODY LOG PASSED" in pages[0]
     whole = squeezed("".join(pages))
     for entry in log.entries()[:-1]:
         assert entry.entry_hash in whole  # wrapped, but complete

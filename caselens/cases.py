@@ -82,6 +82,8 @@ class Fact:
 
 
 WITHHELD = "Withheld"
+PASSED = "Files and log passed"  # exactly what was checked; it says nothing about the flags
+CHECKED = "Files and custody log"
 PAIRS = {HARD: "Pairs of records that cannot both be correct. It does not say which is wrong.",
          SOFT: "Pairs that fit for only some of the possible times.",
          GAP: "Pairs that could not be compared, because a time or travel time is unknown."}
@@ -96,15 +98,31 @@ def overview(review):
     if review.problems:
         facts = [Fact(label, WITHHELD) for label, _, _ in values]
         return facts + [Fact("Unmarked scene items", WITHHELD),
-                        Fact("Custody and file checks", "FAILED", "The reasons are listed below.")]
+                        Fact(CHECKED, "FAILED", "The reasons are listed below.")]
     if not review.imported:
         facts = [Fact(label, "Not yet", "No evidence imported.") for label, _, _ in values]
     elif review.data_label == OWN_EXPERIMENT:
         facts = [Fact(label, "None", "Speed clip only.") for label, _, _ in values]
     else:
         facts = [Fact(label, str(value), note) for label, value, note in values]
-    return facts + [_unmarked(review), Fact(
-        "Custody and file checks", "Passed", "Checked just now. Tamper-evident, not tamper-proof.")]
+    beside = open_flags(review)
+    return facts + [_unmarked(review), Fact(CHECKED, "Passed", (f"{beside}. " if beside else "")
+                                            + "Checked just now. Tamper-evident, not tamper-proof.")]
+
+
+def flags_waiting(review):
+    """How many exhibit flags have no explanation, or None if there is no exhibit to flag."""
+    if review.problems or not (review.exhibits and review.exhibits.exhibits):
+        return None
+    return sum(not e.explained(f) for e in review.exhibits.exhibits for f in check(e))
+
+
+def open_flags(review):
+    """In words, to stand beside a check result. "" if there is no exhibit to flag."""
+    waiting = flags_waiting(review)
+    if waiting is None:
+        return ""
+    return "1 flag needs explanation" if waiting == 1 else f"{waiting} flags need explanation"
 
 
 def exhibit_fact(review):

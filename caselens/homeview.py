@@ -12,7 +12,7 @@ import mysql.connector
 from caselens import cases, importer
 from caselens.custody import CustodyLog, ImportInProgress
 from caselens.evidence import INGEST
-from caselens.exhibitview import AMBER, esc, flag_count, icon_rule
+from caselens.exhibitview import AMBER, esc, icon_rule
 from caselens.review import NOT_VERIFIED, load_review
 
 RECENT = 3  # cards on the home screen; the rest are under "See all cases"
@@ -195,11 +195,10 @@ def look(conn, log_conn, case_id):
         f"{len(held)} exhibit{'' if len(held) == 1 else 's'}" if held else "",
         "scene record" if review.scene else "") if text]
     kind = "case" if review.imported else "exhibits" if held else "scene" if review.scene else "case"
-    waiting = sum(flag_count(e)[1] for e in held)
-    if waiting:
-        words = "1 flag needs explanation" if waiting == 1 else f"{waiting} flags need explanation"
-        return CaseCard(name, kind, ", ".join(parts), "explain", words), False
-    return CaseCard(name, kind, ", ".join(parts), "passed", "Checks passed"), False
+    if cases.flags_waiting(review):
+        return CaseCard(name, kind, ", ".join(parts), "explain",
+                        f"{cases.PASSED}, {cases.open_flags(review)}"), False
+    return CaseCard(name, kind, ", ".join(parts), "passed", cases.PASSED), False
 
 
 def case_card_html(card, when=""):
