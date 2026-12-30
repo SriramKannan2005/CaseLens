@@ -244,15 +244,22 @@ def show_home(conn, log_conn):
 
 
 def show_import(conn, log):
-    st.subheader("Import evidence")
-    case_dir = st.text_input("Case folder", st.session_state["case"][1], key="case_dir",
-                             help="The folder that holds case.json and the files it lists.")
-    if st.button("Import this folder", key="import"):
-        result = importing(importer.import_case, conn, log, case_dir, "analyst")
-        if result:
-            open_case(log.case_id, case_dir)
-            note("success", f"Imported {result.events} events.")
-        st.rerun()
+    with st.container(key="import_card"):
+        st.html(homeview.panel_html(
+            "open", "file", "Import evidence",
+            "Choose the folder that holds case.json and the files it lists. Simulated cases and"
+            " your own speed clips only.",
+            "every file is checked first. If one has a problem, nothing is imported and the"
+            " problems are listed."))
+        folder, button = st.columns([5, 2], vertical_alignment="bottom")
+        case_dir = folder.text_input("Case folder", st.session_state["case"][1], key="case_dir",
+                                     help="The folder that holds case.json.")
+        if button.button("Import this folder", key="import", type="primary", width="stretch"):
+            result = importing(importer.import_case, conn, log, case_dir, "analyst")
+            if result:
+                open_case(log.case_id, case_dir)
+                note("success", f"Imported {result.events} events.")
+            st.rerun()
 
 
 TILES = {"Unmarked scene items": "scene", "Exhibit flags": "exhibits"}  # the others are blue
@@ -287,18 +294,23 @@ def show_overview(review, case_id, case_dir):
 
 
 def show_evidence(conn, log, review):
+    st.html(caseview.head_html("open", "file", "Evidence",
+                               "The files this case rests on. Each one is compared with the"
+                               " fingerprint recorded at import, every time the case is shown."))
     if review.files:
-        show_files(review)
+        st.html(caseview.files_html(review.files))
+        with st.expander("Details: SHA-256 of every file"):
+            st.dataframe([{"file": safe(path), "SHA-256 recorded on load": digest,
+                           "check now": safe(status)} for path, digest, status in review.files],
+                         hide_index=True)
+        if review.imported:
+            st.caption("Evidence is imported once per case. New or changed files need a new case.")
     elif not review.imported:
-        st.info("No evidence imported. This case holds only what was entered here.")
+        st.html(caseview.empty_html("open", "file", "No evidence imported.",
+                                    "This case holds only what was entered here. Import a folder"
+                                    " below to get a timeline, conflicts and the speed check."))
     if not review.imported:
         show_import(conn, log)
-
-
-def show_files(review):
-    st.dataframe([{"file": safe(path), "SHA-256 recorded on load": digest,
-                   "check now": safe(status)} for path, digest, status in review.files],
-                 hide_index=True)
 
 
 def show_timeline(review):

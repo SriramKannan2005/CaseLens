@@ -39,6 +39,9 @@ ICONS = {
 }
 
 
+HELD = f".cl-t-held {{ --strong: {INK}; --pale: #EDF2F4; }}\n"
+
+
 def _step_rules():
     looks = {DONE: ("passed", GREEN[0], GREEN[1], GREEN[0]), ATTENTION: ("failed", INK, "#FFFFFF", INK),
              EXPLAIN: ("explain", AMBER[2], AMBER[0], AMBER[1]),
@@ -88,7 +91,7 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .st-key-steps button p {{ font-weight: 600; font-size: .95rem; line-height: 1.2; white-space: normal; }}
 .st-key-steps button p span {{ display: block; font-weight: 400; font-size: .8rem !important; }}
 .st-key-steps button:hover {{ box-shadow: 0 0 0 2px {BLUE[0]}; }}
-{_step_rules()}
+{_step_rules()}{HELD}
 .st-key-step_overview button {{ background: {BLUE[1]}; color: {BLUE[0]}; border: 1px solid {BLUE[0]};
   border-top: 5px solid {BLUE[0]}; }}
 [class*="st-key-step_"][class*="_here"] button {{ box-shadow: 0 0 0 3px {BLUE[0]}; }}
@@ -112,6 +115,16 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 [data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) {{ background: #DCE5E9;
   color: {INK}; border-left: 5px solid {INK}; }}
 [data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) p {{ color: {INK}; }}
+.cl-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .7rem; }}
+.cl-item {{ border: 1px solid #C3D0D5; border-radius: 6px; padding: .6rem .75rem; color: {INK}; display: flex;
+  gap: .7rem; align-items: flex-start; background: #FFFFFF; }}
+.cl-item > div {{ min-width: 0; }} .cl-item strong {{ display: block; overflow-wrap: anywhere; }}
+.cl-item .cl-small {{ display: block; color: {SOFT}; font-size: .85rem; overflow-wrap: anywhere; }}
+.cl-item .cl-state {{ font-size: .85rem; }}
+.st-key-import_card {{ background: {BLUE[1]}; border-left: 8px solid {BLUE[0]}; border-radius: 6px;
+  padding: .8rem 1.2rem .9rem; }}
+.st-key-import_card [data-baseweb="input"], .st-key-import_card [data-baseweb="base-input"],
+.st-key-import_card input {{ background: #FFFFFF; }}
 @media (max-width: 700px) {{ .st-key-steps [data-testid="stHorizontalBlock"] {{ flex-wrap: wrap; }}
   .st-key-steps [data-testid="stColumn"] {{ min-width: 30%; flex: 1 1 30%; }}
   .st-key-steps button {{ min-height: 3.2rem; }} }}
@@ -231,3 +244,35 @@ def empty_html(tint, icon, heading, text):
     """Nothing here yet, and what to do about it. Fixed words only."""
     return (f'<div class="cl-empty cl-t-{tint}"><span class="cl-tile">{pic(icon)}</span>'
             f"<div><strong>{heading}</strong>{text}</div></div>")
+
+
+def withheld_html():
+    return empty_html("held", "failed", "Withheld until the checks pass.",
+                      "The reasons are listed above. Nothing here can be relied on until then.")
+
+
+def item_html(tint, icon, name, lines, look, words):
+    """One card of a grid. Everything but the tint, icon and look may be typed text."""
+    small = "".join(f'<span class="cl-small">{esc(line)}</span>' for line in lines if line)
+    state = f'<span class="cl-state cl-s-{look}">{pic(look)}{esc(words)}</span>' if words else ""
+    return (f'<div class="cl-item cl-t-{tint}"><span class="cl-tile">{pic(icon)}</span><div>'
+            f"<strong>{esc(name)}</strong>{small}{state}</div></div>")
+
+
+def grid_html(cards):
+    return f'<div class="cl-grid">{"".join(cards)}</div>'
+
+
+KINDS = {"json": "Case description", "csv": "Table of records", "txt": "Statements"}
+
+
+def files_html(files):
+    """A card per evidence file. The hashes are in the table under Details."""
+    cards = []
+    for path, _, status in files:
+        ending = path.rsplit(".", 1)[-1].lower()
+        same = status == "matches"
+        cards.append(item_html("open", "file" if ending in KINDS else "scene", path,
+                               [KINDS.get(ending, "Video")], "passed" if same else "failed",
+                               "Same as when imported" if same else status))
+    return grid_html(cards)

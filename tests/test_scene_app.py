@@ -83,7 +83,8 @@ def shown(screen):
     return "\n".join([t.value for t in screen.text] + [
         t.value.to_csv(index=False) for t in screen.dataframe] + [
         e.value for kind in (screen.warning, screen.error, screen.info, screen.caption,
-                             screen.subheader) for e in kind])
+                             screen.subheader) for e in kind] + [
+        h.proto.body for h in screen.get("html") if "<style>" not in h.proto.body])
 
 
 def widget(kind, start_of_key):

@@ -152,3 +152,20 @@ def test_an_empty_case_says_what_to_do(home):  # noqa: F811
     assert home.session_state["step"] == SCENE
     assert "This case is empty" in drawn(home) and "Start with the scene" in drawn(home)
     assert home.warning[0].value.startswith("NO EVIDENCE IMPORTED")
+
+
+def test_a_changed_file_is_named_on_its_card_and_its_name_is_escaped():
+    drawing = caseview.files_html([("a.csv", "0" * 64, "matches"),
+                                   ("<b>x</b>.csv", "1" * 64, "<b>x</b>.csv has changed")])
+    assert drawing.count("Same as when imported") == 1 and "cl-s-failed" in drawing
+    assert "&lt;b&gt;x&lt;/b&gt;.csv has changed" in drawing and "<b>x" not in drawing
+    assert "0" * 64 not in drawing  # hashes are under Details
+
+
+def test_evidence_shows_a_card_per_file_and_an_empty_case_offers_the_import(home):  # noqa: F811
+    press(home, "load_demo")
+    assert drawn(home).count("Same as when imported") == 7
+    assert "import" not in labels(home) and "Imported" in home.success[0].value
+    press(home, "close_case")
+    new_case(home, f"test-{uuid.uuid4().hex}")
+    assert "No evidence imported." in drawn(home) and "import" in labels(home)
