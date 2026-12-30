@@ -1,0 +1,9 @@
+# The packages that the copied ForensiX code imports, with ForensiX's own pinned versions.
+# Its other packages (web server, PDF writer, test tools) were left out. Python 3.9.
+# The plain wheels from PyPI are the CPU ones, so the graphics card stays free for Ollama.
+torch==2.5.1
+torchvision==0.20.1
+numpy==2.0.2
+pillow==11.3.0
+opencv-python==4.13.0.92
+pypdf==6.16.1

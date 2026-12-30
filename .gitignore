@@ -23,6 +23,10 @@ case.json
 *.mkv
 *.webm
 
+# ForensiX: the model files, its environment (.venv below) and its own log
+forensix/models/*.pt
+forensix/outputs/
+
 # Python
 .venv/
 __pycache__/
