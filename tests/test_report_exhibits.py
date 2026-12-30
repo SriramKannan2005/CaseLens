@@ -226,6 +226,7 @@ def test_the_real_pdf_has_the_label_on_every_page_and_all_of_the_exhibits(
 
 def test_the_report_says_that_it_does_not_show_the_lab_record_yet(build, demo):
     _, page = build()
-    assert "Lab record" in page.text and "8 entries" in page.text
-    assert "does not show what they say yet" in page.text
+    assert "Lab record" in page.text and "15 entries" in page.text
+    assert "does not show notes or results yet, released or not" in " ".join(page.text.split())
     assert "Which files were deleted" not in page.text
+    assert "Example text for the demo" not in page.text

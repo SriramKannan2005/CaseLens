@@ -1,5 +1,6 @@
 """A made-up case with four exhibits: one with a clean record, three with planted gaps.
-It also has made-up questions to the lab, two submissions and the desk's decisions.
+It also has made-up questions to the lab, two submissions, the desk's decisions
+and one released example text in place of a result.
 
 Everything is entered through the same code as on the screen, so every flag is
 worked out from the entries. Nobody and nothing in it is real.
@@ -17,8 +18,9 @@ from caselens.review import load_review
 
 COLLECTOR, STORE, DRIVER, LAB = "Officer A", "Store desk", "Driver D", "Lab desk"
 CLERK, ANALYST = "Clerk S", "Analyst L"  # they confirm for the store and the lab
+REVIEWER = "Reviewer R"  # the second person for the result
 HOLDERS = ((COLLECTOR, PERSON), (DRIVER, PERSON), (CLERK, PERSON), (ANALYST, PERSON),
-           (STORE, PLACE), (LAB, PLACE))
+           (REVIEWER, PERSON), (STORE, PLACE), (LAB, PLACE))
 ACTOR = "simulated demo"
 
 # number, details, limits in hours, then events: time, kind, from, to, seal[, reason or carrier
@@ -84,6 +86,14 @@ DECISIONS = (("EX-1", lab.ACCEPTED, "2026-12-08 09:30", ""),
               "The seal number on the box, S-3007, is not the one recorded, S-3001"),
              ("EX-2", lab.ACCEPTED, "2026-12-09 10:00", ""),
              ("EX-4", lab.ACCEPTED, "2026-12-09 15:00", ""))
+EXAMPLE = "Example text for the demo, not a real result"
+WORK = (  # kind, exhibit, time, text
+    (lab.ASSIGNMENT, "EX-1", "2026-12-08 10:00", None),
+    (lab.NOTE, "EX-1", "2026-12-08 11:30", "Example note for the demo: the phone was opened."),
+    (lab.RESULT, "EX-1", "2026-12-08 16:00", EXAMPLE),
+    (lab.ASSIGNMENT, "EX-4", "2026-12-10 09:30", None),
+    (lab.NOTE, "EX-4", "2026-12-10 11:00", "Example note for the demo: the swab box was opened."))
+REVIEWED, RELEASED = "2026-12-09 10:00", "2026-12-09 11:00"
 
 
 def load_exhibit_demo(conn, log_conn, actor=ACTOR):
@@ -142,7 +152,7 @@ def add_lab(conn, log, case_dir, actor, moved):
     """Enter the made-up lab record. moved: gives a time as this case has it."""
     desk, review, seen = lab.Lab(log), load_review(conn, log, case_dir), 0
 
-    def enter(kind, data):
+    def enter(kind, data, actor=actor):
         nonlocal seen
         if "at" in data:
             data = {**data, "at": moved(data["at"]), "zone": "Asia/Kolkata"}
@@ -158,3 +168,11 @@ def add_lab(conn, log, case_dir, actor, moved):
     for number, choice, at, reason in DECISIONS:
         enter(lab.DECISION, {"exhibit": ids[number], "choice": choice, "by": ANALYST, "at": at,
                              "reason": reason})
+    for kind, number, at, text in WORK:
+        enter(kind, {"exhibit": ids[number], "by": ANALYST, "at": at,
+                     **({} if text is None else {"text": text})}, ANALYST)
+        if kind == lab.RESULT:
+            result = seen
+    about = {"result": result, "by": REVIEWER}
+    enter(lab.REVIEW, {**about, "at": REVIEWED, "choice": lab.APPROVED, "reason": ""}, REVIEWER)
+    enter(lab.RELEASE, {**about, "at": RELEASED}, REVIEWER)

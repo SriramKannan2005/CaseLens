@@ -226,7 +226,7 @@ def test_the_step_is_unused_until_something_is_entered(desk, book, app_db, log, 
     assert step(desk(DECISION, decision(exhibit.id, SENT_BACK, reason="Torn"))) == (
         caseview.ATTENTION, "1 sent back")
     assert step(desk(DECISION, decision(exhibit.id, at="2026-12-08 09:00"))) == (
-        caseview.DONE, "1 accepted")
+        caseview.ATTENTION, "1 without a result")
 
 
 def test_an_entry_does_not_change_the_flags_of_a_case(desk, book, app_db, log, tmp_path):  # noqa: F811

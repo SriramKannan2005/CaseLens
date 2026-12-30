@@ -1,6 +1,7 @@
 """How the lab workflow is drawn. This only draws. All typed text goes through esc()."""
 
 from caselens import custodychecks, lab
+from caselens.caseview import esc_lines
 from caselens.exhibits import SEAL_CHECKED
 from caselens.exhibitview import esc
 from caselens.homeview import INK, SOFT, TEAL
@@ -16,6 +17,10 @@ STYLE = f"""
 .cl-lablist {{ list-style: none; color: {INK}; display: grid; gap: .4rem; }}
 .cl-lablist li {{ border-left: 4px solid {TEAL[0]}; margin: 0 !important; padding: .1rem 0 .1rem .7rem;
   overflow-wrap: anywhere; }}
+.cl-typed {{ white-space: pre-wrap; background: #F4F7F8; border-radius: 6px; padding: .4rem .7rem;
+  margin: .3rem 0; }}
+.cl-lines {{ white-space: pre-wrap; }}
+.cl-version {{ border-top: 1px solid #DCE5E9; padding-top: .35rem; margin-top: .35rem; }}
 .cl-lab .cl-small, .cl-lablist .cl-small {{ color: {SOFT}; font-size: .85rem; display: block; }}
 """
 
@@ -58,6 +63,12 @@ def _card(exhibit, review):
         back = lab.trip_back(exhibit, made[-1])
         facts.append(("Trip back", [f"{back.kind.capitalize()} to {back.receiver}, entry"
                                     f" {back.sequence}" if back else lab.NOT_RECORDED]))
+    if given := state.about(lab.ASSIGNMENT, exhibit.id):
+        facts.append(("Assigned to", [f"{lab.named(a.data['by'], review.exhibits)}, {when(a)}"
+                                      for a in given]))
+    if results := state.about(lab.RESULT, exhibit.id):
+        facts.append(("Results", [f"Result {state.number(r)}: {state.shown(r)[-1][1]}"
+                                  for r in results]))
     return (f"<div><h4>{esc(exhibit.number)}</h4><span class=\"cl-small\">{esc(exhibit.type)}:"
             f" {esc(exhibit.description)}</span><dl>" + "".join(
                 f"<dt>{name}</dt>" + "".join(f"<dd>{esc(line)}</dd>" for line in said)
@@ -77,6 +88,63 @@ def questions_html(review):
         f" Entry {q.sequence}</span></li>" for q in state.current(lab.QUESTION)) + "</ul>"
 
 
+def flags_beside(exhibit):
+    """The open flags of one exhibit, to stand beside its results. They block nothing."""
+    waiting = sum(not exhibit.explained(f) for f in custodychecks.check(exhibit))
+    return (f"1 flag on {exhibit.number} needs explanation" if waiting == 1
+            else f"{waiting} flags on {exhibit.number} need explanation")
+
+
+def notes_html(review):
+    state, held = review.lab, _held(review)
+    return '<ul class="cl-lablist">' + "".join(
+        f"<li><strong>Note {state.number(n)}, {esc(numbers([n.data['exhibit']], held))}</strong>"
+        f"<div class=\"cl-typed\">{esc_lines(n.data['text'])}</div><span class=\"cl-small\">"
+        f"{esc(lab.named(n.data['by'], review.exhibits))}, {esc(when(n))}. Entry {n.sequence}. Notes"
+        " stay out of the report until the results are released.</span></li>"
+        for n in state.current(lab.NOTE)) + "</ul>"
+
+
+def _version(version, label, review):
+    state, versions = review.lab, review.lab.versions(version)
+    lines = [f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}."
+             f" Entry {version.sequence}. {lab.AS_TYPED}"]
+    for r in state.reviews(version):
+        lines.append(f"{r.data['choice'].capitalize()} by"
+                     f" {lab.named(r.data['by'], review.exhibits)}, {when(r)}. Entry {r.sequence}."
+                     + (f" Reason: {r.data['reason']}" if r.data["reason"] else ""))
+    if out := state.release_of(version):
+        lines.append(f"Released by {lab.named(out.data['by'], review.exhibits)}, {when(out)}."
+                     f" Entry {out.sequence}.")
+    elif missing := lab.blocked(state, review.exhibits, version):
+        lines.append(f"Cannot be released yet: {'; '.join(missing)}.")
+    else:
+        lines.append("Ready to be released.")
+    return (f'<div class="cl-version"><strong>Version {versions.index(version) + 1}: {esc(label)}'
+            f"</strong><div class=\"cl-typed\">{esc_lines(version.data['text'])}</div>"
+            + "".join(f'<span class="cl-small">{esc(line)}</span>' for line in lines) + "</div>")
+
+
+def results_html(review):
+    """Each result: every released version, then the latest one if it is not released."""
+    state, parts = review.lab, []
+    for result in state.current(lab.RESULT):
+        exhibit = next(e for e in _held(review) if e.id == result.data["exhibit"])
+        parts.append(f"<li><strong>Result {state.number(result)}, {esc(exhibit.number)}</strong>"
+                     f'<span class="cl-small">{esc(flags_beside(exhibit))}. Flags do not block a'
+                     " release.</span>" + "".join(
+                         _version(v, label, review) for v, label in state.shown(result)) + "</li>")
+    return f'<ul class="cl-lablist">{"".join(parts)}</ul>'
+
+
+def _of_result(entry, review):
+    """Which version of which result a review or a release is about."""
+    state = review.lab
+    version = next(e for e in state.entries if e.sequence == entry.data["result"])
+    return (f"Result {state.number(version)}, version {state.versions(version).index(version) + 1}"
+            f" (entry {version.sequence})")
+
+
 def words(entry, review):
     """One entry in a line, for the lists and the history."""
     held, data = _held(review), entry.data
@@ -89,12 +157,24 @@ def words(entry, review):
                           for name, label in lab.LETTER_FIELDS.items())
         return (f"{numbers(data['exhibits'], held)}, {when(entry)}. {given}. Enclosures ticked: "
                 + (", ".join(data["enclosures"]) or "none"))
+    who = f"{lab.named(data['by'], review.exhibits)}, {when(entry)}"
+    if entry.kind == lab.ASSIGNMENT:
+        return f"{numbers([data['exhibit']], held)} to {who}"
+    if entry.kind in (lab.NOTE, lab.RESULT):
+        return f"{numbers([data['exhibit']], held)} by {who}: {data['text']}"
+    if entry.kind == lab.RELEASE:
+        return f"{_of_result(entry, review)} released by {who}"
+    if entry.kind == lab.REVIEW:
+        return (f"{_of_result(entry, review)} {data['choice']} by {who}"
+                + (f". Reason: {data['reason']}" if data["reason"] else ""))
     return (f"{numbers([data['exhibit']], held)} {data['choice']} by"
             f" {lab.named(data['by'], review.exhibits)}, {when(entry)}"
             + (f". Reason: {data['reason']}" if data["reason"] else ""))
 
 
-NAMES = {lab.QUESTION: "Question", lab.SUBMISSION: "Submission", lab.DECISION: "Decision"}
+NAMES = {lab.QUESTION: "Question", lab.SUBMISSION: "Submission", lab.DECISION: "Decision",
+         lab.ASSIGNMENT: "Assignment", lab.NOTE: "Note", lab.RESULT: "Result",
+         lab.REVIEW: "Review", lab.RELEASE: "Release"}
 
 
 def _first_capital(text):
@@ -106,6 +186,6 @@ def history_html(review):
     state = review.lab
     return '<ul class="cl-lablist">' + "".join(
         f"<li><strong>Entry {e.sequence}: {NAMES[e.kind]} {state.number(e)}</strong>"
-        f"<br>{esc(words(e, review))}<span class=\"cl-small\">Entered by {esc(e.actor)},"
+        f"<div class=\"cl-lines\">{esc_lines(words(e, review))}</div><span class=\"cl-small\">Entered by {esc(e.actor)},"
         f" {local(e.entered)} UTC. Role label: {lab.ROLES[e.kind]}. {esc(_first_capital(state.standing(e)))}</span></li>"
         for e in state.entries) + "</ul>"

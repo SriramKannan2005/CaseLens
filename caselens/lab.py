@@ -1,10 +1,13 @@
-"""The lab workflow, first part: what was asked, what was submitted, and what the desk decided.
+"""The lab workflow: from the questions to the release of a result.
 
 Every entry is in the case's own custody log, with its details in a file whose hash is in
 that entry. Nothing is edited: a correction is a new entry that names the one it corrects.
 
-No step here is needed before another, and none is needed before a custody event. What
+Only a release needs earlier steps, and nothing here is needed before a custody event. What
 happened can always be recorded, even out of order. Roles are labels: there is no login.
+
+A review and a release name the exact version of a result. Once a version is released, it,
+its approval and its release stay as they are. A correction becomes a new version.
 """
 
 import json
@@ -21,13 +24,28 @@ from caselens.exhibits import (COLLECTED, HANDED_OVER, OPENED, PERSON, RESEALED,
                                SEALED, ZONES, State as ExhibitState, _checked_time, _optional,
                                _time, read_exhibits, same_name)
 from caselens.importer import LAB_PREFIX
-from caselens.parse import OWN_EXPERIMENT
+from caselens.parse import OWN_EXPERIMENT, has_control_characters
 
 LABS = DATA / "lab"
 QUESTION, SUBMISSION, DECISION = (LAB_PREFIX + n for n in ("QUESTION", "SUBMISSION", "DECISION"))
-KINDS = {QUESTION: "questions", SUBMISSION: "submissions", DECISION: "decisions"}
+ASSIGNMENT, NOTE, RESULT = (LAB_PREFIX + n for n in ("ASSIGNMENT", "NOTE", "RESULT"))
+REVIEW, RELEASE = LAB_PREFIX + "REVIEW", LAB_PREFIX + "RELEASE"
+KINDS = {QUESTION: "questions", SUBMISSION: "submissions", DECISION: "decisions",
+         ASSIGNMENT: "assignments", NOTE: "notes", RESULT: "results", REVIEW: "reviews",
+         RELEASE: "releases"}
+WORK = (ASSIGNMENT, NOTE, RESULT)  # whoever is named in one cannot review that exhibit
 ACCEPTED, SENT_BACK = "accepted", "returned to the sender"
-ROLES = {QUESTION: "Officer", SUBMISSION: "Officer", DECISION: "Receiving desk"}
+APPROVED, REJECTED = "approved", "sent back to the examiner"
+ROLES = {QUESTION: "Officer", SUBMISSION: "Officer", DECISION: "Receiving desk",
+         ASSIGNMENT: "Examiner", NOTE: "Examiner", RESULT: "Examiner", REVIEW: "Reviewer",
+         RELEASE: "Reviewer"}
+AS_TYPED = "Typed by the examiner. Not checked by CaseLens."
+RELEASED, UNRELEASED = "released", "not released"
+SUPERSEDED = "superseded, new version not yet released"
+NOT_ACCEPTED = "the exhibit is not accepted by the receiving desk"
+NO_APPROVAL = "there is no approval of this version"
+NOT_SECOND = "the approval is not by a second person"
+MAX_RESULT = 4000
 NOT_VERIFIED = "Roles are labels. Identity is not verified."
 NO_QUESTION = "no question recorded"
 NOT_RECORDED = "not recorded"
@@ -45,7 +63,7 @@ ENCLOSURES = ("Copy of the FIR or DD entry", "Copy of the seizure memo", "Sample
 @dataclass(frozen=True)
 class Entry:
     sequence: int  # its custody log entry
-    kind: str  # QUESTION, SUBMISSION or DECISION
+    kind: str  # one of KINDS
     data: dict | None  # None: the entry it corrects was made by mistake
     actor: str
     entered: datetime
@@ -111,6 +129,71 @@ class State:
         made = self.decisions(exhibit_id)
         return made[-1] if made else None
 
+    def about(self, kind, exhibit_id):
+        return [e for e in self.current(kind) if e.data["exhibit"] == exhibit_id]
+
+    def versions(self, result):
+        """Every version of a result, first to last."""
+        chain = [self._first(result)]
+        while newer := self.corrected_by(chain[-1]):
+            chain.append(newer)
+        return [e for e in chain if e.data is not None]
+
+    def reviews(self, version):
+        """The reviews of exactly this version, by their times."""
+        return in_order([e for e in self.current(REVIEW)
+                         if e.data["result"] == version.sequence])
+
+    def sent_back(self, version):
+        made = self.reviews(version)
+        return bool(made) and made[-1].data["choice"] == REJECTED
+
+    def approval(self, version):
+        """The approval that counts for exactly this version, or None."""
+        made = self.reviews(version)
+        return made[-1] if made and made[-1].data["choice"] == APPROVED else None
+
+    def release_of(self, version):
+        return next((e for e in self.current(RELEASE)
+                     if e.data["result"] == version.sequence), None)
+
+    def releases(self, result):
+        """The release history of a result: (version, its release), first to last."""
+        return [(v, r) for v in self.versions(result) if (r := self.release_of(v))]
+
+    def shown(self, result):
+        """(version, what to call it) for every released version and the latest one."""
+        versions = self.versions(result)
+        out = [v for v in versions if self.release_of(v)]
+        found = []
+        for v in versions:
+            if v in out:
+                newest = versions.index(out[-1]) + 1
+                found.append((v, f"superseded by version {newest}" if v is not out[-1]
+                              else RELEASED if v is versions[-1] else SUPERSEDED))
+            elif v is versions[-1]:
+                found.append((v, UNRELEASED))
+        return found
+
+    def locked(self, entry, data):
+        """Whether an entry can no longer be corrected in this way. data None: taken back."""
+        if entry.kind == RELEASE:
+            return True
+        if entry.kind == REVIEW:
+            return any(e.data["result"] == entry.data["result"] for e in self.current(RELEASE))
+        return entry.kind == RESULT and data is None and bool(self.releases(entry))
+
+    def workers(self, exhibit_id):
+        """Every name that was assigned to an exhibit, or gave or typed its notes or results.
+
+        Entries that were corrected count too, or a correction could make room for a review.
+        """
+        names = set()
+        for e in self.entries:
+            if e.kind in WORK and e.data and e.data["exhibit"] == exhibit_id:
+                names |= {e.data["by"]} | ({e.actor} if e.kind != ASSIGNMENT else set())
+        return names
+
 
 def _known(state, ids):
     return all(any(e.id == i for e in state.exhibits) for i in ids)
@@ -157,13 +240,37 @@ def trip_back(exhibit, decision):
                       else e.sequence > decision.sequence)), None)
 
 
+def name_now(name, state):
+    """A name as it is written now, if it was replaced since."""
+    for old in state.retired if state else ():
+        if old.replacement and same_name(old.name, name):
+            name = old.replacement
+    return name
+
+
 def named(name, state):
     """A registered name as it was entered, with the one it was replaced with, if any."""
-    now = name
-    for old in state.retired if state else ():
-        if old.replacement and same_name(old.name, now):
-            now = old.replacement
+    now = name_now(name, state)
     return name if now == name else f"{name} (now {now})"
+
+
+def second_person(name, exhibit_id, state, held):
+    """Whether this name differs from everyone who worked on the exhibit. Only names are compared."""
+    return not any(same_name(name_now(name, held), name_now(other, held))
+                   for other in state.workers(exhibit_id))
+
+
+def blocked(state, held, version):
+    """Why this version of a result cannot be released yet. Empty: it can."""
+    exhibit = version.data["exhibit"]
+    desk, approval = state.standing_decision(exhibit), state.approval(version)
+    missing = [] if desk and desk.data["choice"] == ACCEPTED else [NOT_ACCEPTED]
+    if approval is None:
+        missing.append(NO_APPROVAL)
+    elif not all(second_person(n, exhibit, state, held)
+                 for n in (approval.data["by"], approval.actor)):
+        missing.append(NOT_SECOND)
+    return missing
 
 
 def _exhibits(data, state, must):
@@ -181,12 +288,12 @@ def _zone(data):
     return data["zone"]
 
 
-def _question(data, state):
+def _question(data, state, *_):
     return {"text": plain(data["text"], "the question", MAX_TEXT),
             "exhibits": _exhibits(data, state, must=False)}
 
 
-def _submission(data, state):
+def _submission(data, state, *_):
     if not set(data["enclosures"]) <= set(ENCLOSURES):
         raise ValueError("choose each enclosure from the list")
     return {**{name: _optional(data[name], label.lower())
@@ -196,7 +303,7 @@ def _submission(data, state):
             "enclosures": [e for e in ENCLOSURES if e in data["enclosures"]]}
 
 
-def _decision(data, state):
+def _decision(data, state, *_):
     if data["choice"] not in (ACCEPTED, SENT_BACK):
         raise ValueError("choose whether to accept it or return it")
     if not _known(state, [data["exhibit"]]):
@@ -209,12 +316,98 @@ def _decision(data, state):
             if reason.strip() or data["choice"] == SENT_BACK else ""}
 
 
-CHECKED = {QUESTION: _question, SUBMISSION: _submission, DECISION: _decision}
+def _as_typed(text, name, limit):
+    """Kept with its spaces and lines. Only hidden characters are refused."""
+    text = text.replace("\r\n", "\n")
+    if (not text.strip() or len(text) > limit
+            or has_control_characters(text.replace("\n", "").replace("\t", ""))):
+        raise ValueError(f"{name} must be 1 to {limit} ordinary characters")
+    return text
+
+
+def _work(data, state, old, who, what):
+    if not _known(state, [data["exhibit"]]):
+        raise ValueError("exhibit: choose one from this case")
+    if old and old.data["exhibit"] != data["exhibit"]:
+        raise ValueError("exhibit: a correction stays with the same exhibit. Take the entry back"
+                         " as a mistake and make a new one")
+    return {"exhibit": data["exhibit"], "by": state.registered(data["by"], who, (PERSON,)),
+            "at": _checked_time(data["at"], f"time of the {what}"), "zone": _zone(data)}
+
+
+def _assignment(data, state, _, old, __):
+    return _work(data, state, old, "who is assigned", "assignment")
+
+
+def _note(data, state, _, old, __):
+    return {**_work(data, state, old, "who examined it", "note"),
+            "text": _as_typed(data["text"], "the note", MAX_RESULT)}
+
+
+def _result(data, state, _, old, __):
+    return {**_work(data, state, old, "who examined it", "result"),
+            "text": _as_typed(data["text"], "the result", MAX_RESULT)}
+
+
+def _version(data, lab):
+    found = next((e for e in lab.current(RESULT) if e.sequence == data["result"]), None)
+    if found is None:
+        raise ValueError("result: choose the latest version of a result")
+    return found
+
+
+def _second(data, version, lab, state, actor, who):
+    """The registered name, if it and the one who types this did not work on the exhibit."""
+    name, rule = state.registered(data["by"], who, (PERSON,)), (
+        "was assigned to this exhibit, or gave or typed its notes or results, so a second person"
+        " is needed")
+    if not second_person(name, version.data["exhibit"], lab, state):
+        raise ValueError(f"{who}: {name} {rule}")
+    if not second_person(actor, version.data["exhibit"], lab, state):
+        raise ValueError(f"your name: {actor} {rule}")
+    return name
+
+
+def _review(data, state, lab, _, actor):
+    version = _version(data, lab)
+    if lab.release_of(version):
+        raise ValueError("result: this version is already released. A correction makes a new one")
+    if data["choice"] not in (APPROVED, REJECTED):
+        raise ValueError("choose whether to approve it or send it back")
+    reason = data["reason"]
+    return {"result": version.sequence, "choice": data["choice"],
+            "by": _second(data, version, lab, state, actor, "who reviewed it"),
+            "at": _checked_time(data["at"], "time of the review"), "zone": _zone(data),
+            "reason": plain(reason, "the reason", MAX_TEXT)
+            if reason.strip() or data["choice"] == REJECTED else ""}
+
+
+def _release(data, state, lab, _, actor):
+    version = _version(data, lab)
+    if lab.release_of(version):
+        raise ValueError("result: this version is already released")
+    if missing := blocked(lab, state, version):
+        raise ValueError(f"result: it cannot be released yet: {'; '.join(missing)}")
+    made = {"result": version.sequence,
+            "by": _second(data, version, lab, state, actor, "who released it"),
+            "at": _checked_time(data["at"], "time of the release"), "zone": _zone(data)}
+    at, approved = _time(made["at"], made["zone"]), lab.approval(version).at
+    if at and approved and at < approved:
+        raise ValueError("time of the release: it is before the approval")
+    return made
+
+
+CHECKED = {QUESTION: _question, SUBMISSION: _submission, DECISION: _decision,
+           ASSIGNMENT: _assignment, NOTE: _note, RESULT: _result, REVIEW: _review,
+           RELEASE: _release}
 
 
 class Lab(CaseRecord):
     def __init__(self, log):
         super().__init__(log, LABS / log.case_id)
+
+    def read(self):
+        return read_lab(self.log.entries(), self.folder) or State()
 
     def record(self, review, kind, data, actor, seen, simulated, corrects=None, why=""):
         """Make one entry and return its number. review: the checked case that was on screen.
@@ -233,8 +426,12 @@ class Lab(CaseRecord):
                 raise ValueError("the lab record has changed since it was shown; look at it again")
             if corrects is not None and corrects not in {e.sequence for e in state.current(kind)}:
                 raise ValueError(f"entry {corrects} cannot be corrected here")
+            old = next((e for e in state.entries if e.sequence == corrects), None)
+            if old and state.locked(old, data):
+                raise ValueError(f"entry {corrects} belongs to a released result, so it stays as it"
+                                 " is. Correct the result instead: it becomes a new version")
             if data is not None:
-                data = CHECKED[kind](data, held)
+                data = CHECKED[kind](data, held, state, old, actor)
             self._keep(kind, KINDS[kind], actor, {
                 "simulated": True, "role_label": ROLES[kind], "data": data, "corrects": corrects,
                 "why": why})

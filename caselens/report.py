@@ -239,8 +239,9 @@ def _summary(review, speeds, problems):
     rows += _exhibit_counts(review)
     if review.lab:
         rows.append(("Lab record", _count(len(review.lab.entries), "entry", "entries"),
-                     "Questions, submissions and decisions of the receiving desk. They are listed in"
-                     " the custody log, and this report does not show what they say yet."))
+                     "Questions, submissions, desk decisions, examination, reviews and releases."
+                     " They are listed in the custody log. This report does not show notes or"
+                     " results yet, released or not."))
     if review.imported:
         rows.append(("Speed results", f"{len(speeds)} recorded" if review.case.speed_check
                      else "No claim", "; ".join(entry.action for entry, _ in speeds)))

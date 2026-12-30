@@ -278,9 +278,19 @@ def _lab_step(record):
     choices = [d and d.data["choice"] for d in map(record.standing_decision, sent)]
     if None in choices:
         return ATTENTION, f"{choices.count(None)} to check in"
+    results = record.current(lab.RESULT)
+    waiting = [r for r in results if not record.release_of(r)]
+    if to_correct := sum(record.sent_back(r) for r in waiting):
+        return ATTENTION, f"{to_correct} to correct"
+    if to_review := sum(record.approval(r) is None for r in waiting):
+        return ATTENTION, f"{to_review} to review"
+    if waiting:
+        return ATTENTION, f"{len(waiting)} to release"
     if back := choices.count(lab.SENT_BACK):
         return ATTENTION, f"{back} sent back"
-    return DONE, f"{len(choices)} accepted"
+    if empty := len(sent - {r.data["exhibit"] for r in results}):
+        return ATTENTION, f"{empty} without a result"
+    return DONE, f"{len(results)} released"
 
 
 def next_step(made, here):
@@ -478,6 +488,9 @@ WORDS = {"INGEST": "Evidence file recorded", "IMPORT_COMPLETE": "Import finished
          "LAB_QUESTION": "Question to the lab recorded",
          "LAB_SUBMISSION": "Submission to the lab recorded",
          "LAB_DECISION": "Exhibit accepted or returned by the lab",
+         "LAB_ASSIGNMENT": "Exhibit assigned to an examiner",
+         "LAB_NOTE": "Examination note recorded", "LAB_RESULT": "Result typed by the examiner",
+         "LAB_REVIEW": "Result reviewed", "LAB_RELEASE": "Result released",
          "LETTER": "Draft forwarding letter built",
          "SCENE_LIST": "Scene checklist recorded", "SCENE_MARK": "Scene item marked",
          "SCENE_PHOTO": "Staged photo recorded", "SCENE_PHOTO_WITHDRAW": "Staged photo withdrawn",

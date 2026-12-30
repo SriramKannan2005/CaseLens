@@ -405,7 +405,8 @@ case id, and choose **Exhibits**. **Load exhibits demo**, under **Advanced** on 
 with four exhibits: a phone with a complete record, a blood swab and a tool mark with gaps, and a blood
 swab marked for DNA examination that reached the FSL late and was opened again while held. The demo
 has 10 flags, of which 9 need explanation, and 5 of its 9 handovers have no receiver confirmation. It
-also has a made-up lab record: one exhibit has no question, and one was returned to the sender.
+also has a made-up lab record: one exhibit has no question, one was returned to the sender, and the
+phone has a released result that reads "Example text for the demo, not a real result".
 
 - **On the screen:** one card per exhibit shows its type, number, who has it now and how many flags it
   has. **Open** shows its custody chain: a line from holder to holder with each seal number. A named
@@ -459,8 +460,8 @@ also has a made-up lab record: one exhibit has no question, and one was returned
 
 ### Lab workflow
 
-The **Lab** step holds what was asked, what was submitted and what the receiving desk decided.
-Examination, review and release are not built yet.
+The **Lab** step holds what was asked, what was submitted, what the receiving desk decided, and the
+examination, review and release of results.
 
 - **Nothing here blocks a custody event.** Steps can be entered in any order. What is missing shows
   "not recorded". A case without a lab record is not held up: its Lab step reads "Not used".
@@ -471,6 +472,18 @@ Examination, review and release are not built yet.
 - **Seal check:** the desk accepts or returns each exhibit. A return needs a reason and stays in the
   history. Decisions are ordered by their own times. Accepting never clears a flag, and the trip back
   is a normal handover.
+- **Examination:** who is assigned, notes, and results. Notes and results are kept exactly as typed, up
+  to 4,000 characters, and marked "Typed by the examiner. Not checked by CaseLens."
+- **Review:** a second person approves one exact version of a result, or sends it back with a reason. The
+  reviewer's name, and the name typed with the entry, must differ from everyone who was assigned to
+  the exhibit, or who gave or typed its notes or results. Corrected entries count too, and a replaced
+  name is the same person. CaseLens compares names only.
+- **Release:** needs an accepted exhibit, an approval of that exact version by a second person, and
+  passing checks. The screen says what is missing. Open flags do not block it; their number is beside
+  the result.
+- **After a release** the released version stays in view. A correction is a new version with its own
+  review and release. Until then the released one reads "superseded, new version not yet released". A
+  release cannot be taken back.
 - **Corrections are new entries.** Both stay in the history, and a number is never used twice.
 - **Roles are labels.** There is no login, so identity is not verified.
 - **Draft forwarding letter:** a PDF from the recorded fields, shown before it can be downloaded.
@@ -479,7 +492,8 @@ Examination, review and release are not built yet.
   The format is based on *Guidelines for Forwarding Crime Exhibits*, Forensic Science Laboratory,
   Government of NCT of Delhi, pages 13 and 45. It is not an official form, and no compliance is
   claimed.
-- The report says how many lab entries there are, not yet what they say.
+- The report says how many lab entries there are. It does not show notes or results yet, released or
+  not.
 
 ### Backing up the files
 

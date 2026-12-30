@@ -500,3 +500,20 @@ Decided for part 3b (your rules):
 - The report gives the number of lab entries and says that it does not show them yet. That is part 3.
 - The demo has 2 questions, 2 submissions and 4 decisions. EX-3 has no question, was returned, and has
   no trip back recorded. This changes none of the demo's 10 flags.
+
+### Part 2: examination, review and release (30 December 2026)
+- An approval and a release name the log entry of one exact version, so a corrected result needs both again.
+- The second-person rule covers the named reviewer or releaser and the name typed with the entry. It
+  compares them with everyone assigned to the exhibit and everyone who gave or typed its notes or
+  results. Corrected entries count, or a correction could make room for a review.
+- The rule is checked again at the release. A reviewer who works on the exhibit after approving it no
+  longer counts as a second person.
+- The reviewer may also release. The owner's rule asks for a second person, not a third.
+- A released version, its approval and its release cannot be changed or taken back. The result can be
+  corrected, which makes a new version. An exhibit returned after a release does not undo the release.
+- Results and notes keep their spaces and line breaks. Hidden characters are refused, not removed.
+- The demo has one released example result on EX-1, and an assignment and a note on EX-4. EX-2 has no
+  assignment, note or result. This changes none of the 10 flags.
+
+### Planned vehicle records (30 December 2026)
+- GPS records will name made-up places like the other logs, not raw coordinates. Nothing is built.

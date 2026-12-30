@@ -1448,7 +1448,74 @@ def decision_fields(key, known, holders, old=None):
         ("reason", f"{key}_reason", "Reason", reason, choice == lab.SENT_BACK)]
 
 
-def lab_fields(kind, key, known, holders, old=None):
+def work_fields(kind, key, known, holders, old=None):
+    """An assignment, a note or a result: which exhibit, who, when and what was typed."""
+    start = old.data if old else {}
+    who = "Assigned to" if kind == lab.ASSIGNMENT else "Examined by"
+    names = {known[i].number: i for i in known}
+    first = next((n for n, i in names.items() if i == start.get("exhibit")), None)
+    left, right = st.columns(2)
+    with left:
+        number = pick("Exhibit *", names, f"{key}_exhibit", first)
+        by = pick_holder(f"{who} *", holders, f"{key}_decider", start.get("by"),
+                         (exhibits.PERSON,))
+    with right:
+        at, zone, time_needed = lab_time(key, "Time", old)
+    data = {"exhibit": names.get(number), "by": by, "at": at, "zone": zone}
+    needed = [("exhibit", f"{key}_exhibit", "Exhibit", number, True),
+              ("decider", f"{key}_decider", who, by, True), time_needed]
+    if kind == lab.ASSIGNMENT:
+        return data, needed
+    label = "Note" if kind == lab.NOTE else "Result"
+    data["text"] = beside(f"{key}_text", st.text_area(
+        f"{label} *", start.get("text", ""), key=f"{key}_text",
+        help=f"Kept exactly as typed, up to {lab.MAX_RESULT} characters."))
+    st.caption("Made-up text only. It is kept exactly as typed, and CaseLens does not check it."
+               " Do not state guilt or innocence.")
+    return data, [*needed, ("text", f"{key}_text", label, data["text"], True)]
+
+
+def result_name(state, known, result):
+    return safe(f"Result {state.number(result)}, {known[result.data['exhibit']].number}, version"
+                f" {len(state.versions(result))} (entry {result.sequence})")
+
+
+def reviewer_fields(kind, key, state, known, holders, old=None):
+    """A review or a release of the latest version of a result."""
+    start = old.data if old else {}
+    waiting = {result_name(state, known, r): r.sequence for r in state.current(lab.RESULT)
+               if not state.release_of(r)}
+    first = next((n for n, i in waiting.items() if i == start.get("result")), None)
+    done = "Reviewed" if kind == lab.REVIEW else "Released"
+    left, right = st.columns(2)
+    with left:
+        name = pick("Result *", waiting, f"{key}_result", first)
+        if kind == lab.REVIEW:
+            choices = (lab.APPROVED, lab.REJECTED)
+            choice = beside(f"{key}_choice", st.radio(
+                "Decision *", choices, choices.index(start["choice"]) if old else None,
+                key=f"{key}_choice", format_func=str.capitalize) or "")
+            reason = typed("Reason" + (" *" if choice == lab.REJECTED else ""), f"{key}_reason",
+                           start.get("reason", ""))
+    with right:
+        by = pick_holder(f"{done} by *", holders, f"{key}_decider", start.get("by"),
+                         (exhibits.PERSON,))
+        at, zone, time_needed = lab_time(key, "Time", old)
+    data = {"result": waiting.get(name), "by": by, "at": at, "zone": zone}
+    needed = [("result", f"{key}_result", "Result", name, True),
+              ("decider", f"{key}_decider", f"{done} by", by, True), time_needed]
+    if kind == lab.REVIEW:
+        data.update(choice=choice, reason=reason)
+        needed += [("choice", f"{key}_choice", "Decision", choice, True),
+                   ("reason", f"{key}_reason", "Reason", reason, choice == lab.REJECTED)]
+    return data, needed
+
+
+def lab_fields(kind, key, known, holders, old=None, state=None):
+    if kind in lab.WORK:
+        return work_fields(kind, key, known, holders, old)
+    if kind in (lab.REVIEW, lab.RELEASE):
+        return reviewer_fields(kind, key, state, known, holders, old)
     if kind == lab.QUESTION:
         return question_fields(key, known, old)
     if kind == lab.SUBMISSION:
@@ -1470,20 +1537,24 @@ def save_lab(log, key, done, review, kind, data, needed, name, button, **correct
 
 def show_lab_correction(log, review, known, holders, name):
     state = review.lab
-    counting = {e.sequence: e for kind in lab.KINDS for e in state.current(kind)}
+    counting = {e.sequence: e for kind in lab.KINDS for e in state.current(kind)
+                if not state.locked(e, {})}
     with st.expander("Correct an entry"):
-        st.caption("The first entry stays in the history. The correction is a new entry.")
+        st.caption("The first entry stays in the history. The correction is a new entry. A released"
+                   " result stays in view, and its correction becomes a new version that needs its own"
+                   " review and release.")
         chosen = st.selectbox(
             "Entry to correct", list(counting), index=None, key=f"lab_which_{state.seen}",
             format_func=lambda n: safe(f"Entry {n}: {labview.NAMES[counting[n].kind]}"
                                        f" {state.number(counting[n])}, "
-                                       f"{labview.words(counting[n], review)}"[:140]))
+                                       f"{' '.join(labview.words(counting[n], review).split())}"[:140]))
         if chosen is None:
             return
         old, key = counting[chosen], f"lab_fix_{chosen}_{state.seen}"
-        mistake = st.checkbox("It was entered by mistake and should not count",
-                              key=f"{key}_mistake")
-        data, needed = (None, []) if mistake else lab_fields(old.kind, key, known, holders, old)
+        mistake = not state.locked(old, None) and st.checkbox(
+            "It was entered by mistake and should not count", key=f"{key}_mistake")
+        data, needed = (None, []) if mistake else lab_fields(old.kind, key, known, holders, old,
+                                                             state)
         why = typed("Why this is corrected *", f"{key}_why")
         save_lab(log, key, "Correction recorded", review, old.kind, data,
                  [*needed, ("why", f"{key}_why", "Why this is corrected", why, True)], name,
@@ -1527,10 +1598,51 @@ def show_letter(conn, log, case_dir, review, name):
                    " the custody log.")
 
 
+def show_examination(log, review, known, holders, name):
+    state, seen = review.lab, review.lab.seen if review.lab else 0
+    st.subheader("Examination")
+    st.caption("Role label: Examiner. Assignments, notes and results can be entered in any order.")
+    if state and state.current(lab.NOTE):
+        st.html(labview.notes_html(review))
+    for kind, form, title, done, button in (
+            (lab.ASSIGNMENT, "assign", "Assign an examiner", "Assignment recorded",
+             "Record this assignment"),
+            (lab.NOTE, "note", "Add an examination note", "Note recorded", "Record this note"),
+            (lab.RESULT, "result", "Type a result", "Result recorded", "Record this result")):
+        with st.expander(title):
+            key = f"lab_{form}_{seen}"
+            data, needed = work_fields(kind, key, known, holders)
+            save_lab(log, key, done, review, kind, data, needed, name, button)
+
+    st.subheader("Results: review and release")
+    st.caption("Role label: Reviewer. The reviewer's name must differ from everyone who was assigned"
+               " to the exhibit, or who gave or typed its notes or results. CaseLens compares names"
+               f" only. {lab.NOT_VERIFIED}")
+    if not state or not state.current(lab.RESULT):
+        st.html(caseview.empty_html("exhibits", "report", "No result is recorded yet.",
+                                    "Type one under Examination. It then needs a review by a second"
+                                    " person before it can be released."))
+        return
+    st.html(labview.results_html(review))
+    if all(state.release_of(r) for r in state.current(lab.RESULT)):
+        st.caption("Every result is released. To change one, use Correct an entry.")
+        return
+    for kind, form, title, done, button in (
+            (lab.REVIEW, "review", "Review a result", "Review recorded", "Record this review"),
+            (lab.RELEASE, "release", "Release a result", "Result released", "Release this result")):
+        with st.expander(title):
+            if kind == lab.RELEASE:
+                st.caption("Needs an accepted exhibit, an approval of this exact version by a second"
+                           " person, and passing checks. A release cannot be taken back.")
+            key = f"lab_{form}_{seen}"
+            data, needed = reviewer_fields(kind, key, state, known, holders)
+            save_lab(log, key, done, review, kind, data, needed, name, button)
+
+
 def show_lab(conn, log, case_dir, review):
     st.html(caseview.head_html("exhibits", "custody", "Lab",
-                               "What was asked, what was submitted, and what the receiving desk"
-                               " decided." + made_up(review, "requests")))
+                               "What was asked, submitted, decided at the receiving desk,"
+                               " examined and released." + made_up(review, "requests")))
     if review.problems and not review.empty:
         st.html(caseview.withheld_html())
         return
@@ -1543,7 +1655,7 @@ def show_lab(conn, log, case_dir, review):
         place.success(saved)
         st.toast(saved)
     st.caption(f"{lab.NOT_VERIFIED} Steps can be entered in any order, and nothing here has to come"
-               " before a custody event. Handovers, receipts and seal checks are entered under"
+               " before a custody event. Only a release needs earlier steps. Handovers, receipts and seal checks are entered under"
                " Exhibits. Fields marked * are needed.")
     name = typed("Your name, recorded with each entry *", "lab_by")
     known = {e.id: e for e in review.exhibits.exhibits} if review.exhibits else {}
@@ -1583,6 +1695,7 @@ def show_lab(conn, log, case_dir, review):
             data, needed = decision_fields(key, known, holders)
             save_lab(log, key, "Decision recorded", review, lab.DECISION, data, needed, name,
                      "Record this decision")
+        show_examination(log, review, known, holders, name)
     if review.lab:
         show_lab_correction(log, review, known, holders, name)
         with st.expander("History: every entry, corrections included"):

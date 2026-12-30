@@ -97,3 +97,62 @@ def test_a_failed_check_withholds_the_lab_record(home, tmp_path):  # noqa: F811
     home.run()
     assert "Checks failed" in shown(home) and "Which files were deleted" not in shown(home)
     assert "build_letter" not in {b.key for b in home.button}
+
+
+def test_the_demo_has_one_released_example_result(home):  # noqa: F811
+    press(home, "load_exhibit_demo")
+    text = shown(home)
+    for words in ("Example text for the demo, not a real result", lab.AS_TYPED, "Version 1: released",
+                  "Released by Reviewer R", "Assigned to", "Role label: Examiner",
+                  "Role label: Reviewer", "Flags do not block a release"):
+        assert words in text, words
+    assert "9 flags need explanation" in text
+
+
+def test_from_a_result_to_a_release_and_a_correction(home):  # noqa: F811
+    press(home, "load_exhibit_demo")
+    home.text_input(key="lab_by").set_value("Analyst L")
+
+    def fill(form, by, hour, day=15):
+        part(home.selectbox, form, "decider").set_value(by)
+        part(home.datetime_input, form, "at").set_value(datetime(2026, 12, day, hour, 0))
+        part(home.checkbox, form, "simulated").check()
+
+    part(home.selectbox, "lab_result", "exhibit").set_value("EX-4")
+    part(home.text_area, "lab_result", "text").set_value("First line\n  <b>second</b> line")
+    fill("lab_result", "Analyst L", 9)
+    press(home, "lab_result_save")
+    assert "Result recorded" in shown(home) and "<b>second" not in drawn(home)
+    assert "Cannot be released yet: there is no approval of this version" in shown(home)
+
+    # The examiner cannot review, and the reviewer has to type another name.
+    part(home.selectbox, "lab_review", "result").select_index(0)
+    part(home.radio, "lab_review", "choice").set_value(lab.APPROVED)
+    fill("lab_review", "Analyst L", 10)
+    press(home, "lab_review_save")
+    assert "a second person is needed" in shown(home)
+    part(home.selectbox, "lab_review", "decider").set_value("Reviewer R")
+    press(home, "lab_review_save")
+    assert "a second person is needed" in shown(home)
+    home.text_input(key="lab_by").set_value("Reviewer R")
+    press(home, "lab_review_save")
+    assert "Review recorded" in shown(home) and "Ready to be released" in shown(home)
+
+    part(home.selectbox, "lab_release", "result").select_index(0)
+    fill("lab_release", "Reviewer R", 11)
+    press(home, "lab_release_save")
+    assert "Result released" in shown(home) and shown(home).count("Version 1: released") == 2
+
+    # Only the result itself is offered for a correction, not its approval or release.
+    which = part(home.selectbox, "lab_which", "")
+    assert not any("Release " in o or "Review " in o for o in which.options)
+    assert not any("\\n" in o for o in which.options)  # line breaks are not shown as codes
+    which.select_index(next(i for i, o in enumerate(which.options) if "First line" in o)).run()
+    assert not [c for c in home.checkbox if (c.key or "").endswith("_mistake")]
+    part(home.text_area, "lab_fix", "text").set_value("Corrected text")
+    part(home.text_input, "lab_fix", "why").set_value("Wrong line")
+    part(home.checkbox, "lab_fix", "simulated").check()
+    press(home, next(b.key for b in home.button if b.key and b.key.startswith("lab_fix")))
+    text = shown(home)
+    assert f"Version 1: {lab.SUPERSEDED}" in text and "Version 2: not released" in text
+    assert "First line" in text and "Corrected text" in text
