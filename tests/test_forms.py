@@ -1,5 +1,6 @@
 """Examination forms: sourced fields, the control rule, and flags that ask for an explanation."""
 
+import html
 import json
 
 import pytest
@@ -198,6 +199,88 @@ def test_a_result_without_a_form_is_not_released_for_a_dna_exhibit(typed, book, 
     assert lab.blocked(review.lab, review.exhibits, path.now()) == []
     book.mark_dna(path.exhibit, True, "Made up", "Asha", only(book).seen)
     with pytest.raises(ValueError, match="no examination form"):
+        path.release()
+
+
+# The statement for an exhibit that is marked for DNA examination
+
+FINGERPRINT = {"id": "fingerprint", "values": {}}
+
+
+@pytest.fixture
+def marked(typed, book, path):  # noqa: F811
+    book.mark_dna(path.exhibit, True, "Made up", "Asha", only(book).seen)
+
+    def enter(form=FINGERPRINT, not_dna=None, **options):
+        said = {} if not_dna is None else {"not_dna": not_dna}
+        return path.enter(RESULT, timed(EXAMINER, 11, exhibit=path.exhibit, text=TEXT, form=form,
+                                        **said), **options)
+    return enter
+
+
+@pytest.mark.parametrize("form", [FINGERPRINT, {"id": "digital", "values": {}}])
+@pytest.mark.parametrize("said", [None, False])
+def test_another_form_on_a_dna_exhibit_is_not_released_without_the_statement(marked, path, form, said):  # noqa: F811
+    marked(form, said)  # it can be recorded and reviewed
+    review = approved(path)
+    assert lab.NOT_SAID in html.unescape(labview.results_html(review))
+    assert "Statement by" not in labview.results_html(review)
+    with pytest.raises(ValueError, match="this is not a DNA result"):
+        path.release()
+
+
+def test_with_the_statement_it_is_released_and_shown_with_the_name(marked, path, build):  # noqa: F811
+    words = f'Statement by {EXAMINER}: "This is not a DNA result". CaseLens cannot check'
+    assert words in html.unescape(labview.results_html(marked(not_dna=True)))  # before the review
+    approved(path)
+    assert "Statement by" not in html.unescape(section(build()[0]))  # not released yet
+    review = path.release()
+    assert review.lab.release_of(path.now()) and not review.problems
+    assert words in html.unescape(labview.results_html(review))
+    assert words in html.unescape(section(build()[0]))
+
+
+def test_a_correction_needs_the_statement_again(marked, path):  # noqa: F811
+    marked(not_dna=True)
+    approved(path)
+    marked(corrects=path.now().sequence, why="Typing")
+    path.review(hour=13)
+    with pytest.raises(ValueError, match="this is not a DNA result"):
+        path.release(hour=14)
+    marked(not_dna=True, corrects=path.now().sequence, why="Stated again")
+    path.review(hour=15)
+    assert path.release(hour=16).lab.release_of(path.now())
+
+
+def test_the_statement_is_refused_where_it_does_not_belong(marked, typed, book, path, log):  # noqa: F811
+    before = len(log.entries())
+    for form in (dna(), None):
+        with pytest.raises(ValueError, match="only for a result with another form"):
+            marked(form, True)
+    with pytest.raises(ValueError, match="only for a result with another form"):
+        marked(not_dna="yes")
+    assert len(log.entries()) == before
+    book.mark_dna(path.exhibit, False, "Made up", "Asha", only(book).seen)
+    with pytest.raises(ValueError, match="only for a result with another form"):
+        marked(not_dna=True)
+
+
+def test_the_control_rule_is_unchanged_on_a_dna_exhibit(marked, path):  # noqa: F811
+    marked(dna(positive=outcome("failed")))
+    approved(path)
+    with pytest.raises(ValueError) as refused:
+        path.release()
+    assert str(refused.value) == "result: it cannot be released yet: Positive control: failed"
+    marked(dna(), corrects=path.now().sequence, why="Run again")
+    path.review(hour=13)
+    assert path.release(hour=14).lab.release_of(path.now())
+
+
+def test_a_mark_made_after_the_approval_still_needs_the_statement(typed, book, path):  # noqa: F811
+    typed(FINGERPRINT)
+    approved(path)
+    book.mark_dna(path.exhibit, True, "Made up", "Asha", only(book).seen)
+    with pytest.raises(ValueError, match="this is not a DNA result"):
         path.release()
 
 

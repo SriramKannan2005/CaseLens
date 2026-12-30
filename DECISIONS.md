@@ -583,3 +583,17 @@ Decided for part 3b (your rules):
   version with a failed control.
 - An exhibit marked for DNA examination can be released with a fingerprint or digital form, because one
   exhibit can have several examinations. CaseLens does not notice a DNA result typed under another form.
+  (Changed on 31 December 2026: it now needs a statement. See the next section.)
+
+### A result that is not a DNA result (31 December 2026, owner's decision)
+- With a second form in place, an exhibit marked for DNA examination could have a result released
+  without any DNA control, by choosing another form. Refusing every other form would also stop real
+  fingerprint or phone work on that exhibit. So the examiner has to state "this is not a DNA result".
+- CaseLens cannot check whether the statement is true, and says so beside it. It makes the choice a
+  recorded one with a name, which a second person sees before approving. It does not prevent a false one.
+- It is kept inside the result entry, so it belongs to one version, like the form. A correction starts
+  without it. It is never ticked by default, and a tick is not carried over to another form or exhibit.
+- It is refused for the DNA form, for a result without a form and for an exhibit that is not marked,
+  where it would mean nothing. The DNA control rule is unchanged.
+- The mark is read at the release. An exhibit marked after the approval needs a corrected result with the
+  statement. A result released before this rule stays released.

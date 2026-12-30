@@ -1479,8 +1479,16 @@ def work_fields(kind, key, known, holders, old=None):
                " Do not state guilt or innocence.")
     needed.append(("text", f"{key}_text", label, data["text"], True))
     if kind == lab.RESULT:
-        data["form"], more = examination_form(key, known.get(data["exhibit"]), start.get("form"))
+        exhibit = known.get(data["exhibit"])
+        data["form"], more = examination_form(key, exhibit, start.get("form"))
         needed += more
+        if exhibit and exhibit.dna and data["form"] and data["form"]["id"] != lab.DNA:
+            # The key names the exhibit and the form, so a tick is never carried over to another.
+            data["not_dna"] = st.checkbox(
+                lab.NOT_DNA, key=f"{key}_not_dna_{exhibit.id}_{data['form']['id']}")
+            st.caption("This exhibit is marked for DNA examination. With this form the result can be"
+                       " released only if the examiner states this. The statement is shown with the"
+                       f" examiner's name, and a correction needs it again. {lab.CANNOT_CHECK}")
     return data, needed
 
 
@@ -1578,8 +1586,10 @@ def reviewer_fields(kind, key, state, known, holders, old=None):
             choice = beside(f"{key}_choice", st.radio(
                 "Decision *", choices, choices.index(start["choice"]) if old else None,
                 key=f"{key}_choice", format_func=str.capitalize) or "")
-        mismatch = kind == lab.REVIEW and any(
-            v.sequence == waiting.get(name) and lab.needs_reason(v) for v in offered)
+        picked = next((v for v in offered if v.sequence == waiting.get(name)), None)
+        if kind == lab.REVIEW and picked and picked.data.get("not_dna"):
+            st.caption(f"The examiner states: \"{lab.NOT_DNA}\". {lab.CANNOT_CHECK}")
+        mismatch = kind == lab.REVIEW and picked and lab.needs_reason(picked)
         if mismatch:
             st.caption("The hashes on this form do not match, so an approval needs a written reason.")
         must = kind == lab.WITHDRAWAL or choice == lab.REJECTED or mismatch
@@ -1742,7 +1752,9 @@ def show_examination(log, review, known, holders, name):
             if kind == lab.RELEASE:
                 st.caption("Needs an accepted exhibit, an approval of this exact version by a second"
                            " person, and passing checks. A DNA result also needs every control passed,"
-                           " or not applicable with a reason. The notes on that exhibit are released with"
+                           " or not applicable with a reason. On an exhibit marked for DNA"
+                           " examination, a result with another form needs the examiner's statement"
+                           " that it is not a DNA result. The notes on that exhibit are released with"
                            " it, as they stand now. A release cannot be undone, only withdrawn.")
             if kind == lab.WITHDRAWAL:
                 st.caption("The version stays in view, marked withdrawn, with who, when and why. It"

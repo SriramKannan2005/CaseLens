@@ -2,7 +2,8 @@
 
 from datetime import date, datetime
 
-from caselens import forms, lab
+from caselens import exhibits, forms, importer, lab
+from caselens.custody import CustodyLog
 from test_exhibits_app import add as add_on_screen
 from test_exhibits_app import home, new_case, press, shown  # noqa: F401
 from test_home import drawn
@@ -103,3 +104,31 @@ def test_a_fingerprint_form_shows_the_draft_and_no_control_rule(home):  # noqa: 
     part(home.text_input, "lab_result", "_f_surface").set_value("Glass")
     press(home, "lab_result_save")
     assert "Result recorded" in shown(home) and "Fingerprint examination form" in shown(home)
+
+
+def test_the_statement_is_offered_unticked_only_for_another_form_on_a_dna_exhibit(home, app_db):  # noqa: F811
+    def boxes(start):
+        return [w for w in home.checkbox if (w.key or "").startswith(start) and "_not_dna_" in w.key]
+
+    start(home)
+    fill(home, form="Fingerprint")
+    assert not boxes("lab_result")  # the exhibit is not marked
+    book = exhibits.Exhibits(CustodyLog(app_db, home.session_state["case"][0], importer.ANCHOR_DIR))
+    held = book.read().exhibits[0]
+    book.mark_dna(held.id, True, "Made up", "Asha", held.seen)
+    home.run()
+    fill(home)
+    assert not boxes("lab_result")  # the DNA form
+    fill(home, form="Fingerprint")
+    assert [b.value for b in boxes("lab_result")] == [False]
+    boxes("lab_result")[0].check().run()
+    fill(home, form="Digital")
+    assert [b.value for b in boxes("lab_result")] == [False]  # not carried to another form
+    boxes("lab_result")[0].check()
+    press(home, "lab_result_save")
+    assert 'Statement by Officer A: "This is not a DNA result"' in shown(home)
+    part(home.selectbox, "lab_review", "result").select_index(0).run()
+    assert sum("This is not a DNA result" in c.value for c in home.caption) == 1
+
+    part(home.selectbox, "lab_which", "").select_index(0).run()
+    assert [b.value for b in boxes("lab_fix")] == [False]  # a correction starts without it

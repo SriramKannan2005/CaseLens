@@ -26,6 +26,14 @@ def flags_beside(exhibit):
         f", {missing} explained without a case diary reference" if missing else "")
 
 
+def statement(version, review):
+    """The examiner's statement that a version is not a DNA result, or "" if there is none."""
+    if not version.data.get("not_dna"):
+        return ""
+    return (f"Statement by {lab.named(version.data['by'], review.exhibits)}: \"{lab.NOT_DNA}\"."
+            f" {lab.CANNOT_CHECK}")
+
+
 def steps_of(version, review):
     """(entry, words) for each review, release and withdrawal of a version, as entered."""
     state = review.lab

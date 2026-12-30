@@ -481,7 +481,10 @@ examination, review and release of results.
 - **DNA controls:** an extraction blank, positive control or negative control that failed or is not
   recorded stops the release, and the screen names it. "Not applicable" needs a reason. A rerun is a
   correction, so it is a new version with its own review, and the failed run stays in view. A result
-  with no form cannot be released for an exhibit marked for DNA examination. This is a rule of this
+  with no form cannot be released for an exhibit marked for DNA examination. With another form it can be
+  released only if the examiner ticks "This is not a DNA result". The statement holds for that version
+  only, and is shown with the examiner's name to the reviewer, beside the released result and in the
+  report. CaseLens cannot check whether it is true. This is a rule of this
   project, not of the source.
 - **Fingerprint form:** surface, development method, prints recovered, suitability and limitations. The
   surface is shown as based on a draft standard. The form has no comparison outcome.

@@ -5,7 +5,7 @@ from caselens.caseview import esc_lines
 from caselens.exhibits import SEAL_CHECKED
 from caselens.exhibitview import _mark, esc
 from caselens.homeview import INK, SOFT, TEAL
-from caselens.labwords import flags_beside, numbers, steps_of, when
+from caselens.labwords import flags_beside, numbers, statement, steps_of, when
 from caselens.localtime import local
 
 STYLE = f"""
@@ -143,6 +143,7 @@ def _version(version, label, review):
     state, versions = review.lab, review.lab.versions(version)
     lines = [f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}."
              f" Entry {version.sequence}. {lab.AS_TYPED}"]
+    lines += filter(None, [statement(version, review)])
     lines += [step for _, step in steps_of(version, review)]
     if state.release_of(version) or version is not versions[-1]:
         pass
@@ -194,7 +195,8 @@ def words(entry, review):
     if entry.kind == lab.ASSIGNMENT:
         return f"{numbers([data['exhibit']], held)} to {who}"
     if entry.kind in (lab.NOTE, lab.RESULT):
-        return f"{numbers([data['exhibit']], held)} by {who}: {data['text']}"
+        said = statement(entry, review)
+        return f"{numbers([data['exhibit']], held)} by {who}: {data['text']}" + (f"\n{said}" if said else "")
     if entry.kind == lab.RELEASE:
         return f"{_of_result(entry, review)} released by {who}"
     if entry.kind == lab.WITHDRAWAL:

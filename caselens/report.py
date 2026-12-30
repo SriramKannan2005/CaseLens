@@ -29,7 +29,7 @@ from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
 from caselens.exhibits import MISTAKE
 from caselens.importer import ANCHOR_DIR
-from caselens.labwords import flags_beside, steps_of, when
+from caselens.labwords import flags_beside, statement, steps_of, when
 from caselens.localtime import UTC, local, span
 from caselens.parse import OWN_EXPERIMENT, safe
 from caselens.printing import make_pdf
@@ -533,6 +533,7 @@ def _lab_result(review, result, beside):
             + (_p(FORM_LATER) if version.data.get("form") else "")
             + _p(f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}. Entry"
                  f" {version.sequence}. {lab.AS_TYPED}")
+            + (_p(said) if (said := statement(version, review)) else "")
             + "".join(_p(text) for e, text in steps_of(version, review) if e.sequence <= last))
     return (f'<div class="item"><p><strong>Result {state.number(result)}</strong></p>'
             + _p(f"{beside}. Flags do not block a release. {lab.NOT_VERIFIED}")

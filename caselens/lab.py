@@ -50,6 +50,11 @@ NEW_REVIEW = "it was withdrawn, so it needs a new review"
 NOT_SECOND = "the approval is not by a second person"
 NO_FORM = ("the exhibit is marked for DNA examination and this result has no examination form, so its"
            " controls are not recorded")
+DNA = "dna"
+NOT_DNA = "This is not a DNA result"
+NOT_SAID = ("the exhibit is marked for DNA examination and this version has another form, without the"
+            " examiner's statement \"this is not a DNA result\"")
+CANNOT_CHECK = "CaseLens cannot check whether this statement is true."
 MAX_RESULT = 4000
 NOT_VERIFIED = "Roles are labels. Identity is not verified."
 NO_QUESTION = "no question recorded"
@@ -351,11 +356,19 @@ def blocked(state, held, version):
     elif not all(second_person(n, exhibit, state, held)
                  for n in (approval.data["by"], approval.actor)):
         missing.append(NOT_SECOND)
-    if form := version.data.get("form"):
+    form = version.data.get("form")
+    if form:
         missing += forms.blocking(form)
-    elif any(e.id == exhibit and e.dna for e in held.exhibits):
-        missing.append(NO_FORM)
+    if _marked_dna(held, exhibit):
+        if not form:
+            missing.append(NO_FORM)
+        elif form["definition"]["id"] != DNA and not version.data.get("not_dna"):
+            missing.append(NOT_SAID)
     return missing
+
+
+def _marked_dna(state, exhibit_id):
+    return any(e.id == exhibit_id and e.dna for e in state.exhibits)
 
 
 def _exhibits(data, state, must):
@@ -426,7 +439,14 @@ def _result(data, state, _, old, __):
     given, before = data.get("form"), old and old.data.get("form")
     if before and (not given or given["id"] != before["definition"]["id"]):
         raise ValueError("form: a correction keeps the examination form of the first version")
-    return {**made, "form": forms.filled(given["id"], given["values"])} if given else made
+    if given:
+        made["form"] = forms.filled(given["id"], given["values"])
+    if said := data.get("not_dna"):  # never taken over from the version that is corrected
+        if said is not True or not given or given["id"] == DNA or not _marked_dna(state, made["exhibit"]):
+            raise ValueError(f"\"{NOT_DNA}\" is only for a result with another form, on an exhibit that"
+                             " is marked for DNA examination")
+        made["not_dna"] = True
+    return made
 
 
 def _explanation(data, state, lab, old, _):
