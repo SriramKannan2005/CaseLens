@@ -6,11 +6,14 @@ a failed check withholds all of them. All typed text goes through esc().
 
 from collections import Counter
 from dataclasses import dataclass
+from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from caselens.contradictions import NONE
 from caselens.exhibitview import AMBER, esc, flag_count, icon_rule
 from caselens.homeview import BLUE, GREEN, INK, SOFT, TEAL, VIOLET, pic, title
 from caselens.homeview import ICONS as HOME_ICONS
+from caselens.localtime import local, span
 from caselens.parse import OWN_EXPERIMENT
 from caselens.report import ACTION as REPORT_ACTION
 from caselens.report import SPEED_ACTION
@@ -121,6 +124,24 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .cl-item > div {{ min-width: 0; }} .cl-item strong {{ display: block; overflow-wrap: anywhere; }}
 .cl-item .cl-small {{ display: block; color: {SOFT}; font-size: .85rem; overflow-wrap: anywhere; }}
 .cl-item .cl-state {{ font-size: .85rem; }}
+.cl-chart {{ border: 1px solid #C3D0D5; border-radius: 6px; padding: .5rem .8rem .3rem; color: {INK};
+  container-type: inline-size; }}
+.cl-lane {{ --lane: calc(100cqw - 8.5rem); display: grid; grid-template-columns: 8rem 1fr; gap: .5rem; border-top: 1px solid #DCE5E9;
+  padding: .3rem 0; }}
+.cl-lane > strong {{ font-size: .85rem; overflow-wrap: anywhere; }}
+.cl-lane ol {{ position: relative; margin: 0 !important; padding: 0 !important; list-style: none; }}
+.cl-lane li {{ position: absolute; display: flex; align-items: center; gap: .2rem; margin: 0; padding: 0;
+  white-space: nowrap; line-height: 1.2rem; }}
+.cl-lane li b {{ font-size: .75rem; font-weight: 600; }}
+.cl-chart i {{ display: inline-block; box-sizing: border-box; height: .9rem; border-radius: 2px;
+  border: 2px solid {BLUE[0]}; background: #FFFFFF; }}
+.cl-chart i.cl-throughout {{ background: {BLUE[0]}; }}
+.cl-chart i.cl-unknown {{ border-style: dashed; border-color: {INK}; }}
+.cl-axis {{ border-top: 0; }} .cl-axis > div {{ position: relative; height: 1.2rem; }}
+.cl-axis span {{ position: absolute; font-size: .75rem; color: {SOFT}; border-left: 1px solid #8FA3AB;
+  padding-left: .2rem; }}
+.cl-chart p {{ font-size: .85rem; margin: .3rem 0 0; }} .cl-chart p i {{ width: 1.6rem; vertical-align: -.15rem;
+  margin: 0 .4rem 0 0; }} .cl-chart p i + i, .cl-chart p i:nth-of-type(2) {{ margin-left: 1.2rem; }}
 .st-key-import_card {{ background: {BLUE[1]}; border-left: 8px solid {BLUE[0]}; border-radius: 6px;
   padding: .8rem 1.2rem .9rem; }}
 .st-key-import_card [data-baseweb="input"], .st-key-import_card [data-baseweb="base-input"],
@@ -276,3 +297,63 @@ def files_html(files):
                                [KINDS.get(ending, "Video")], "passed" if same else "failed",
                                "Same as when imported" if same else status))
     return grid_html(cards)
+
+
+STEPS_IN_MINUTES = (1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080, 43200, 525600)
+
+
+def _ticks(start, end, zone):
+    """At most 12 round times between two moments, in the zone they are shown in."""
+    minutes = (end - start).total_seconds() / 60
+    step = next((s for s in STEPS_IN_MINUTES if minutes / s <= 12), STEPS_IN_MINUTES[-1])
+    day = start.astimezone(ZoneInfo(zone)).replace(hour=0, minute=0, second=0, microsecond=0)
+    first = int((start - day).total_seconds() // (step * 60)) + 1
+    at = [day + timedelta(minutes=step * n) for n in range(first, first + 14)]
+    form = "%H:%M" if step < 1440 else "%Y-%m-%d"
+    return [(t, t.strftime(form)) for t in at if start <= t <= end]
+
+
+def timeline_html(events, zone):
+    """One row per source. Each record is drawn as its whole range, never as a point."""
+    timed = [e for e in events if e.start_time]
+    if not timed:
+        return empty_html("open", "timeline", "No record has a known time.",
+                          "Every record is in the table under Details.")
+    first, last = min(e.start_time for e in timed), max(e.end_time for e in timed)
+    spare = max((last - first) * 0.02, timedelta(seconds=30))
+    first, whole = first - spare, (last - first + 2 * spare).total_seconds()
+
+    def place(moment):
+        return 100 * (moment - first).total_seconds() / whole
+
+    ticks = "".join(f'<span style="left:{place(t):.2f}%">{words}</span>'
+                    for t, words in _ticks(first, first + timedelta(seconds=whole), zone))
+    rows = []
+    for source in sorted({e.source_file for e in timed}):
+        ends, bars = [], []  # ends: where each line of this row is free again
+        for e in sorted((e for e in timed if e.source_file == source),
+                        key=lambda e: (e.start_time, e.source_line)):
+            left, width = place(e.start_time), place(e.end_time) - place(e.start_time)
+            needs = max(width, 0.4) + 0.7 * min(len(e.subject), 12) + 1  # room for its name
+            line = next((n for n, free in enumerate(ends) if free <= left), len(ends))
+            ends[line:line + 1] = [left + needs]
+            kind = e.time_kind if e.time_kind in ("within", "throughout") else "unknown"
+            about = (f"{e.subject}, {e.location or 'unknown place'}, {e.time_kind or 'kind not recorded'}"
+                     f" {span(e.start_time, e.end_time, zone)}, line {e.source_line}")
+            bars.append(f'<li style="left:{left:.2f}%;top:{line * 1.35:.2f}rem" title="{esc(about)}">'
+                        f'<i class="cl-{kind}" style="width:max(5px,{width * 0.01:.5f} * var(--lane))"></i>'
+                        f"<b>{esc(e.subject[:12])}</b></li>")
+        rows.append(f'<div class="cl-lane"><strong>{esc(source)}</strong>'
+                    f'<ol style="height:{len(ends) * 1.35 + .2:.2f}rem">{"".join(bars)}</ol></div>')
+    return (f'<div class="cl-chart"><div class="cl-lane cl-axis"><strong>{esc(local(first, zone)[:10])} {esc(zone)}</strong>'
+            f'<div>{ticks}</div></div>{"".join(rows)}'
+            '<p><i class="cl-within"></i> one moment, somewhere in this range'
+            '<i class="cl-throughout"></i> the whole of this range. Very short ranges are drawn a little wider, so that they can'
+            ' be seen.</p></div>')
+
+
+def untimed_html(events):
+    """Records without a time. They are never placed on the chart."""
+    return grid_html(item_html("open", "timeline", f"{e.subject}, {e.location or 'unknown place'}",
+                               [f"{e.source_file} line {e.source_line}", e.description],
+                               "later", "Time not known") for e in events if not e.start_time)

@@ -2,12 +2,14 @@
 
 import re
 import uuid
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from caselens import caseview, exhibitview
 from caselens.caseview import (ATTENTION, CONFLICTS, CUSTODY, DONE, EVIDENCE, EXHIBITS, EXPLAIN,
                                NOT_STARTED, REPORT, SCENE, SPEED, STEPS, TIMELINE, UNUSED,
                                WAITING, WITHHELD, next_step, steps)
+from caselens.clock import Event
 from caselens.contradictions import GAP, HARD
 from caselens.parse import OWN_EXPERIMENT, SIMULATED
 from caselens.review import Review
@@ -169,3 +171,47 @@ def test_evidence_shows_a_card_per_file_and_an_empty_case_offers_the_import(home
     press(home, "close_case")
     new_case(home, f"test-{uuid.uuid4().hex}")
     assert "No evidence imported." in drawn(home) and "import" in labels(home)
+
+
+def record(source="a.csv", line=2, subject="P1", start=0, end=600, kind="within"):
+    at = datetime(2027, 1, 4, 3, 0, tzinfo=timezone.utc)
+    return Event(source, line, "m", "seen", subject, "Gate",
+                 None if start is None else at + timedelta(seconds=start),
+                 None if start is None else at + timedelta(seconds=end), kind)
+
+
+def test_the_chart_has_a_row_per_source_and_tells_a_moment_from_a_period():
+    drawing = caseview.timeline_html([record(), record("b.txt", 3, "P2", 1200, 3600, "throughout")],
+                                     "Asia/Kolkata")
+    assert drawing.count('class="cl-lane"') == 2 and drawing.count("<li ") == 2
+    bars = drawing[:drawing.index("<p>")]
+    assert bars.count('class="cl-within"') == bars.count('class="cl-throughout"') == 1
+    assert "08:30:00 to 08:40:00 Asia/Kolkata" in drawing and "09:00" in drawing
+
+
+def test_the_chart_keeps_every_record_in_view_and_apart_when_times_are_close():
+    drawing = caseview.timeline_html([record(line=n, start=n, end=n + 10) for n in range(6)], "UTC")
+    places = re.findall(r'left:([\d.]+)%;top:([\d.]+)rem', drawing)
+    assert len(places) == len(set(places)) == 6 and len({top for _, top in places}) > 1
+    assert all(0 <= float(left) <= 100 for left, _ in places)
+
+
+def test_a_record_without_a_time_is_listed_and_never_placed():
+    unknown = record(subject="P6", start=None)
+    assert "P6" not in caseview.timeline_html([record(), unknown], "UTC")
+    assert "Time not known" in caseview.untimed_html([record(), unknown])
+    assert "No record has a known time" in caseview.timeline_html([unknown], "UTC")
+
+
+def test_a_name_on_the_chart_cannot_add_html():
+    drawing = caseview.timeline_html([record(subject='"><b onclick=x>')], "UTC")
+    assert "<b onclick" not in drawing and '"><b' not in drawing.replace('"><b>&', "")
+
+
+def test_the_chart_is_withheld_when_a_check_fails(home):  # noqa: F811
+    press(home, "load_demo")
+    assert "cl-chart" in drawn(home) and "Time not known" in drawn(home)
+    with open(f"{home.session_state['case'][1]}/cctv_log.csv", "ab") as file:
+        file.write(b"\n")
+    home.run()
+    assert "cl-chart" not in drawn(home) and "Withheld until the checks pass" in drawn(home)

@@ -314,13 +314,28 @@ def show_evidence(conn, log, review):
 
 
 def show_timeline(review):
-    if not review.imported:
-        st.text("There is no timeline until evidence is imported.")
+    st.html(caseview.head_html("open", "timeline", "Timeline",
+                               "What each source recorded, after its clock was corrected."))
+    if review.problems:
+        st.html(caseview.withheld_html())
+    elif not review.imported:
+        st.html(caseview.empty_html("open", "timeline", "There is no timeline yet.",
+                                    "Import evidence first. The Evidence step shows how."))
         return
     if review.data_label == OWN_EXPERIMENT and not review.events:
-        st.text(CLIP_ONLY)
+        st.html(caseview.empty_html("open", "speed", CLIP_ONLY, " Go to the speed check."))
         return
     zone = review.zone
+    if not review.problems:
+        st.html(caseview.timeline_html(review.events, zone))
+        unknown = [e for e in review.events if not e.start_time]
+        if unknown:
+            st.html(caseview.untimed_html(unknown))
+    with st.expander("Details: every record and how each clock was corrected"):
+        show_records(review, zone)
+
+
+def show_records(review, zone):
     st.caption(f"All times are {zone}; they are stored in UTC. 'within' is one moment "
                "in the range; 'throughout' is the whole of it.")
     if review.problems:
