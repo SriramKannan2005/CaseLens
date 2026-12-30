@@ -267,3 +267,23 @@ def test_exhibits_and_imported_evidence_share_a_case(home, tmp_path):
     text = shown(home)
     assert not home.error and "HARD  subject P1" in text and "Black *phone*" in text
     assert "does not include exhibits" in text
+
+
+def test_a_mistyped_name_is_replaced_on_the_screen_and_the_history_shows_both(home):
+    screen = add(new_case(home))
+    widget(screen.selectbox, "retire_name").set_value("Officer A").run()
+    widget(screen.text_input, "retire_replacement").set_value("Officer Ay")
+    widget(screen.text_input, "retire_why").set_value("Typing slip")
+    widget(screen.checkbox, "retire_simulated").check()
+    text = shown(press(screen, "holder_retire"))
+    assert "Officer A (now Officer Ay)" in text
+    assert "Typing slip" in text
+    assert "Officer A" not in widget(screen.selectbox, "retire_name").options
+
+
+def test_a_name_in_use_is_not_retired_on_the_screen_without_a_replacement(home):
+    screen = add(new_case(home))
+    widget(screen.selectbox, "retire_name").set_value("Officer A").run()
+    widget(screen.text_input, "retire_why").set_value("Typing slip")
+    text = shown(press(screen, "holder_retire"))
+    assert "Not retired." in text and "is used in entry" in text

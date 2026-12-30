@@ -429,3 +429,145 @@ def test_an_exhibit_is_refused_while_the_checks_fail(book, app_db, log, tmp_path
     next((tmp_path / "scenes").rglob("*.json")).write_bytes(b"{}")
     with pytest.raises(ValueError, match="checks fail"):
         add(book, app_db, log, tmp_path, number="EX-2")
+
+
+# Retiring a registered name, and replacing a mistyped one
+
+def retire(book, name, replacement="", why="Typing slip", simulated=True):
+    book.retire(name, replacement, "Asha", why, simulated)
+
+
+def names(book):
+    return [h.name for h in book.read().holders]
+
+
+def test_a_mistyped_name_is_replaced_and_what_was_entered_stays(book, log):
+    record(book, "handed over", receiver="Lab desk", carrier="Driver D")
+    before = log.entries()
+    retire(book, "driver d", "Driver Dee")
+    assert "Driver D" not in names(book) and "Driver Dee" in names(book)
+    event = only(book).events[-1]
+    assert event.carrier == "Driver Dee" and event.entered_as("carrier") == "Driver D"
+    assert event.entered_as("giver") == "Officer A"
+    entry = log.entries()[-1]
+    assert (entry.action, entry.actor) == ("EXHIBIT_RETIRE", "Asha")
+    assert log.entries()[:-1] == before
+    retired, = book.read().retired
+    assert (retired.name, retired.replacement, retired.why, retired.actor, retired.sequence) == (
+        "Driver D", "Driver Dee", "Typing slip", "Asha", entry.sequence)
+
+
+def test_a_replaced_name_is_still_the_same_holder_in_the_checks(book):
+    """Events before and after the replacement join up, with no new flag."""
+    retire(book, "Officer A", "Officer Ay")
+    record(book, "seal checked", giver="Officer Ay")
+    exhibit = only(book)
+    assert custodychecks.check(exhibit) == []
+    assert custodychecks.holder_now(exhibit) == "Officer Ay"
+    assert exhibit.details["collected_by"] == "Officer Ay"
+
+
+def test_replacing_a_name_keeps_every_flag_and_its_explanation(book):
+    record(book, "handed over", receiver="Lab desk")
+    before, = custodychecks.check(only(book))
+    book.explain(only(book).id, before, "Officer A kept it", "Asha", only(book).seen)
+    retire(book, "Officer A", "Officer Ay")
+    exhibit = only(book)
+    after, = custodychecks.check(exhibit)
+    assert (after.kind, after.events) == (before.kind, before.events)
+    assert "Officer Ay" in after.text
+    given, = exhibit.explained(after)
+    assert given.text == "Officer A kept it"  # somebody's own words are never changed
+
+
+def test_replacing_a_name_does_not_touch_a_longer_one(book, app_db, log, tmp_path):
+    book.register(load_review(app_db, log, tmp_path), "Officer A Smith", "person", "Asha", True)
+    record(book, "handed over", receiver="Officer A Smith")
+    flag, = custodychecks.check(only(book))
+    book.explain(only(book).id, flag, "Late form", "Asha", only(book).seen)
+    retire(book, "Officer A Smith", "Officer Smith")
+    flag, = custodychecks.check(only(book))
+    assert "from Officer A to Officer Smith" in flag.text and only(book).explained(flag)
+
+
+def test_an_unused_name_can_be_retired_without_a_new_one(book):
+    retire(book, "Officer B")
+    assert "Officer B" not in names(book)
+    with pytest.raises(ValueError, match="registered"):
+        record(book, "seal checked", giver="Officer B")
+
+
+def test_a_name_in_use_needs_a_replacement(book):
+    """Otherwise nobody could hand the exhibit over any more."""
+    with pytest.raises(ValueError, match="entry 5"):
+        retire(book, "Officer A")
+    assert "Officer A" in names(book)
+
+
+def test_a_name_no_longer_used_after_a_correction_can_be_retired(book):
+    record(book, "seal checked", giver="Officer B")
+    wrong = only(book).events[-1]
+    with pytest.raises(ValueError, match="used"):
+        retire(book, "Officer B")
+    record(book, "seal checked", corrects=wrong.sequence, why="Wrong person picked")
+    retire(book, "Officer B")
+    assert only(book).events[1].giver == "Officer B"  # still in the history
+
+
+@pytest.mark.parametrize("taken", ["Officer B", "officer  b", "Lab desk"])
+def test_two_registered_names_are_never_merged(book, taken):
+    """That would say that two holders were one, and could remove a flag."""
+    with pytest.raises(ValueError, match="already registered"):
+        retire(book, "Officer A", taken)
+
+
+def test_a_replaced_name_cannot_be_registered_for_somebody_else(book, app_db, log, tmp_path):
+    retire(book, "Officer A", "Officer Ay")
+    with pytest.raises(ValueError, match="already registered"):
+        book.register(load_review(app_db, log, tmp_path), "Officer A", "person", "Asha", True)
+    with pytest.raises(ValueError, match="already registered"):
+        retire(book, "Officer B", "Officer A")
+
+
+def test_a_wrong_replacement_can_be_taken_back_or_changed_again(book):
+    record(book, "seal checked")
+    retire(book, "Officer A", "Officer Ay")
+    retire(book, "Officer Ay", "Officer A", "The first one was right")
+    assert "Officer A" in names(book)
+    retire(book, "Officer A", "officer a")  # only the capitals
+    event = only(book).events[-1]
+    assert (event.giver, event.entered_as("giver")) == ("officer a", "Officer A")
+    assert custodychecks.check(only(book)) == []
+
+
+@pytest.mark.parametrize("args, match", [
+    (("Nobody", "Somebody"), "registered"), (("Officer A", "Officer A"), "same"),
+    (("Officer A", "Officer Ay", " "), "why"), (("Officer A", "Officer Ay", "x", False), "made-up"),
+    (("Officer A", "x" * 129), "name"),
+])
+def test_a_retirement_that_does_not_make_sense_is_refused(book, log, args, match):
+    before = len(log.entries())
+    with pytest.raises(ValueError, match=match):
+        retire(book, *args)
+    assert len(log.entries()) == before
+
+
+def test_a_retired_name_file_that_was_changed_fails_the_checks(book, app_db, log, tmp_path):
+    retire(book, "Officer A", "Officer Ay")
+    path = book.folder / log.entries()[-1].file_path
+    path.write_bytes(path.read_bytes().replace(b"Officer Ay", b"Officer Bz"))
+    assert load_review(app_db, log, tmp_path).problems
+    with pytest.raises(ValueError):
+        retire(book, "Officer B")
+
+
+def test_a_name_typed_before_there_was_a_register_is_not_merged_either(book, log):
+    exhibit = only(book)
+    book._keep(exhibits.EVENT, "events", "Asha", dict(  # as older versions wrote it
+        exhibit=exhibit.id, kind="seal checked", at="2026-12-07 12:00", giver="Officer Ay",
+        receiver="", seal="S-100", reason="", at_lab=False, corrects=None, why=""))
+    flags = custodychecks.check(only(book))
+    assert flags  # nothing says how it got to Officer Ay
+    with pytest.raises(ValueError, match="already used"):
+        retire(book, "Officer A", "officer ay")
+    assert custodychecks.check(only(book)) == flags

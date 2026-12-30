@@ -326,6 +326,13 @@ Decided for part 3b (your rules):
 - Holders are picked from people and places registered in the case (owner's decision). Each name is
   an entry in the custody log. The code refuses any other name, not only the screen. Entries made
   before this keep their typed names. Exhibits are collected and carried by a person, not a place.
+- A registered name can be retired or replaced by a new entry (owner's decision, 30 December 2026). A
+  replacement is the same holder written another way, so the checks treat both names as one. It must
+  be a name that nobody else has or had. Merging two registered holders is refused, because it would
+  say that two people were one and could remove a flag. A name still in use cannot be retired without
+  a replacement, because the exhibit could then not be handed over by the one who holds it.
+- A replaced name also changes in the wording that ties an explanation to its flag. The kept file and
+  the person's own words do not change.
 - A handover can name a carrier, who then has the exhibit until the receipt. The owner's rule:
   transit is normal if the named recipient gives the receipt, the seal matches and it is within the
   transit limit the owner sets. If any of these is not met, the trip is flagged. With no limit, the

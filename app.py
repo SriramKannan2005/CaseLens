@@ -737,6 +737,12 @@ def show_flags(book, exhibit, name):
     st.caption(custodychecks.late_note(exhibit))
 
 
+def name_of(event, who):
+    """The name as it was entered, and the one it was replaced with, if any."""
+    first, now = event.entered_as(who), getattr(event, who)
+    return safe(first if first == now else f"{first} (now {now})")
+
+
 def show_history(exhibit):
     st.subheader("History")
     zone = exhibit.zone
@@ -754,7 +760,8 @@ def show_history(exhibit):
     rows = [{
         "entry": e.sequence, "event": e.kind + (" at the lab" if e.at_lab else ""),
         f"time ({zone})": local(e.at, zone).removesuffix(":00"),  # typed to the minute
-        "from": safe(e.giver), "to": safe(e.receiver), "carrier": safe(e.carrier), "seal": safe(e.seal),
+        "from": name_of(e, "giver"), "to": name_of(e, "receiver"),
+        "carrier": name_of(e, "carrier"), "seal": safe(e.seal),
         "reason": safe(e.reason), "correction": safe(standing(e)), "entered by": safe(e.actor),
         "entered (UTC)": local(e.entered)} for e in exhibit.events]
     flags = custodychecks.check(exhibit)
@@ -820,8 +827,7 @@ def show_register(book, review, holders, name):
         if holders:
             st.dataframe([{"name": safe(h.name), "kind": h.kind} for h in holders],
                          hide_index=True)
-        st.caption("Who can hold an exhibit in this case. Made-up names only. A name stays once"
-                   " it is registered.")
+        st.caption("Who can hold an exhibit in this case. Made-up names only.")
         key = f"holder_{len(holders)}"
         new = st.text_input("Name", key=f"{key}_name")
         kind = st.radio("Kind", (exhibits.PERSON, exhibits.PLACE), index=None, key=f"{key}_kind",
@@ -829,6 +835,29 @@ def show_register(book, review, holders, name):
         simulated = st.checkbox("This name is made up", key=f"{key}_simulated")
         if st.button("Register", key="holder_add"):
             attempt("registered", book.register, review, new, kind, name, simulated)
+    if holders:
+        show_retire(book, review.exhibits, name)
+
+
+def show_retire(book, state, name):
+    with st.expander("Retire or replace a name"):
+        st.caption("For a mistyped name, give the right one: it is then used everywhere, and the"
+                   " history shows both. Leave the new name empty to stop offering a name that no"
+                   " entry uses. This does not make two registered holders one.")
+        # New keys after each one, so nothing is carried over into the next.
+        key = f"retire_{len(state.retired)}"
+        old = pick("Name to retire", [h.name for h in state.holders], f"{key}_name")
+        new = st.text_input("New name", key=f"{key}_replacement")
+        why = st.text_input("Why this name is retired", key=f"{key}_why")
+        simulated = st.checkbox("The new name is made up", key=f"{key}_simulated")
+        if st.button("Retire this name", key="holder_retire"):
+            attempt("retired", book.retire, old or "", new, name, why, simulated)
+        if state.retired:
+            st.dataframe([{
+                "entry": r.sequence, "retired name": safe(r.name),
+                "replaced with": safe(r.replacement), "why": safe(r.why),
+                "entered by": safe(r.actor), "entered (UTC)": local(r.entered)}
+                for r in state.retired], hide_index=True)
 
 
 def show_exhibits(log, review):

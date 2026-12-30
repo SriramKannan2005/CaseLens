@@ -13,7 +13,8 @@ show that an entry is true.
 
 import json
 import math
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -28,6 +29,7 @@ EXHIBITS = Path(__file__).resolve().parent.parent / "data" / "exhibits"
 ADD, CORRECT = EXHIBIT_PREFIX + "ADD", EXHIBIT_PREFIX + "CORRECT"
 EVENT, LIMIT = EXHIBIT_PREFIX + "EVENT", EXHIBIT_PREFIX + "LIMIT"
 HOLDER, EXPLAIN = EXHIBIT_PREFIX + "HOLDER", EXHIBIT_PREFIX + "EXPLAIN"
+RETIRE = EXHIBIT_PREFIX + "RETIRE"
 PERSON, PLACE = "person", "place"
 LAB_LIMIT, TRANSIT_LIMIT = "lab", "transit"
 TYPES = ("phone", "blood swab", "tool mark", "other")
@@ -41,6 +43,7 @@ MISTAKE = "entered in error"  # only as a correction: the event stops counting
 ZONES = ("Asia/Kolkata", "UTC")  # neither changes its clocks, so no typed time is ambiguous
 TIME = "%Y-%m-%d %H:%M"
 MAX_NUMBER = 40
+WHO = ("giver", "receiver", "carrier")  # the fields of an event that name a holder
 
 
 @dataclass(frozen=True)
@@ -58,12 +61,32 @@ class Event:
     corrects: int | None = None
     why: str = ""
     carrier: str = ""  # who took a handover from one to the other, if anyone was named
+    first_names: tuple = ()  # (field, name) as entered, where that name was replaced later
+
+    def entered_as(self, who):
+        return dict(self.first_names).get(who, getattr(self, who))
+
+    def renamed(self, old, new):
+        fields = [f for f in WHO if same_name(getattr(self, f), old)]
+        first = {**{f: getattr(self, f) for f in fields}, **dict(self.first_names)}
+        return replace(self, **dict.fromkeys(fields, new), first_names=tuple(first.items()))
 
 
 @dataclass(frozen=True)
 class Holder:
     name: str
     kind: str  # PERSON or PLACE
+    earlier: tuple = ()  # names this one replaced
+
+
+@dataclass(frozen=True)
+class Retired:
+    sequence: int  # its custody log entry
+    name: str
+    replacement: str  # "" if none
+    why: str
+    actor: str
+    entered: datetime
 
 
 @dataclass(frozen=True)
@@ -101,6 +124,16 @@ class Exhibit:
         return [e for e in self.explanations
                 if (e.kind, e.events, e.flag_text) == (flag.kind, flag.events, flag.text)]
 
+    def rename(self, old, new):
+        """Write a replaced name the new way, so that it stays the same holder."""
+        self.events = [e.renamed(old, new) for e in self.events]
+        if same_name(self.details["collected_by"], old):
+            self.details = {**self.details, "collected_by": new}
+        # The flag says the same as before, so its explanation still answers it.
+        word = re.compile(rf"(?<!\w){re.escape(old)}(?!\w)")
+        self.explanations = [replace(e, flag_text=word.sub(lambda _: new, e.flag_text))
+                             for e in self.explanations]
+
     def current(self):
         """The events that count, each in the place of the one it corrects."""
         latest = []
@@ -116,6 +149,7 @@ class Exhibit:
 class State:
     exhibits: list = field(default_factory=list)
     holders: list = field(default_factory=list)  # registered people and places
+    retired: list = field(default_factory=list)  # names that can no longer be picked
     problems: list = field(default_factory=list)  # any of these withholds the record
 
     def get(self, exhibit_id):
@@ -127,6 +161,23 @@ class State:
             if same_name(holder.name, name) and holder.kind in kinds:
                 return holder.name
         raise ValueError(f"{what}: choose a registered {' or '.join(kinds)}")
+
+    def unused_name(self, name, but=None):
+        """Refuse a name that belongs to another holder, or did before it was replaced."""
+        if any(same_name(n, name) for h in self.holders if h != but for n in (h.name, *h.earlier)):
+            raise ValueError(f"{name} is already registered in this case, or was before it was"
+                             " replaced")
+
+    def retire(self, entry, record):
+        old = next(h for h in self.holders if h.name == record["name"])
+        new = record["replacement"]
+        place = self.holders.index(old)
+        self.holders[place:place + 1] = [Holder(new, old.kind, (*old.earlier, old.name))] if new else []
+        if new:
+            for exhibit in self.exhibits:
+                exhibit.rename(old.name, new)
+        self.retired.append(Retired(entry.sequence, old.name, new, record["why"], entry.actor,
+                                    entry.timestamp))
 
 
 def same_name(a, b):
@@ -157,6 +208,9 @@ def read_exhibits(entries, folder):
         record = json.loads(data)
         if entry.action == HOLDER:
             state.holders.append(Holder(record["name"], record["kind"]))
+            return
+        if entry.action == RETIRE:
+            state.retire(entry, record)
             return
         if entry.action == ADD:
             state.exhibits.append(Exhibit(entry.sequence, record["details"],
@@ -269,9 +323,47 @@ class Exhibits(CaseRecord):
             raise ValueError("confirm that this is a made-up name")
         name, actor = plain(name, "the name", MAX_NAME), plain(actor, "your name", MAX_NAME)
         with self._alone():
-            if any(same_name(h.name, name) for h in self._ready(review).holders):
-                raise ValueError(f"{name} is already registered in this case")
+            self._ready(review).unused_name(name)
             self._keep(HOLDER, "holders", actor, {"simulated": True, "name": name, "kind": kind})
+
+    def retire(self, name, replacement, actor, why, simulated):
+        """Stop offering a name, and write a mistyped one the new way from now on.
+
+        What was entered stays in the log. Two registered holders are never made one: that
+        could remove a flag. A name still in use needs a replacement.
+        """
+        actor = plain(actor, "your name", MAX_NAME)
+        why = plain(why, "why this name is retired", MAX_TEXT)
+        if replacement.strip():
+            replacement = plain(replacement, "the new name", MAX_NAME)
+            if not simulated:
+                raise ValueError("confirm that this is a made-up name")
+        else:
+            replacement = ""
+        with self._alone():
+            state = self.read() or State()
+            if state.problems:
+                raise ValueError("; ".join(state.problems))
+            name = state.registered(name, "the name to retire")
+            old = next(h for h in state.holders if h.name == name)
+            if replacement == name:
+                raise ValueError("the new name is the same as the old one")
+            if replacement:
+                state.unused_name(replacement, but=old)
+                # Older entries can hold a typed name that was never registered.
+                if not same_name(replacement, name) and any(
+                        same_name(getattr(e, f), replacement)
+                        for x in state.exhibits for e in x.events for f in WHO):
+                    raise ValueError(f"{replacement} is already used in an entry, so it may be"
+                                     " another holder")
+            used = sorted(e.sequence for x in state.exhibits for e in x.current()
+                          if any(same_name(getattr(e, f), name) for f in WHO))
+            if used and not replacement:
+                raise ValueError(
+                    f"{name} is used in entry {', '.join(map(str, used))}. Give the right spelling as"
+                    " the new name, or correct those entries first if another holder was meant")
+            self._keep(RETIRE, "retired", actor, {
+                "simulated": True, "name": name, "replacement": replacement, "why": why})
 
     def add(self, review, details, actor, simulated):
         """review: the checked case that was on screen."""

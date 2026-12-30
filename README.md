@@ -369,8 +369,13 @@ case id, and choose **Exhibits**. **Load exhibits demo** on the home screen make
 with three exhibits: a phone with a complete record, and a blood swab and a tool mark with gaps.
 
 - **Registered people and places:** collected by, from, to and carrier are picked from a list you
-  register in each case, so one holder is always written the same way. Made-up names only. A name
-  cannot be changed or removed once registered. Your own name, recorded with each entry, is typed.
+  register in each case, so one holder is always written the same way. Made-up names only. Your own
+  name, recorded with each entry, is typed.
+- **Mistyped names:** **Retire or replace a name** adds an entry with the right name. It is then used
+  everywhere for the same holder, and the history shows both, such as "Oficer A (now Officer A)".
+  Flags and their explanations stay as they are. A name that no entry uses can be retired without a
+  new one. Two names that are both registered cannot be made one, because that could remove a flag:
+  correct the entries that use the wrong one instead, then retire it.
 - **Simulated exhibits only**, confirmed each time one is added.
 - **An exhibit** has a number, type, description, where, when and by whom it was collected,
   packaging and seal number. Adding it is also its "collected" event.
