@@ -1,0 +1,25 @@
+{
+  "id": "fingerprint",
+  "title": "Fingerprint",
+  "version": 1,
+  "sources": {
+    "swgfast": {"title": "SWGFAST Document 5, Standard for Reporting Friction Ridge Examinations, version 2.0",
+                "url": "https://www.nist.gov/system/files/documents/2016/10/26/swgfast_standard_reporting_2.0_121124.pdf"},
+    "asb167": {"title": "ANSI/ASB Standard 167, First Edition, 2024",
+               "url": "https://www.aafs.org/sites/default/files/media/documents/167_Std_e1.pdf"},
+    "asb188": {"title": "ASB Standard 188, draft for ballot 03, not a published standard",
+               "url": "https://www.aafs.org/sites/default/files/media/documents/188_Std_Ballot03.pdf"}
+  },
+  "fields": [
+    {"name": "surface", "label": "Surface (based on a draft standard)", "type": "text",
+     "required": false, "source": "asb188", "where": "3.6 and 5.2 to 5.6, PDF pages 6 to 9"},
+    {"name": "development", "label": "Development method", "type": "lines", "required": false,
+     "source": "swgfast", "where": "4.3, PDF page 2, a suggested element, and the example in Table 2, PDF page 7"},
+    {"name": "recovered", "label": "Prints recovered", "type": "lines", "required": true,
+     "source": "swgfast", "where": "3.9.3.1, PDF page 2, and the example in Table 2, PDF page 7"},
+    {"name": "suitability", "label": "Suitability of each print", "type": "lines", "required": true,
+     "source": "asb167", "where": "4.3.1 f, PDF page 8"},
+    {"name": "limitations", "label": "Limitations of the examination, not of the development method",
+     "type": "lines", "required": false, "source": "asb167", "where": "4.3.1 c, PDF page 8, where it applies"}
+  ]
+}

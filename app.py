@@ -1504,7 +1504,8 @@ def examination_form(key, exhibit, before):
     form = forms.definition(names[chosen])
     old, values, needed = before["values"] if before else {}, {}, []
     st.caption("Example data only. An empty field reads \"not recorded\". Fields marked * are needed"
-               f" for a full record, but nothing here stops you from recording. {forms.CONTROL_RULE}")
+               " for a full record, but nothing here stops you from recording. "
+               + " ".join(forms.rules(form)))
     columns = st.columns(2)
     for n, f in enumerate(form["fields"]):
         name, at, was = f["name"], f"{key}_f_{f['name']}", old.get(f["name"], forms.empty(f))
@@ -1519,6 +1520,9 @@ def examination_form(key, exhibit, before):
                     needed.append((f"{name}_reason", f"{at}_reason", f"{f['label']}, reason", reason,
                                    True))
                 values[name] = {"outcome": outcome, "reason": reason}
+            elif f["type"] == forms.MATCH:
+                values[name] = st.radio(label, forms.MATCHES, forms.MATCHES.index(was), key=at,
+                                        horizontal=True, format_func=str.capitalize, help=source)
             elif f["type"] in (forms.DATE, forms.DUE):
                 day = st.date_input(label, date.fromisoformat(was) if was else None, key=at,
                                     format="YYYY-MM-DD", help=source)
@@ -1574,7 +1578,11 @@ def reviewer_fields(kind, key, state, known, holders, old=None):
             choice = beside(f"{key}_choice", st.radio(
                 "Decision *", choices, choices.index(start["choice"]) if old else None,
                 key=f"{key}_choice", format_func=str.capitalize) or "")
-        must = kind == lab.WITHDRAWAL or choice == lab.REJECTED
+        mismatch = kind == lab.REVIEW and any(
+            v.sequence == waiting.get(name) and lab.needs_reason(v) for v in offered)
+        if mismatch:
+            st.caption("The hashes on this form do not match, so an approval needs a written reason.")
+        must = kind == lab.WITHDRAWAL or choice == lab.REJECTED or mismatch
         if kind != lab.RELEASE:
             reason = typed("Reason" + (" *" if must else ""), f"{key}_reason",
                            start.get("reason", ""))
@@ -1706,7 +1714,8 @@ def show_examination(log, review, known, holders, name):
                 st.html(labview.fields_html(form))
             else:
                 st.markdown(f"**{forms.DISCIPLINES[i]}**: {forms.NOT_SUPPORTED}")
-        st.caption(f"Page numbers are those of the PDF. {forms.CONTROL_RULE} No compliance is claimed.")
+        st.caption(f"Page numbers are those of the PDF. {forms.CONTROL_RULE} {forms.HASH_RULE}"
+                   " No compliance is claimed.")
 
     st.subheader("Results: review and release")
     st.caption("Role label: Reviewer. The reviewer's name must differ from everyone who was assigned"
@@ -1744,7 +1753,7 @@ def show_examination(log, review, known, holders, name):
     if any(map(lab.form_flags, results)):
         with st.expander("Explain a flag on an examination form"):
             st.caption("An explanation is a new entry. The flag stays, marked \"explanation recorded\"."
-                       " It does not make a failed control pass.")
+                       " It does not make a failed control pass, or hashes match.")
             key = f"lab_explain_{seen}"
             data, needed = explanation_fields(key, state, known, holders)
             save_lab(log, key, "Explanation recorded", review, lab.EXPLANATION, data, needed, name,

@@ -14,18 +14,18 @@ def start(home):  # noqa: F811
     home.text_input(key="lab_by").set_value("Asha")
 
 
-def fill(home, text="Example conclusion"):  # noqa: F811
+def fill(home, text="Example conclusion", form="DNA"):  # noqa: F811
     part(home.selectbox, "lab_result", "exhibit").set_value("EX-1")
     part(home.selectbox, "lab_result", "decider").set_value("Officer A")
     part(home.datetime_input, "lab_result", "at").set_value(datetime(2026, 12, 8, 11, 0))
     part(home.text_area, "lab_result", "_text").set_value(text)
     part(home.checkbox, "lab_result", "simulated").check()
-    part(home.selectbox, "lab_result", "_form").set_value("DNA").run()
+    part(home.selectbox, "lab_result", "_form").set_value(form).run()
 
 
 def test_the_dna_form_is_filled_in_flagged_and_explained(home):  # noqa: F811
     start(home)
-    assert "Fingerprint, Digital" in shown(home) and forms.NOT_SUPPORTED in shown(home)
+    assert "Post-mortem, Toxicology, Ballistics: " in shown(home) and forms.NOT_SUPPORTED in shown(home)
     fill(home)
     part(home.text_input, "lab_result", "_f_kit").set_value("Example <b>kit</b>")
     part(home.date_input, "lab_result", "_f_calibration_due").set_value(date(2026, 12, 1))
@@ -69,3 +69,37 @@ def test_a_correction_starts_from_the_form_as_it_was(home):  # noqa: F811
     text = shown(home)
     assert "Correction recorded" in text and "was replaced and never released" in text
     assert lab.NOT_VERIFIED in text
+
+
+def test_a_digital_form_with_a_mismatch_asks_the_reviewer_for_a_reason(home):  # noqa: F811
+    start(home)
+    fill(home, form="Digital")
+    text = shown(home)
+    assert forms.HASH_RULE in text and "IMEI (phones only)" in text
+    part(home.text_area, "lab_result", "_f_source_hash").set_value("ab12")
+    part(home.text_area, "lab_result", "_f_image_hash").set_value("cd34")
+    part(home.radio, "lab_result", "_f_hashes").set_value("mismatch")
+    press(home, "lab_result_save")
+    assert "Source and image hash: mismatch. Needs explanation" in shown(home)
+
+    home.text_input(key="lab_by").set_value("Ravi")
+    part(home.selectbox, "lab_review", "result").select_index(0)
+    part(home.selectbox, "lab_review", "decider").set_value("Driver D")
+    part(home.datetime_input, "lab_review", "at").set_value(datetime(2026, 12, 8, 12, 0))
+    part(home.radio, "lab_review", "choice").set_value(lab.APPROVED)
+    part(home.checkbox, "lab_review", "simulated").check()
+    press(home, "lab_review_save")
+    assert "Fill in: Reason" in shown(home)
+    part(home.text_input, "lab_review", "reason").set_value("Made-up reason")
+    press(home, "lab_review_save")
+    assert "Review recorded" in shown(home) and "Made-up reason" in shown(home)
+
+
+def test_a_fingerprint_form_shows_the_draft_and_no_control_rule(home):  # noqa: F811
+    start(home)
+    fill(home, form="Fingerprint")
+    assert part(home.text_input, "lab_result", "_f_surface").label.startswith(
+        "Surface (based on a draft standard)")
+    part(home.text_input, "lab_result", "_f_surface").set_value("Glass")
+    press(home, "lab_result_save")
+    assert "Result recorded" in shown(home) and "Fingerprint examination form" in shown(home)

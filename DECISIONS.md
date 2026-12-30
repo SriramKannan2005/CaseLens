@@ -556,3 +556,30 @@ Decided for part 3b (your rules):
 - Explanations of form flags are lab entries. They are not counted with the custody flags of an exhibit.
 - Until row 3 the report shows the released conclusion and says that its form is not shown yet.
 - Form fields use our own short names with a clause and page, and copy no text from a standard.
+
+### Lab examination forms, row 2: fingerprint and digital (31 December 2026)
+- Each is a data file. The engine got one new type of field, "match", because a hash mismatch is neither
+  a control, which would block, nor plain text, which would not be flagged.
+- All page numbers are those of the PDF. In NIST SP 800-101r1 they are 10 more than the printed ones.
+- ASB 188 was read as the draft for ballot 03. It defines the surface and orders the techniques by it, but
+  does not say that the surface must be recorded. The words "based on a draft standard" are in the
+  field's own label, so they show wherever the field does.
+- ASB 167, 4.3.1 c says that it does not cover the limits of development or enhancement techniques. So
+  the field is called "Limitations of the examination, not of the development method".
+- The table on page 7 of the SWGFAST standard counts only suitable prints. "Prints recovered" also cites
+  3.9.3.1, which covers unsuitable prints and items with none.
+- A field is marked as needed if its source says "shall", or "should" for SWGDE, which is best practice and
+  not a standard. The development method is only a suggested element, limitations are "as applicable"
+  and a write blocker is "when possible", so these are not marked.
+- SWGDE 17-F-002 is about computers and their storage. A phone's IMEI and isolation come from NIST. The
+  form shows both to every exhibit, labelled "phones only". A version 2.1 of the SWGDE document exists;
+  2.0 is the one that was approved and read.
+- The two typed hashes are compared as text, without spaces and capitals. If they differ, the flag shows
+  even if "match" was chosen, because a wrong choice would otherwise hide a mismatch. A typed prefix such
+  as "SHA-256:" on only one of them also raises it.
+- The reviewer's written reason is the reason of the approval, which names one exact version. An
+  explanation of the flag does not stand in for it.
+- A version with a mismatch that was corrected before any release stays named on the screen, like a
+  version with a failed control.
+- An exhibit marked for DNA examination can be released with a fingerprint or digital form, because one
+  exhibit can have several examinations. CaseLens does not notice a DNA result typed under another form.

@@ -331,6 +331,11 @@ def form_flags(version):
     return forms.flags(form, examined_on(version)) if form else {}
 
 
+def needs_reason(version):
+    """Whether an approval needs a written reason: the hashes on the form do not match."""
+    return bool((form := version.data.get("form")) and forms.mismatches(form))
+
+
 def examined_on(version):
     """The date as it was typed, in its own time zone, or None if it is not known."""
     return datetime.strptime(version.data["at"], TIME).date() if version.data["at"] else None
@@ -467,7 +472,7 @@ def _review(data, state, lab, _, actor):
             "by": _second(data, version, lab, state, actor, "who reviewed it"),
             "at": _checked_time(data["at"], "time of the review"), "zone": _zone(data),
             "reason": plain(reason, "the reason", MAX_TEXT)
-            if reason.strip() or data["choice"] == REJECTED else ""}
+            if reason.strip() or data["choice"] == REJECTED or needs_reason(version) else ""}
     _not_before(made, lab.withdrawn(version), "time of the review: it is before the withdrawal")
     return made
 

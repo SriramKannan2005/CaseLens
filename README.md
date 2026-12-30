@@ -474,8 +474,8 @@ examination, review and release of results.
   is a normal handover.
 - **Examination:** who is assigned, notes, and results. Notes and results are kept exactly as typed, up
   to 4,000 characters, and marked "Typed by the examiner. Not checked by CaseLens."
-- **Examination forms:** a result can have the form of a discipline. DNA is ready; fingerprint, digital,
-  post-mortem, toxicology and ballistics read "not yet supported". Every field names its published
+- **Examination forms:** a result can have the form of a discipline. DNA, fingerprint
+  and digital are ready; post-mortem, toxicology and ballistics read "not yet supported". Every field names its published
   source, listed on the screen under "every field and its source". An empty field reads "not recorded"
   and never stops a result from being recorded.
 - **DNA controls:** an extraction blank, positive control or negative control that failed or is not
@@ -483,7 +483,14 @@ examination, review and release of results.
   correction, so it is a new version with its own review, and the failed run stays in view. A result
   with no form cannot be released for an exhibit marked for DNA examination. This is a rule of this
   project, not of the source.
-- **Flags on a form:** a failed control and an overdue calibration need an explanation. The explanation is
+- **Fingerprint form:** surface, development method, prints recovered, suitability and limitations. The
+  surface is shown as based on a draft standard. The form has no comparison outcome.
+- **Digital form:** make, model, serial number, tool and version, write blocker, source hash, image hash,
+  and match or mismatch. Two more fields are for phones: IMEI and network isolation. The hashes are
+  typed. CaseLens computes hashes only for files it is given, so it has not checked them.
+- **Hash mismatch:** flagged if it is recorded as a mismatch, or if the two typed hashes are not the same.
+  It does not stop a release, but the reviewer cannot approve the result without a written reason.
+- **Flags on a form:** a failed control, an overdue calibration and a hash mismatch need an explanation. The explanation is
   a new entry and never clears the flag. Overdue calibration does not stop a release.
 - **Review:** a second person approves one exact version of a result, or sends it back with a reason. The
   reviewer's name, and the name typed with the entry, must differ from everyone who was assigned to

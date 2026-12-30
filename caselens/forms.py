@@ -21,14 +21,19 @@ DISCIPLINES = {"dna": "DNA", "fingerprint": "Fingerprint", "digital": "Digital",
                "post-mortem": "Post-mortem", "toxicology": "Toxicology",
                "ballistics": "Ballistics"}
 NOT_SUPPORTED = "not yet supported"
-TEXT, LINES, DATE, DUE, CONTROL = "text", "lines", "date", "due", "control"
-TYPES = (TEXT, LINES, DATE, DUE, CONTROL)
+TEXT, LINES, DATE, DUE, CONTROL, MATCH = "text", "lines", "date", "due", "control", "match"
+TYPES = (TEXT, LINES, DATE, DUE, CONTROL, MATCH)
 NOT_RECORDED = "not recorded"
 PASSED, FAILED, NOT_APPLICABLE = "passed", "failed", "not applicable"
 OUTCOMES = (NOT_RECORDED, PASSED, FAILED, NOT_APPLICABLE)
+MATCHED, MISMATCH = "match", "mismatch"
+MATCHES = (NOT_RECORDED, MATCHED, MISMATCH)
 MAX_LINES = 4000
 CONTROL_RULE = ("A control that failed or is not recorded stops the release of this result. That is"
                 " a rule of this project, not a quote from the source.")
+HASH_RULE = ("Hashes are typed by the examiner. CaseLens computes hashes only for files it is given, so it"
+             " has not checked these. A mismatch needs an explanation and does not stop the release, but"
+             " the reviewer must give a written reason to approve it. That is a rule of this project.")
 
 
 def as_typed(text, name, limit=MAX_LINES):
@@ -59,6 +64,8 @@ def _read(folder, discipline):
             raise ValueError(f"form {discipline}: the field {f['name']} has no source")
         if f["type"] not in TYPES or not isinstance(f["required"], bool):
             raise ValueError(f"form {discipline}: the field {f['name']} has a wrong type")
+        if f["type"] == MATCH and not (len(f["compares"]) == 2 and set(f["compares"]) <= set(names)):
+            raise ValueError(f"form {discipline}: the field {f['name']} compares no two fields")
     return form
 
 
@@ -70,6 +77,12 @@ def definition(discipline):
 
 def source_of(form, f):
     return f"{form['sources'][f['source']]['title']}, {f['where']}"
+
+
+def rules(form):
+    """The project's own rules that hold for a form definition, in words."""
+    types = {f["type"] for f in form["fields"]}
+    return [rule for kind, rule in ((CONTROL, CONTROL_RULE), (MATCH, HASH_RULE)) if kind in types]
 
 
 def _date(value, label):
@@ -93,6 +106,10 @@ def _value(f, value):
             return {"outcome": outcome, "reason": ""}
         return {"outcome": outcome,
                 "reason": plain(reason, f"{label}: the reason why it is {NOT_APPLICABLE}", MAX_TEXT)}
+    if f["type"] == MATCH:
+        if value not in MATCHES:
+            raise ValueError(f"{label}: choose a result from the list")
+        return value
     if f["type"] in (DATE, DUE):
         return _date(value, label)
     if not value.strip():
@@ -101,7 +118,9 @@ def _value(f, value):
 
 
 def empty(f):
-    return {"outcome": NOT_RECORDED, "reason": ""} if f["type"] == CONTROL else ""
+    if f["type"] == CONTROL:
+        return {"outcome": NOT_RECORDED, "reason": ""}
+    return NOT_RECORDED if f["type"] == MATCH else ""
 
 
 def filled(discipline, values):
@@ -147,13 +166,34 @@ def blocking(form):
     return [f"{f['label']}: {o}" for f, o in _controls(form, FAILED, NOT_RECORDED)]
 
 
+def mismatches(form):
+    """{field name: words} for hashes that do not match, as recorded or as typed.
+
+    Only the typed text is compared, without spaces and capitals. No hash is computed.
+    """
+    found, values = {}, form["values"]
+    for f in form["definition"]["fields"]:
+        if f["type"] != MATCH:
+            continue
+        said = values[f["name"]]
+        one, two = ("".join(values[n].split()).casefold() for n in f["compares"])
+        if said == MISMATCH:
+            found[f["name"]] = f"{f['label']}: {said}"
+        elif one and two and one != two:
+            found[f["name"]] = f"{f['label']}: {said}, but the two hashes typed are not the same"
+    return found
+
+
 def failed(form):
-    return [f"{f['label']}: {o}" for f, o in _controls(form, FAILED)] if form else []
+    """The failed controls and hash mismatches of a form, in words."""
+    if not form:
+        return []
+    return [f"{f['label']}: {o}" for f, o in _controls(form, FAILED)] + [*mismatches(form).values()]
 
 
 def flags(form, examined):
     """{field name: words} for what needs an explanation. examined: the date, or None."""
-    found = {f["name"]: f"{f['label']}: {o}" for f, o in _controls(form, FAILED)}
+    found = {f["name"]: f"{f['label']}: {o}" for f, o in _controls(form, FAILED)} | mismatches(form)
     for f in form["definition"]["fields"]:
         due = form["values"][f["name"]]
         if f["type"] == DUE and due and examined and date.fromisoformat(due) < examined:

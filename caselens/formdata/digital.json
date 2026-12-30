@@ -1,0 +1,34 @@
+{
+  "id": "digital",
+  "title": "Digital",
+  "version": 1,
+  "sources": {
+    "swgde": {"title": "SWGDE Best Practices for Computer Forensic Acquisitions, 17-F-002-2.0",
+              "url": "https://www.swgde.org/wp-content/uploads/2024/03/2023-06-15-SWGDE-Best-Practices-for-Computer-Forensic-Acquisitions-17-F-002-2.0.pdf"},
+    "nist": {"title": "NIST SP 800-101 Revision 1, Guidelines on Mobile Device Forensics",
+             "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-101r1.pdf"}
+  },
+  "fields": [
+    {"name": "make", "label": "Make", "type": "text", "required": true,
+     "source": "swgde", "where": "9, PDF page 12"},
+    {"name": "model", "label": "Model", "type": "text", "required": true,
+     "source": "swgde", "where": "9, PDF page 12"},
+    {"name": "serial", "label": "Serial number of the device", "type": "text", "required": true,
+     "source": "swgde", "where": "9, PDF page 12"},
+    {"name": "tool", "label": "Acquisition tool and version", "type": "text", "required": true,
+     "source": "swgde", "where": "9, PDF page 12"},
+    {"name": "write_blocker", "label": "Write blocker", "type": "text", "required": false,
+     "source": "swgde", "where": "7.1 and 7.2, PDF page 7, which say when possible"},
+    {"name": "source_hash", "label": "Source hash (of the source or the acquisition stream)",
+     "type": "lines", "required": true, "source": "swgde", "where": "8, PDF page 11"},
+    {"name": "image_hash", "label": "Image hash (of the acquired data)", "type": "lines",
+     "required": true, "source": "swgde", "where": "8, PDF page 11, and 9, PDF page 12"},
+    {"name": "hashes", "label": "Source and image hash", "type": "match",
+     "compares": ["source_hash", "image_hash"], "required": true,
+     "source": "swgde", "where": "8, PDF page 11"},
+    {"name": "imei", "label": "IMEI (phones only)", "type": "text", "required": false,
+     "source": "nist", "where": "5.1, PDF page 48"},
+    {"name": "isolation", "label": "Network isolation (phones only)", "type": "text",
+     "required": false, "source": "nist", "where": "4.3, PDF page 39"}
+  ]
+}

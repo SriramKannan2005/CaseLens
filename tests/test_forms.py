@@ -66,10 +66,50 @@ def test_a_form_with_a_bad_or_unsourced_field_is_not_loaded(tmp_path, monkeypatc
         forms.definition("dna")
 
 
+@pytest.mark.parametrize("compares", [["source_hash"], ["source_hash", "nobody"]])
+def test_a_match_field_must_compare_two_fields_of_its_form(tmp_path, monkeypatch, compares):
+    form = json.loads((forms.FOLDER / "digital.json").read_text("utf-8"))
+    next(f for f in form["fields"] if f["type"] == "match")["compares"] = compares
+    (tmp_path / "digital.json").write_text(json.dumps(form), "utf-8")
+    (tmp_path / "common.json").write_text((forms.FOLDER / "common.json").read_text("utf-8"), "utf-8")
+    monkeypatch.setattr(forms, "FOLDER", tmp_path)
+    with pytest.raises(ValueError, match="compares no two fields"):
+        forms.definition("digital")
+
+
 @pytest.mark.parametrize("discipline", ["toxicology", "../common", "x"])
 def test_a_discipline_without_a_sourced_list_is_not_supported(typed, discipline):
     with pytest.raises(ValueError, match="not yet supported"):
         typed({"id": discipline, "values": {}})
+
+
+def names_of(discipline):
+    common = json.loads((forms.FOLDER / "common.json").read_text("utf-8"))["fields"]
+    fields = forms.definition(discipline)["fields"]
+    assert fields[:len(common)] == common
+    return [f["name"] for f in fields[len(common):]]
+
+
+def test_fingerprint_has_the_approved_fields_and_no_comparison_outcome():
+    assert names_of("fingerprint") == ["surface", "development", "recovered", "suitability",
+                                       "limitations"]
+
+
+def test_the_surface_is_shown_as_based_on_a_draft_wherever_it_is_shown():
+    form = forms.filled("fingerprint", {})
+    label, _, source = next(x for x in forms.lines(form) if x[0].startswith("Surface"))
+    assert "based on a draft standard" in label and "draft" in source
+
+
+def test_digital_has_the_approved_fields_and_no_unsourced_limitations():
+    assert names_of("digital") == ["make", "model", "serial", "tool", "write_blocker",
+                                   "source_hash", "image_hash", "hashes", "imei", "isolation"]
+
+
+def test_only_a_form_with_controls_speaks_of_controls():
+    assert forms.CONTROL_RULE in forms.rules(forms.definition("dna"))
+    assert forms.rules(forms.definition("fingerprint")) == []
+    assert forms.rules(forms.definition("digital")) == [forms.HASH_RULE]
 
 
 # What is kept
@@ -180,6 +220,64 @@ def test_a_due_date_is_not_checked_without_the_time_of_the_examination(desk, pat
                                    form=dna(calibration_due="2020-01-01")), "at": None})
     assert not lab.form_flags(path.now())
     assert "the time of the examination is not known" in labview.results_html(review)
+
+
+def digital(**values):
+    return {"id": "digital", "values": values}
+
+
+@pytest.mark.parametrize("values, flagged", [
+    ({"hashes": "mismatch"}, "mismatch"),
+    ({"hashes": "mismatch", "source_hash": "ab", "image_hash": "ab"}, "mismatch"),
+    ({"hashes": "match", "source_hash": "ab", "image_hash": "cd"}, "typed are not the same"),
+    ({"source_hash": "ab", "image_hash": "cd"}, "typed are not the same"),
+    ({"hashes": "match", "source_hash": "AB cd", "image_hash": "abCD\n"}, None),
+    ({"hashes": "match", "source_hash": "ab"}, None), ({"hashes": "match"}, None), ({}, None)])
+def test_a_hash_mismatch_is_flagged_even_if_it_was_recorded_as_a_match(typed, path, values, flagged):  # noqa: F811
+    page = labview.results_html(typed(digital(**values)))
+    found = lab.form_flags(path.now())
+    assert list(found) == (["hashes"] if flagged else [])
+    assert ("Needs explanation" in page) == bool(flagged)
+    if flagged:
+        assert flagged in found["hashes"]
+
+
+def test_a_wrong_hash_outcome_is_refused(typed):
+    with pytest.raises(ValueError, match="choose a result"):
+        typed(digital(hashes="fine"))
+
+
+@pytest.mark.parametrize("values", [{"hashes": "mismatch"},
+                                    {"hashes": "match", "source_hash": "a", "image_hash": "b"}])
+def test_a_hash_mismatch_is_released_only_with_the_reviewers_written_reason(typed, path, values):  # noqa: F811
+    typed(digital(**values))
+    path.accept()
+    path.enter(EXPLANATION, explanation(path, "hashes"))  # this does not stand in for the reason
+    with pytest.raises(ValueError, match="the reason"):
+        path.review()
+    path.review(reason="Made-up reason to accept it")
+    review = path.release()
+    assert review.lab.release_of(path.now()) and lab.form_flags(path.now())
+    assert "Made-up reason to accept it" in labview.results_html(review)
+
+
+def test_matching_hashes_need_no_reason(typed, path):  # noqa: F811
+    typed(digital(hashes="match", source_hash="ab", image_hash="ab"))
+    approved(path)
+    assert path.release().lab.release_of(path.now())
+
+
+def test_a_correction_does_not_hide_an_earlier_mismatch(typed, path):  # noqa: F811
+    typed(digital(hashes="mismatch"))
+    page = labview.results_html(typed(digital(hashes="match"), corrects=path.now().sequence, why="x"))
+    assert "was replaced and never released: Source and image hash: mismatch" in page
+
+
+def test_a_fingerprint_result_has_no_controls_and_can_be_released(typed, path):  # noqa: F811
+    page = labview.results_html(typed({"id": "fingerprint", "values": {"surface": "Glass <b>"}}))
+    assert "Glass &lt;b&gt;" in page and "based on a draft standard" in page
+    approved(path)
+    assert path.release().lab.release_of(path.now())
 
 
 def explanation(path, flag="positive", text="Made-up explanation"):  # noqa: F811

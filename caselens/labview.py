@@ -124,7 +124,7 @@ def _form(version, review):
 
 
 def _replaced(result, review):
-    """Versions that were never released but had a failed control. A rerun does not hide them."""
+    """Versions never released that had a failed control or a hash mismatch. A rerun does not hide them."""
     versions = review.lab.versions(result)
     shown = [v for v, _ in review.lab.shown(result)]
     return [f"Version {i} (entry {v.sequence}) was replaced and never released: "
