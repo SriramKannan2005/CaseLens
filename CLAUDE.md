@@ -23,7 +23,7 @@ Then, in stages (approved 30 December 2026), each stopping for the owner's revie
    a. Report with exhibits, flags and explanations (built).
    b. Image checks through ForensiX. Do not start until the owner confirms that the team agrees. D:\forensix_ai stays read-only. It runs from a copy in D:\forensix_run, outside Git, without .env or keys, as a separate process in its own Python environment. Detection only: no cloud calls. CaseLens must work without it.
    c. Video: container facts, repeated or missing frames, time jumps, bookmarks, frame extraction logged in custody.
-   d. Picture checks on video, only if the owner's clips are ready by 4 January. Each check is first measured on untouched clips and on clips with planted faults. An unreliable one is "experimental" and stays out of flags and summaries.
+   d. Picture checks on video, only if the owner's clips are ready by 4 January. Each check is first measured on untouched clips and on clips with planted faults. An unreliable one is "experimental" and stays out of flags and summaries. Test conditions: see "Video checks: how they are tested" in DECISIONS.md.
    e. Results of b, c and d in the report.
    f. Document checks, only if there is time.
    Cut: an LLM video summary, C2PA, automatic scene changes, checking every frame.

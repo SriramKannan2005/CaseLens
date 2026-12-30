@@ -435,3 +435,12 @@ Decided for part 3b (your rules):
   the custody step and the overview say the same.
 - An explained flag is not in that number, but it stays in the report and in the total.
 - With no exhibits there is no flag count, because nothing was looked at.
+
+## Video checks: how they are tested (30 December 2026, owner's decisions)
+- Every clip goes through the same encoder and settings: the untouched controls and the copies with
+  planted faults. False alarms on the controls are reported.
+- 6 clips are for setting thresholds and 4 for testing. They are chosen before any result is seen.
+  Nothing is ever tuned on the 4.
+- The thresholds are written down before the test run.
+- Every result says that it comes from one phone, 10 clips and faults planted by our own script, so
+  it does not show how real edited footage would be judged.
