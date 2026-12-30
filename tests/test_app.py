@@ -99,8 +99,8 @@ def test_it_shows_files_timeline_conflicts_speed_and_custody(screen, folder):
     open_case(screen, folder)
     assert not screen.error
     assert [t.label for t in screen.tabs] == [
-        "Files and hashes", "Timeline", "Conflicts", "Speed check", "Scene",
-        "Exhibits", "Custody log"]
+        "Overview", "Scene", "Exhibits", "Evidence", "Timeline", "Conflicts", "Speed check",
+        "Report", "Custody log"]
     shown = tables(screen)
     for expected in ("camera.avi", "matches", "gate_access.csv", "Lab Block",
                      "time unknown", "IMPORT_COMPLETE", "cctv_log.csv,estimated"):

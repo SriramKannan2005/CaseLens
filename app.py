@@ -12,7 +12,7 @@ import mysql.connector
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
-from caselens import (answers, cases, config, custodychecks, exhibitdemo, exhibits,
+from caselens import (answers, cases, caseview, config, custodychecks, exhibitdemo, exhibits,
                       exhibitview, homeview, importer, knowledge, ollama, scene)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
@@ -31,6 +31,7 @@ from caselens.suggest import (CASE_NOTES, SPEED_NOTES, format_suggestions, sugge
 from caselens.video import read_frames, read_timed_frames
 
 ADDRESS = "127.0.0.1"
+LIBRARY = "Knowledge base"  # the view that is not a case
 REPORT_HEIGHT = 900  # pixels, most of an A4 page at a readable size
 # Fixed text only: nothing from a case file may ever be put in here.
 STYLE = """<style>
@@ -45,13 +46,10 @@ div:has(> .st-key-data_label), .st-key-data_label {
   content: ""; position: absolute; inset: 0 auto 0 0; width: 1.5rem;
   background: repeating-linear-gradient(135deg, #16252C 0 8px, #FFFFFF 8px 16px);
 }
-.st-key-overview {
-  background: #EDF2F4; border-left: 4px solid #1F5A6B; padding: 1rem 1.25rem;
-}
 [data-testid="stCaptionContainer"] { color: #44575F; opacity: 1; }
 [data-testid="stCaptionContainer"] p { color: #44575F; }
 .st-key-data_label p { color: #16252C; }
-""" + exhibitview.STYLE + homeview.STYLE + "</style>"
+""" + exhibitview.STYLE + homeview.STYLE + caseview.STYLE + "</style>"
 CLIP_ONLY = "This case holds only a speed clip, so there are no events."
 
 
@@ -75,7 +73,7 @@ def open_case(case_id, case_dir):
 
 def close_case():
     for key in ("case", "speed", "report", "exhibit_open", "explaining", "field_errors",
-                "form_error", "exhibit_saved", "ask_folder", "first_tab", "home_list"):
+                "form_error", "exhibit_saved", "ask_folder", "step", "home_list"):
         st.session_state.pop(key, None)
 
 
@@ -179,7 +177,7 @@ def show_advanced(conn, log_conn, known):
             st.markdown("**Knowledge base**")
             st.write("Approved reference documents and the scene checklist made from them.")
             st.button("Open the knowledge base", key="open_library", on_click=remember,
-                      args=("view", "Knowledge base"))
+                      args=("view", LIBRARY))
         st.caption("DEMO DATABASE: kept apart from your own cases" if config.DEMO_MODE else
                    "Demo cases cannot be deleted. To keep them in a separate database, start"
                    " CaseLens with: python -m caselens.demo")
@@ -234,7 +232,7 @@ def show_home(conn, log_conn):
                         note("error", "This name cannot be used.", str(error))
                     else:
                         open_case(case_id, "")
-                        st.session_state["first_tab"] = "Scene"
+                        st.session_state["step"] = caseview.SCENE
                     st.rerun()
         with right:
             if st.session_state.get("home_list"):
@@ -257,14 +255,44 @@ def show_import(conn, log):
         st.rerun()
 
 
-def show_overview(review):
-    facts = cases.overview(review)
-    pairs = [f for f in facts if f.label in cases.PAIRS]
-    with st.container(key="overview"):
-        for row in ([f for f in facts if f not in pairs], pairs + [cases.exhibit_fact(review)]):
-            for column, fact in zip(st.columns(4), row):
-                column.metric(fact.label, fact.value)
-                column.caption(fact.note)
+TILES = {"Unmarked scene items": "scene", "Exhibit flags": "exhibits"}  # the others are blue
+
+
+def show_overview(review, case_id, case_dir):
+    st.html(caseview.head_html("open", "case", "Overview",
+                               "What this case holds, from checks that were run just now."))
+    if review.empty:
+        st.html(caseview.empty_html(
+            "scene", "scene", "This case is empty.",
+            "Start with the scene, or go to Exhibits to add one, or to Evidence to import records."
+            " The steps above lead there."))
+    else:
+        facts = cases.overview(review)
+        *counts, unmarked, checked = facts
+        row = [*counts, cases.exhibit_fact(review), unmarked, checked]
+        for start in range(0, len(row), 4):
+            for n, (column, fact) in enumerate(zip(st.columns(4), row[start:start + 4]), start):
+                look = TILES.get(fact.label, "open")
+                if fact is checked:
+                    look = "failed" if review.problems else "done"
+                with column.container(key=f"tile_{look}_{n}", height="stretch"):
+                    st.metric(fact.label, fact.value)
+                    st.caption(fact.note)
+    with st.expander("Details"):
+        st.caption("Case id")
+        st.text(safe(case_id))
+        if case_dir:
+            st.caption("Case folder")
+            st.text(safe(case_dir))
+
+
+def show_evidence(conn, log, review):
+    if review.files:
+        show_files(review)
+    elif not review.imported:
+        st.info("No evidence imported. This case holds only what was entered here.")
+    if not review.imported:
+        show_import(conn, log)
 
 
 def show_files(review):
@@ -274,6 +302,9 @@ def show_files(review):
 
 
 def show_timeline(review):
+    if not review.imported:
+        st.text("There is no timeline until evidence is imported.")
+        return
     if review.data_label == OWN_EXPERIMENT and not review.events:
         st.text(CLIP_ONLY)
         return
@@ -1225,19 +1256,99 @@ def show_knowledge(base):
         st.text(safe(error))
 
 
-def show_entered_here(conn, log, review):
-    """A case without imported evidence."""
-    on_exhibits, on_scene, evidence, custody = st.tabs(
-        ["Exhibits", "Scene", "Import evidence", "Custody log"],
-        default=st.session_state.get("first_tab") or (
-            "Scene" if review.scene and not review.exhibits else "Exhibits"))
-    with on_exhibits:
-        show_exhibits(log, review)
-    with on_scene:
+def show_top(case_id):
+    """The way back, the name and the state. Returns places that are filled after the checks."""
+    with st.container(key="case_top"):
+        with st.container(key="casebar" if case_id else "librarybar"):
+            words, away, back = st.columns([7, 2, 1.5], vertical_alignment="center")
+            bar = words.empty()
+            if case_id and st.session_state.get("view") == LIBRARY:
+                away.button("Back to the case", key="to_case", width="stretch",
+                            on_click=remember, args=("view", None))
+            elif case_id:
+                away.button("Knowledge base", key="to_library", width="stretch",
+                            on_click=remember, args=("view", LIBRARY))
+            back.button("Back to home", key="close_case", width="stretch", on_click=go_home)
+        label = st.container(key="data_label").empty()
+        if config.DEMO_MODE:
+            st.caption("DEMO DATABASE: kept apart from your own cases")
+    return bar, label
+
+
+def go_home():
+    close_case()
+    st.session_state.pop("view", None)
+
+
+def show_steps(made):
+    """The step bar. Each button opens its step, and Next step the first open one after it."""
+    here = st.session_state.get("step") or caseview.OVERVIEW
+    with st.container(key="steps"):
+        columns = st.columns([1.05] + [1] * len(made) + [1.25])
+        with columns[0].container(key="step_overview" + ("_here" if here == caseview.OVERVIEW
+                                                         else "")):
+            st.button("Overview :small[Whole case]", key="go_overview", on_click=remember,
+                      width="stretch", args=("step", caseview.OVERVIEW))
+        for n, (column, step) in enumerate(zip(columns[1:], made)):
+            place = "_here" if step.name == here else ""
+            with column.container(key=f"step_{step.state}_{n}{place}"):
+                st.button(f"{step.name} :small[{step.words}]", key=f"go_{n}", width="stretch",
+                          help=caseview.MEANS[step.state], on_click=remember, args=("step", step.name))
+        following = caseview.next_step(made, here)
+        columns[-1].button(f"Next step :small[{following.name if following else 'None is open'}]",
+                           key="next_step", type="primary", width="stretch",
+                           disabled=following is None,
+                           on_click=remember, args=("step", following and following.name))
+
+
+def show_problems(review):
+    if not review.problems:
+        return
+    with st.container(key="checks_failed"):
+        st.error("Checks failed. No findings are shown.")
+        st.text("\n".join(safe(p) for p in review.problems))
+        if review.imported:
+            st.write("If this is the wrong folder, go back to home and open the case under"
+                     " Advanced with the folder it was imported from.")
+
+
+def show_case(conn, log, case_dir, review):
+    show_steps(caseview.steps(review))
+    show_problems(review)
+    withheld = bool(review.problems)
+    tabs = dict(zip((caseview.OVERVIEW, *caseview.STEPS), st.tabs(
+        [caseview.OVERVIEW, *caseview.STEPS], key="step", on_change="rerun")))
+    with tabs[caseview.OVERVIEW]:
+        show_overview(review, log.case_id, case_dir)
+    with tabs[caseview.SCENE]:
         show_scene(log, review)
-    with evidence:
-        show_import(conn, log)
-    with custody:
+    with tabs[caseview.EXHIBITS]:
+        show_exhibits(log, review)
+    with tabs[caseview.EVIDENCE]:
+        show_evidence(conn, log, review)
+    with tabs[caseview.TIMELINE]:
+        show_timeline(review)
+    with tabs[caseview.CONFLICTS]:
+        if withheld:
+            st.text("Withheld until the checks pass.")
+        elif not review.imported:
+            st.text("There is nothing to compare until evidence is imported.")
+        else:
+            show_conflicts(review)
+    with tabs[caseview.SPEED]:
+        if withheld:
+            st.text("Withheld until the checks pass.")
+        elif not review.imported:
+            st.text("The speed check needs an imported video.")
+        else:
+            show_speed(review, log, case_dir)
+            review.custody = log.inspect()[0]  # include what was just recorded
+    with tabs[caseview.REPORT]:
+        if review.imported or review.scene or withheld:
+            show_report(conn, log, case_dir, review)
+        else:
+            st.text("A report needs a scene record or imported evidence first.")
+    with tabs[caseview.CUSTODY]:
         show_custody(review)
 
 
@@ -1250,36 +1361,25 @@ def main():
     st.set_page_config(page_title="CaseLens", layout="wide")
     st.html(STYLE)
     case_id, case_dir = st.session_state.get("case", (None, ""))
-    library = st.session_state.get("view") == "Knowledge base"
-    at_home = not case_id and not library
-    if at_home:
-        st.html(homeview.header_html())
-    else:
-        st.title("CaseLens")
+    library = st.session_state.get("view") == LIBRARY
     # There is no login, so no other computer or phone may open this.
     if st.get_option("server.address") != ADDRESS:
+        st.title("CaseLens")
         st.error(f"CaseLens runs on {ADDRESS} only, so nothing is shown. Stop it, then start it"
                  f" with: streamlit run app.py --server.address {ADDRESS}")
         return
-    label = st.container(key="data_label").empty()  # filled again once the kind of data is known
-    show_label(label, "NO CASE OPEN")
-    show_notes()
-    if not at_home:  # an empty sidebar is not drawn, which leaves the home screen its full width
-        with st.sidebar:
-            st.radio("View", ["Case", "Knowledge base"], key="view")
-            if case_id and not library:
-                st.caption("Open case")
-                st.text(safe(case_id))
-                if case_dir:
-                    st.caption("Case folder")
-                    st.text(safe(case_dir))
-                st.button("Close case", key="close_case", on_click=close_case)
-            if config.DEMO_MODE:
-                st.caption("DEMO DATABASE: kept apart from your own cases")
-    if case_id:
+    if case_id or library:
+        bar, label = show_top(case_id)
         show_label(label, NOT_VERIFIED)  # until the checks below have run
-    if library:
-        show_label(label, "KNOWLEDGE BASE: approved reference documents, not case evidence")
+        if library:
+            bar.html(caseview.library_html())
+            show_label(label, "KNOWLEDGE BASE: approved reference documents, not case evidence")
+        else:
+            bar.html(caseview.bar_html(case_id, NOT_VERIFIED, "later", "Being checked"))
+    else:
+        st.html(homeview.header_html())
+        show_label(st.container(key="data_label").empty(), "NO CASE OPEN")
+    show_notes()
     try:
         settings = config.load_settings()
         conn, log_conn = connect(settings), connect(settings)
@@ -1300,53 +1400,13 @@ def main():
         log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
         settle(log)
         review = load_review(conn, log, case_dir)
-        if review.empty and not log.inspect()[1]:
-            show_label(label, NO_EVIDENCE.upper())
-            st.info("No evidence imported for this case id yet. Add an exhibit, start a scene"
-                    " record, or import a case folder.")
-            show_entered_here(conn, log, review)
-            return
+        if review.empty and not log.inspect()[1]:  # nothing was recorded, so nothing can fail
+            review.problems = []
+            review.data_label = NO_EVIDENCE.upper()
         show_label(label, review.data_label)
-        show_overview(review)
-        if review.problems:
-            st.error("Checks failed. No findings are shown.")
-            st.text("\n".join(safe(p) for p in review.problems))
-            if review.imported:
-                st.write("If this is the wrong folder, close the case and open it again with the"
-                         " folder it was imported from.")
-        elif not review.imported:
-            st.info("No evidence imported. This case holds only what was entered here.")
-        if not review.imported and review.problems:
-            show_import(conn, log)
-        if review.imported or review.scene or review.problems:
-            show_report(conn, log, case_dir, review)
-        if not review.imported and not review.problems:
-            show_entered_here(conn, log, review)
-            return
-        files, timeline, conflicts, speed, on_scene, on_exhibits, custody = st.tabs(
-            ["Files and hashes", "Timeline", "Conflicts", "Speed check", "Scene",
-             "Exhibits", "Custody log"])
-        with files:
-            show_files(review)
-        with timeline:
-            show_timeline(review)
-        with conflicts:
-            if review.problems:
-                st.text("Withheld until the checks pass.")
-            else:
-                show_conflicts(review)
-        with speed:
-            if review.problems:
-                st.text("Withheld until the checks pass.")
-            else:
-                show_speed(review, log, case_dir)
-                review.custody = log.inspect()[0]  # include what was just recorded
-        with on_scene:
-            show_scene(log, review)
-        with on_exhibits:
-            show_exhibits(log, review)
-        with custody:
-            show_custody(review)
+        made = caseview.steps(review)
+        bar.html(caseview.bar_html(case_id, review.data_label, *caseview.status(review, made)))
+        show_case(conn, log, case_dir, review)
     except ValueError as error:  # for example a case id that is not allowed
         st.error("Cannot open the knowledge base." if library else "Cannot open this case.")
         st.text(safe(error))

@@ -382,3 +382,12 @@ Decided for part 3b (your rules):
   and the note about the separate demo database.
 - "Try the demo" makes one case with the records and the three exhibits (owner's decision). All
   exhibit times move by 28 days, to the day of the records, so every gap and flag stays the same.
+
+## Stage 3 of the screen, step 2: case page (30 December 2026)
+- The step bar replaces the tab row and the sidebar. A step's state is worked out from the review
+  that was just checked, never stored. After a failed check, no step shows a number.
+- "Done" means that there is nothing left to do there, as far as the records show. A scene with an
+  empty list needs attention, because an empty list is not "nothing to do".
+- A report counts as done only until something else is recorded in the case.
+- Warnings are dark grey, not Streamlit's yellow, because amber has one meaning. The box for failed
+  checks is dark, not red.

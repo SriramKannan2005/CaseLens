@@ -114,7 +114,7 @@ The home screen has three ways in:
 - **Open a case** lists every case, latest first, and finds one by part of its name. The three
   latest are also shown as cards. A card's status comes from the same checks as the case page,
   run when the card is drawn. If they fail, the card shows only that.
-- **Start a scene** opens a new case under the name you type, on its scene tab. The case is
+- **Start a scene** opens a new case under the name you type, on its scene step. The case is
   listed once something has been recorded in it.
 
 The custody log does not record which folder a case came from. For a case whose folder is not
@@ -123,11 +123,16 @@ known, the card says "Checked when you open it", and opening it asks for the fol
 the knowledge base. A demo case has a short name on this screen, such as "Demo d7a3", from the end
 of its case id.
 
-An open case starts with an overview: events, sources, the number of HARD, SOFT and GAP
-pairs, unmarked scene items, and whether the custody and file checks passed. If a check
-fails, every number says "Withheld". Below it are files and hashes, the
-timeline, conflicts with their sources, the speed verdict, the scene record and the custody log. If any integrity check fails, findings are
-withheld. Reloading the page in the browser closes the case; open it again from the list.
+An open case has a header with its name, the kind of data and its state, and **Back to home**.
+They stay in view. Below it is a step bar: scene, exhibits, evidence, timeline, conflicts, speed
+check, report and custody log. Each step says whether it is done, needs attention or is not
+started. Amber is used only for flags without an explanation. **Next step** opens the first open
+step after the one on screen.
+
+The overview shows events, sources, the number of HARD, SOFT and GAP pairs, exhibit flags,
+unmarked scene items, and whether the custody and file checks passed. If any integrity check
+fails, every number and every finding is withheld. Reloading the page in the browser closes the
+case; open it again from the home screen.
 
 ## Simulated case
 
@@ -357,7 +362,7 @@ CaseLens cannot tell.
 
 ## Scene record
 
-The **Scene** tab records what was done at a **made-up, simulated** scene. It can be
+The **Scene** step records what was done at a **made-up, simulated** scene. It can be
 started under a new case id before anything is imported. The evidence can then be imported
 into the same id, so there is one custody log. Until then the screen and the report say "no
 evidence imported". Own experiments have no scene record.
@@ -512,7 +517,7 @@ To check a saved report, compare `Get-FileHash <file>` with the `REPORT` entry.
 
 ## Knowledge base
 
-Choose **Knowledge base** at the top of the sidebar. It searches reference PDFs that you
+Open **Knowledge base** from a case, or under **Advanced** on the home screen. It searches reference PDFs that you
 have approved. It is not case evidence, and a match does not mean that anything complies
 with a law or a standard.
 

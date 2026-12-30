@@ -14,7 +14,7 @@ toolbarMode = "viewer"  # no Deploy button: CaseLens runs on this computer only
 # Nothing here is loaded from the internet. Bahnschrift comes with Windows.
 [theme]
 base = "light"
-primaryColor = "#1F5A6B"
+primaryColor = "#1D4ED8"
 backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#EDF2F4"
 textColor = "#16252C"

@@ -219,7 +219,6 @@ def test_technical_things_are_only_under_advanced(home):
     technical = {k for k in everywhere if k in ("load_exhibit_demo", "open_library", "open_id",
                                                 "open_case") or k.startswith("open_dir_")}
     assert technical and technical <= inside
-    assert not home.sidebar.radio
     for word in ("folder", "database", "hash", "import", "python"):
         assert word not in drawn(home).lower()
 
@@ -286,11 +285,6 @@ def test_every_case_can_be_found_without_a_dropdown(home, only, app_db, tmp_path
     assert "No case has that in its name" in shown(home)
 
 
-def test_a_new_scene_opens_on_the_scene_tab(home, monkeypatch):
-    import streamlit
-    defaults = []
-    real = streamlit.tabs
-    monkeypatch.setattr(streamlit, "tabs", lambda names, **k: defaults.append(k.get("default"))
-                        or real(names, **k))
+def test_a_new_scene_opens_on_the_scene_step(home):
     new_case(home, f"test-{uuid.uuid4().hex}")
-    assert defaults == ["Scene"]
+    assert home.session_state["step"] == "Scene"

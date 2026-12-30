@@ -1,0 +1,233 @@
+"""How a case is drawn: its header, its steps and what each step shows.
+
+This only draws. Every number and state comes from a review that was just checked, and
+a failed check withholds all of them. All typed text goes through esc().
+"""
+
+from collections import Counter
+from dataclasses import dataclass
+
+from caselens.contradictions import NONE
+from caselens.exhibitview import AMBER, esc, flag_count, icon_rule
+from caselens.homeview import BLUE, GREEN, INK, SOFT, TEAL, VIOLET, pic, title
+from caselens.homeview import ICONS as HOME_ICONS
+from caselens.parse import OWN_EXPERIMENT
+from caselens.report import ACTION as REPORT_ACTION
+from caselens.report import SPEED_ACTION
+from caselens.scene import NOT_MARKED
+
+OVERVIEW, SCENE, EXHIBITS, EVIDENCE = "Overview", "Scene", "Exhibits", "Evidence"
+TIMELINE, CONFLICTS, SPEED = "Timeline", "Conflicts", "Speed check"
+REPORT, CUSTODY = "Report", "Custody log"
+STEPS = (SCENE, EXHIBITS, EVIDENCE, TIMELINE, CONFLICTS, SPEED, REPORT, CUSTODY)
+
+# A step's state. "explain" is the only amber one: a flag without an explanation.
+DONE, ATTENTION, EXPLAIN, NOT_STARTED = "done", "attention", "explain", "not_started"
+UNUSED, WAITING, WITHHELD = "unused", "waiting", "withheld"
+OPEN = (ATTENTION, EXPLAIN, NOT_STARTED)  # where "Next step" can lead
+MEANS = {DONE: "Done", ATTENTION: "Needs attention", EXPLAIN: "Needs explanation",
+         NOT_STARTED: "Not started", UNUSED: "Not used in this case",
+         WAITING: "Not started: another step comes first",
+         WITHHELD: "Withheld until the checks pass"}
+
+ICONS = {
+    "timeline": "M3 6h9M7 12h10M12 18h9",
+    "conflicts": "M4 4h7v7H4zM13 13h7v7h-7zM14 4l6 6M20 4l-6 6",
+    "speed": "M4 18a9 9 0 1 1 16 0M12 16l4-6",
+    "file": "M6 2h9l4 4v16H6zM14 2v5h5",
+    "book": "M4 4h7a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-5a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h5z",
+}
+
+
+def _step_rules():
+    looks = {DONE: ("passed", GREEN[0], GREEN[1], GREEN[0]), ATTENTION: ("failed", INK, "#FFFFFF", INK),
+             EXPLAIN: ("explain", AMBER[2], AMBER[0], AMBER[1]),
+             NOT_STARTED: ("later", SOFT, "#FFFFFF", "#8FA3AB"),
+             UNUSED: ("later", SOFT, "#F4F7F8", "#D5DEE2"), WAITING: ("later", SOFT, "#F4F7F8", "#8FA3AB"), WITHHELD: ("failed", INK, "#EDF2F4", INK)}
+    rules = []
+    for state, (icon, colour, back, line) in looks.items():
+        mask = icon_rule(icon, HOME_ICONS[icon]).split("{", 1)[1]
+        rules.append(f'[class*="st-key-step_{state}_"] button::before {{ content: ""; position: absolute;'
+                     f" right: .2rem; top: .2rem; width: .95rem; height: .95rem; background: {colour};"
+                     f"{mask}"
+                     f'[class*="st-key-step_{state}_"] button {{ background: {back}; color: {colour};'
+                     f" border: 1px solid {line}; border-top: 5px solid {line}; }}\n"
+                     f'[class*="st-key-step_{state}_"] button p {{ color: {colour}; }}\n')
+    return "".join(rules)
+
+
+STYLE = f"""
+.stMainBlockContainer {{ padding: 1rem 2rem 2rem; max-width: 84rem; }}
+.stApp [data-testid="stHeader"] {{ background: transparent; pointer-events: none; }}
+.stApp [data-testid="stToolbar"] {{ pointer-events: none; }}
+.stApp [data-testid="stHeader"] button {{ pointer-events: auto; }}
+.stApp [data-testid="stMainMenu"] button {{ background: #FFFFFF; }}
+/* Name, status, way back and data label stay in view. */
+div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-index: 95; }}
+.st-key-case_top {{ background: #FFFFFF; gap: .4rem; padding-top: .3rem; padding-bottom: .3rem; }}
+.st-key-case_top .st-key-data_label, .st-key-case_top div:has(> .st-key-data_label) {{ position: static; }}
+.st-key-data_label [data-testid="stAlertContainer"] {{ padding-top: .4rem; padding-bottom: .4rem; }}
+.st-key-casebar, .st-key-librarybar {{ border-radius: 6px; padding: .55rem 3.2rem .55rem 1rem;
+  background: linear-gradient(100deg, {BLUE[0]} 0 58%, {VIOLET[0]} 100%); }}
+.st-key-casebar button, .st-key-librarybar button {{ background: #FFFFFF; color: {BLUE[0]};
+  border-color: #FFFFFF; font-weight: 600; }}
+.st-key-casebar button:hover, .st-key-librarybar button:hover {{ background: {INK}; color: #FFFFFF; }}
+.cl-bar {{ display: flex; align-items: center; gap: .8rem; color: #FFFFFF; flex-wrap: wrap; }}
+.cl-bar h1 {{ color: #FFFFFF; font-size: 1.5rem; line-height: 1.15; margin: 0; padding: 0;
+  overflow-wrap: anywhere; }}
+.cl-bar .cl-pic {{ background: #FFFFFF; width: 2rem; height: 2rem; }}
+.cl-bar .cl-state {{ margin: 0; }} .cl-bar .cl-state .cl-pic {{ width: 1rem; height: 1rem;
+  background: currentColor; }}
+.cl-chip {{ border: 1px solid #FFFFFF; border-radius: 3px; padding: .05rem .5rem; font-size: .9rem; }}
+/* The step bar takes the place of the tab row. */
+.st-key-step [role="tablist"], .st-key-step [data-baseweb="tab-border"],
+.st-key-step [data-baseweb="tab-highlight"] {{ display: none; }}
+.st-key-steps {{ gap: .35rem; }}
+.st-key-steps [data-testid="stHorizontalBlock"] {{ gap: .4rem; }}
+.st-key-steps button {{ min-height: 3.9rem; padding: .25rem .3rem; position: relative; }}
+.st-key-steps button p {{ font-weight: 600; font-size: .95rem; line-height: 1.2; white-space: normal; }}
+.st-key-steps button p span {{ display: block; font-weight: 400; font-size: .8rem !important; }}
+.st-key-steps button:hover {{ box-shadow: 0 0 0 2px {BLUE[0]}; }}
+{_step_rules()}
+.st-key-step_overview button {{ background: {BLUE[1]}; color: {BLUE[0]}; border: 1px solid {BLUE[0]};
+  border-top: 5px solid {BLUE[0]}; }}
+[class*="st-key-step_"][class*="_here"] button {{ box-shadow: 0 0 0 3px {BLUE[0]}; }}
+.st-key-next_step button {{ background: {BLUE[0]}; border-color: {BLUE[0]}; }}
+.cl-head {{ display: flex; gap: .7rem; align-items: center; color: {INK}; }}
+.cl-head h2 {{ margin: 0; padding: 0; font-size: 1.45rem; color: var(--strong); }}
+.cl-head p {{ margin: 0; color: {SOFT}; }}
+.cl-empty {{ border: 2px dashed var(--strong); background: var(--pale); color: {INK}; border-radius: 6px;
+  padding: 1rem 1.2rem; display: flex; gap: .9rem; align-items: center; }}
+.cl-empty strong {{ display: block; font-size: 1.1rem; }}
+[class*="st-key-tile_"] {{ border: 1px solid #C3D0D5; border-top: 5px solid {BLUE[0]}; border-radius: 6px;
+  padding: .55rem .8rem .7rem; height: 100%; gap: .2rem; }}
+[class*="st-key-tile_exhibits"] {{ border-top-color: {TEAL[0]}; }}
+[class*="st-key-tile_scene"] {{ border-top-color: {VIOLET[0]}; }}
+[class*="st-key-tile_done"] {{ border-top-color: {GREEN[0]}; }}
+[class*="st-key-tile_failed"] {{ border-top-color: {INK}; background: #EDF2F4; }}
+/* A failed check is dark with words, not red. A warning is not amber, which has one meaning. */
+.st-key-checks_failed {{ border: 2px solid {INK}; border-radius: 6px; padding: .6rem .9rem; }}
+.st-key-checks_failed [data-testid="stAlertContainer"] {{ background: {INK}; color: #FFFFFF; }}
+.st-key-checks_failed [data-testid="stAlertContainer"] p {{ color: #FFFFFF; }}
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) {{ background: #DCE5E9;
+  color: {INK}; border-left: 5px solid {INK}; }}
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) p {{ color: {INK}; }}
+@media (max-width: 700px) {{ .st-key-steps [data-testid="stHorizontalBlock"] {{ flex-wrap: wrap; }}
+  .st-key-steps [data-testid="stColumn"] {{ min-width: 30%; flex: 1 1 30%; }}
+  .st-key-steps button {{ min-height: 3.2rem; }} }}
+""" + "".join(icon_rule(f"home-{name}", path) for name, path in ICONS.items())
+
+
+@dataclass(frozen=True)
+class Step:
+    name: str
+    state: str
+    words: str
+
+
+def _count(number, one, many=None):
+    return f"{number} {one if number == 1 else many or one + 's'}"
+
+
+def steps(review):
+    """Every step with its state. After a failed check, only that is said."""
+    if review.problems:
+        return [Step(name, ATTENTION, "Checks failed") if name == CUSTODY
+                else Step(name, WITHHELD, "Withheld") for name in STEPS]
+    own = review.data_label == OWN_EXPERIMENT
+    made = {name: Step(name, UNUSED, "Not used here") for name in STEPS}
+
+    def put(name, state, words):
+        made[name] = Step(name, state, words)
+
+    if not own:
+        rows = review.scene.rows if review.scene else []
+        unmarked = sum(r.status == NOT_MARKED for r in rows)
+        if review.scene is None:
+            put(SCENE, NOT_STARTED, "Not started")
+        elif not rows:
+            put(SCENE, ATTENTION, "No items listed")
+        elif unmarked:
+            put(SCENE, ATTENTION, f"{unmarked} of {len(rows)} not marked")
+        else:
+            put(SCENE, DONE, "All items marked")
+        held = review.exhibits.exhibits if review.exhibits else []
+        waiting = sum(flag_count(e)[1] for e in held)
+        if not held:
+            put(EXHIBITS, NOT_STARTED, "Not started")
+        elif waiting:
+            put(EXHIBITS, EXPLAIN, f"{_count(waiting, 'flag')} to explain")
+        else:
+            put(EXHIBITS, DONE, _count(len(held), "exhibit"))
+        counts = Counter(f.label for f in review.findings)
+        look = sum(n for label, n in counts.items() if label != NONE)
+        for name in (TIMELINE, CONFLICTS):
+            put(name, WAITING, "Needs evidence")
+        if review.imported:
+            put(TIMELINE, DONE, _count(len(review.events), "event"))
+            put(CONFLICTS, *((ATTENTION, f"{look} to look at") if look else (DONE, "None found")))
+    put(EVIDENCE, *((DONE, f"{_count(len(review.files), 'file')} match" + (
+        "es" if len(review.files) == 1 else "")) if review.imported else (NOT_STARTED, "Not imported")))
+    claim = review.case is not None and review.case.speed_check is not None
+    if not review.imported:
+        put(SPEED, WAITING, "Needs evidence")
+    elif claim:
+        checked = any(SPEED_ACTION.fullmatch(e.action) for e in review.custody)
+        put(SPEED, *((DONE, "Checked") if checked else (NOT_STARTED, "Not checked yet")))
+    else:
+        put(SPEED, UNUSED, "No speed claim")
+    built = [n for n, e in enumerate(review.custody) if e.action == REPORT_ACTION]
+    if not (review.imported or review.scene):
+        put(REPORT, WAITING, "Needs evidence")
+    elif not built:
+        put(REPORT, NOT_STARTED, "Not built yet")
+    elif built[-1] < len(review.custody) - 1:
+        put(REPORT, ATTENTION, "Case changed since")
+    else:
+        put(REPORT, DONE, "Built")
+    put(CUSTODY, *((DONE, "Checks passed") if review.custody else (WAITING, "Nothing recorded")))
+    return [made[name] for name in STEPS]
+
+
+def next_step(made, here):
+    """The first open step after this one, going round once. None if nothing is open."""
+    start = STEPS.index(here) + 1 if here in STEPS else 0
+    order = made[start:] + made[:start]
+    return next((s for s in order if s.state in OPEN and s.name != here), None)
+
+
+def status(review, made):
+    """(look, words) for the header: one of the looks of a home screen card."""
+    if review.problems:
+        return "failed", "Checks failed"
+    if any(s.state == EXPLAIN for s in made):
+        return "explain", "Needs explanation"
+    if review.empty:
+        return "later", "Not started"
+    waiting = sum(s.state in (ATTENTION, NOT_STARTED) for s in made)
+    if waiting:
+        return "later", f"Checks passed, {_count(waiting, 'step')} open"
+    return "passed", "Every step is done"
+
+
+def bar_html(case_id, label, look, words):
+    return (f'<div class="cl-bar">{pic("case")}<h1>{esc(title(case_id))}</h1>'
+            f'<span class="cl-chip">{esc(label)}</span>'
+            f'<span class="cl-state cl-s-{look}">{pic(look)}{esc(words)}</span></div>')
+
+
+def library_html():
+    return (f'<div class="cl-bar">{pic("book")}<h1>Knowledge base</h1>'
+            '<span class="cl-chip">Reference documents</span></div>')
+
+
+def head_html(tint, icon, heading, text=""):
+    """The heading of a step. Fixed words only."""
+    return (f'<div class="cl-head cl-t-{tint}"><span class="cl-tile">{pic(icon)}</span><div>'
+            f"<h2>{heading}</h2>" + (f"<p>{text}</p>" if text else "") + "</div></div>")
+
+
+def empty_html(tint, icon, heading, text):
+    """Nothing here yet, and what to do about it. Fixed words only."""
+    return (f'<div class="cl-empty cl-t-{tint}"><span class="cl-tile">{pic(icon)}</span>'
+            f"<div><strong>{heading}</strong>{text}</div></div>")

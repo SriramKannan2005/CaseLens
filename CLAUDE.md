@@ -18,7 +18,7 @@ Step 1: exhibits (phone, blood swab, tool mark, other), their custody events in 
 Then, in stages (approved 30 December 2026), each stopping for the owner's review:
 1. Fixes: recovery after a stop while saving, retiring or replacing a registered name, a backup command, a separate demo database (built).
 2. Exhibit screen: cards, a visual custody chain, flags in plain words, clearer forms. Screen code only (built, approved 30 December 2026).
-3. Rest of the screen: home, case page with steps, the same design everywhere. Three steps, each stopping for the owner's review: home (built, waiting for review), case page, other screens.
+3. Rest of the screen: home, case page with steps, the same design everywhere. Three steps, each stopping for the owner's review: home (built, approved 30 December 2026), case page (built) and the other screens, approved together 30 December 2026.
 4. Plan only: ForensiX (D:\forensix_ai, read-only) for images and documents, a video module, and a report with exhibits.
 Features freeze on 6 January 2027. Paused, do not continue without being asked: feature 5 and further work on the PDF report. The report does not include exhibits yet.
 The screen redesign: home screen with a demo case, overview, steps, timeline chart, conflict cards. Streamlit only, no new packages, and no change to analysis, custody or checking logic. The demo works without Ollama. The data label stays in view on every screen, failed checks withhold findings everywhere, and no wording or colour suggests who is at fault.

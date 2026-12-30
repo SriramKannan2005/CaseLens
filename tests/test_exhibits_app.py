@@ -268,7 +268,10 @@ def test_a_changed_file_withholds_the_exhibits_and_their_flags(home, tmp_path):
     home.run()
     text = shown(home)
     assert not home.exception and "Checks failed" in text
-    assert "S-1001" not in text and custodychecks.HOLDER not in text and "cl-" not in text
+    assert "S-1001" not in text
+    assert custodychecks.HOLDER not in text
+    for drawing in ("cl-card", "cl-chain", "cl-flag"):  # nothing of an exhibit is drawn
+        assert f'class="{drawing}' not in text
     assert {m.label: m.value for m in home.metric}["Exhibit flags"] == "Withheld"
     assert "exhibit_add" not in [b.key for b in home.button]
 
@@ -412,5 +415,5 @@ def test_hashes_are_only_under_details(home):
     table = next(t.value for t in home.dataframe if "carrier" in t.value.columns)
     assert {"file SHA-256", "entry SHA-256"} <= set(table.columns)
     assert all(len(v) == 64 for v in table["entry SHA-256"])
-    details, = [e for e in home.expander if e.label.startswith("Details")]
-    assert any("carrier" in d.value.columns for d in details.dataframe)
+    holding = [e for e in home.expander if any("carrier" in d.value.columns for d in e.dataframe)]
+    assert [e.label.startswith("Details") for e in holding] == [True]
