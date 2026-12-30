@@ -392,6 +392,25 @@ with three exhibits: a phone with a complete record, and a blood swab and a tool
   own words and is not checked. If a later entry changes what the flag says, the explanation no
   longer marks it, but stays in the history.
 
+### Backing up the files
+
+`data/exhibits` and `data/scenes` are not in Git, and a case fails its checks if a file there is lost.
+Choose a folder outside the project, best on another drive:
+
+```powershell
+.\.venv\Scripts\python -m caselens.backup make E:\caselens-backups
+.\.venv\Scripts\python -m caselens.backup check E:\caselens-backups\caselens-backup-<time>
+```
+
+- **make** copies both folders into a new folder with a list of every file's SHA-256. It never
+  changes, removes or overwrites anything. One that was cut off ends in `-UNFINISHED`.
+- **check** compares the copy with its list, and then with the custody log of every case. The list
+  shows that the copy is as it was made. Only the log shows that the files were right when they were
+  copied, and that none was already missing. `--files-only` leaves the log out, and says so.
+- Entries made after the backup are counted, not called a fault.
+- **A backup does not hold the database, `data/anchors` or the imported case folders.** A case needs
+  those too. To put files back, copy them into `data` by hand. CaseLens never does that itself.
+
 ### Custody checks
 
 Fixed rules, no AI. A flag names the log entries behind it and asks for an explanation. It means

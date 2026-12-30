@@ -323,6 +323,10 @@ Decided for part 3b (your rules):
   not written. Its 24 h and 48 h limits are made up and say so. A test checks that it covers every
   check and that one exhibit has no flags.
 - Flags have no colour, for the same reason as HARD, SOFT and GAP.
+- A backup (owner's decision, 30 December 2026) is a plain folder with a list of hashes, so it can be
+  read without CaseLens. It is refused inside the project, where it would be lost with the originals.
+- The backup check also reads the custody logs, because a copy of a file that was already changed
+  matches its own list. It restores nothing: writing over evidence files is left to a person.
 - Holders are picked from people and places registered in the case (owner's decision). Each name is
   an entry in the custody log. The code refuses any other name, not only the screen. Entries made
   before this keep their typed names. Exhibits are collected and carried by a person, not a place.
