@@ -1031,9 +1031,11 @@ def exhibit_fields(key, holders, old=None):
                 collected_by=by, packaging=packaging, seal=seal, zone=zone), needed
 
 
-def event_fields(key, zone, holders, old=None):
+def event_fields(key, exhibit, holders, old=None):
     """The fields of one event, and what save() needs. old: the event being corrected."""
-    kinds = exhibits.KINDS + ((exhibits.MISTAKE,) if old else ())
+    zone = exhibit.zone
+    kinds = (*exhibits.KINDS, *([exhibits.HELD] if exhibit.dna else []),
+             *([exhibits.MISTAKE] if old else []))
     kind = pick("Event *", kinds, f"{key}_kind", old and old.kind)
     if not kind or kind == exhibits.MISTAKE:
         return dict(kind=kind) if kind else None, []
@@ -1063,14 +1065,21 @@ def event_fields(key, zone, holders, old=None):
         must = kind in exhibits.NEED_REASON
         reason = typed("Reason" + (" *" if must else ""), f"{key}_reason",
                        old.reason if old else "")
+        permission = ""
+        if kind in exhibits.PERMITTED and (exhibit.held or old and old.permission):
+            permission = typed("Court permission reference", f"{key}_permission",
+                               old.permission if old else "",
+                               help="Needed after the exhibit was marked as held. Leave it empty if"
+                                    " there is none. That is then flagged.")
     needed = [("at", f"{key}_at", "Time of the event", at, True),
               ("giver", f"{key}_giver", "From" if moves else "Who had it", giver, True),
               ("receiver", f"{key}_receiver", "To", receiver, moves),
               ("carrier", f"{key}_carrier", "Carrier", carrier, False),
               ("seal", f"{key}_seal", "Seal number", seal, False),
-              ("reason", f"{key}_reason", "Reason", reason, must)]
+              ("reason", f"{key}_reason", "Reason", reason, must),
+              ("permission", f"{key}_permission", "Court permission reference", permission, False)]
     return dict(kind=kind, at=at, giver=giver, receiver=receiver, seal=seal, reason=reason,
-                at_lab=at_lab, carrier=carrier), needed
+                at_lab=at_lab, carrier=carrier, permission=permission), needed
 
 
 def remember(key, value):
@@ -1125,7 +1134,8 @@ def show_details(exhibit, entries):
         f"time ({zone})": local(e.at, zone).removesuffix(":00"),  # typed to the minute
         "from": safe(e.name_of("giver")), "to": safe(e.name_of("receiver")),
         "carrier": safe(e.name_of("carrier")), "seal": safe(e.seal),
-        "reason": safe(e.reason), "correction": safe(exhibit.standing(e)), "entered by": safe(e.actor),
+        "reason": safe(e.reason) + (f" (court permission reference: {safe(e.permission)})"
+                                    if e.permission else ""), "correction": safe(exhibit.standing(e)), "entered by": safe(e.actor),
         "entered (UTC)": local(e.entered)} for e in exhibit.events]
     flags = custodychecks.check(exhibit)
     for e in exhibit.explanations:
@@ -1174,7 +1184,7 @@ def show_exhibit(book, exhibit, holders, name, entries):
     # New keys after each entry, so nothing is carried over into the next one.
     key = f"{exhibit.id}_{exhibit.seen}"
     with st.expander("Record an event"):
-        event, needed = event_fields(f"event_{key}", exhibit.zone, holders)
+        event, needed = event_fields(f"event_{key}", exhibit, holders)
         if event:
             if st.button("Record this event", key="exhibit_record", type="primary"):
                 save(f"event_{key}", "Event recorded", [*needed, by_whom(name)], book,
@@ -1204,7 +1214,7 @@ def show_exhibit(book, exhibit, holders, name, entries):
             old, form = current[chosen], f"fix_{key}_{chosen}"
             first = old.kind == exhibits.COLLECTED
             fields, needed = (exhibit_fields(form, holders, exhibit) if first
-                              else event_fields(form, exhibit.zone, holders, old))
+                              else event_fields(form, exhibit, holders, old))
             why_key = f"correct_why_{key}_{chosen}"
             why = typed("Why this is corrected *", why_key)
             needed += [("why", why_key, "Why this is corrected", why, True), by_whom(name)]
@@ -1220,7 +1230,8 @@ def show_exhibit(book, exhibit, holders, name, entries):
     with st.expander("DNA examination"):
         st.caption("Nothing is marked by default, not even a blood swab. A marked exhibit is checked"
                    f" for more than 48 hours from collection to the FSL ({custodychecks.JUDGMENT},"
-                   f" paragraph 44). {custodychecks.NOT_COMPLIANCE}")
+                   f" paragraph 44). It can also be marked as {exhibits.HELD}, under Record an event."
+                   f" {custodychecks.NOT_COMPLIANCE}")
         form = f"mark_{key}_reason"
         why = typed("Why the mark is taken back *" if exhibit.dna else "Why it is marked *", form)
         if st.button("Take back the mark" if exhibit.dna else "Mark for DNA examination",

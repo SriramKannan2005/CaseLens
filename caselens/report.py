@@ -413,6 +413,11 @@ def _confirmations(exhibit):
     return _lead(f"{custodychecks.CONFIRMATION}") + _bullets(lines) if lines else ""
 
 
+def _reason(event):
+    return ". ".join(filter(None, (event.reason, event.permission and
+                                   f"Court permission reference: {event.permission}")))
+
+
 def _old_marks(exhibit):
     """Every earlier change of the DNA mark, and the latest one if it took the mark back."""
     marks = exhibit.marks[:-1] if exhibit.dna else exhibit.marks
@@ -437,7 +442,7 @@ def _exhibit(exhibit):
                     [(e.sequence, e.kind + (" at the FSL" if e.at_lab else ""),
                       "" if e.kind == MISTAKE else when(e), _between(e),
                       "" if e.kind == MISTAKE else e.seal or "not recorded",
-                      e.reason, exhibit.standing(e),
+                      _reason(e), exhibit.standing(e),
                       f"{local(e.entered)} {UTC} by {e.actor}") for e in exhibit.events], HISTORY),
              _confirmations(exhibit),
              _bullets([custodychecks.late_note(exhibit), *custodychecks.transit_notes(exhibit),

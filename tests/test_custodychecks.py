@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from caselens import custodychecks as cc
-from caselens.exhibits import (COLLECTED, DISPOSED, HANDED_OVER, KINDS, MISTAKE, OPENED, RECEIVED,
+from caselens.exhibits import (COLLECTED, DISPOSED, HANDED_OVER, HELD, KINDS, MISTAKE, OPENED, RECEIVED,
                                RESEALED, RETURNED, SEAL_CHECKED, SEALED, Event, Exhibit,
                                Mark)
 
@@ -274,6 +274,9 @@ def every_flag():
     late = exhibit((49, HANDED_OVER, A, LAB, "S1"), (49, RECEIVED, A, LAB, "S1", {"at_lab": True}))
     late.marks.append(Mark(9, True, "Asked by the lab", "Asha", START))
     yield from cc.check(late)
+    held = exhibit((1, HELD, A, "", "S1"), (2, OPENED, A, "", "S1"))
+    held.marks = late.marks
+    yield from cc.check(held)
 
 
 def test_every_flag_names_its_events_asks_and_never_blames():

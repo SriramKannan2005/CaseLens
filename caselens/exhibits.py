@@ -37,7 +37,9 @@ TYPES = ("phone", "blood swab", "tool mark", "other")
 COLLECTED, SEALED, HANDED_OVER, RECEIVED = "collected", "sealed", "handed over", "received"
 SEAL_CHECKED, OPENED, RESEALED = "seal checked", "opened", "resealed"
 RETURNED, DISPOSED = "returned", "disposed"
+HELD = "held pending trial or appeal"  # only for an exhibit marked for DNA examination
 KINDS = (SEALED, HANDED_OVER, RECEIVED, SEAL_CHECKED, OPENED, RESEALED, RETURNED, DISPOSED)
+PERMITTED = (OPENED, RESEALED)  # these need a court permission reference while it is held
 TRANSFERS = (HANDED_OVER, RECEIVED, RETURNED)  # these need someone at both ends
 NEED_REASON = (OPENED, RETURNED, DISPOSED)
 MISTAKE = "entered in error"  # only as a correction: the event stops counting
@@ -63,6 +65,7 @@ class Event:
     why: str = ""
     carrier: str = ""  # who took a handover from one to the other, if anyone was named
     first_names: tuple = ()  # (field, name) as entered, where that name was replaced later
+    permission: str = ""  # court permission reference, for opening and resealing
 
     def entered_as(self, who):
         return dict(self.first_names).get(who, getattr(self, who))
@@ -157,6 +160,11 @@ class Exhibit:
     def dna(self):
         """Marked for DNA examination. Never guessed from its type."""
         return bool(self.marks) and self.marks[-1].on
+
+    @property
+    def held(self):
+        """The event that marked it as held, if that counts now."""
+        return next((e for e in self.current() if e.kind == HELD), None)
 
     def corrected_by(self, event):
         return next((e for e in self.events if e.corrects == event.sequence), None)
@@ -290,7 +298,8 @@ def read_exhibits(entries, folder):
                 entry.sequence, record["kind"], _time(record["at"], exhibit.zone),
                 record["giver"], record["receiver"], record["seal"], record["reason"],
                 record["at_lab"], entry.actor, entry.timestamp, record["corrects"],
-                record["why"], record.get("carrier", "")))  # older files have no carrier
+                record["why"], record.get("carrier", ""),  # older files have neither
+                permission=record.get("permission", "")))
         elif entry.action == LIMIT:
             if record.get("of", LAB_LIMIT) == TRANSIT_LIMIT:  # older files have only the lab's
                 exhibit.transit_hours = record["hours"]
@@ -472,11 +481,13 @@ class Exhibits(CaseRecord):
             if corrects is None:
                 raise ValueError("only a correction can say that an event was entered in error")
             event = dict(kind=kind, at=None, giver="", receiver="", seal="", reason="",
-                         at_lab=False, carrier="")
-        elif kind not in KINDS:
+                         at_lab=False, carrier="", permission="")
+        elif kind not in (*KINDS, HELD):
             raise ValueError("choose an event from the list")
         else:
-            reason = event["reason"]
+            reason, permission = event["reason"], event.get("permission", "")
+            if permission.strip() and kind not in PERMITTED:
+                raise ValueError("the court permission reference is only for opening and resealing")
             event = {
                 "kind": kind, "at": _checked_time(event["at"], "time of the event"),
                 "giver": plain(event["giver"], "from (who had it)", MAX_NAME),
@@ -487,11 +498,14 @@ class Exhibits(CaseRecord):
                 if reason.strip() or kind in NEED_REASON else "",
                 "at_lab": bool(event["at_lab"]) and kind == RECEIVED,
                 "carrier": _optional(event.get("carrier", ""), "the carrier")
-                if kind == HANDED_OVER else ""}
+                if kind == HANDED_OVER else "",
+                "permission": _optional(permission, "the court permission reference")}
         if corrects is not None:
             why = plain(why, "why this is corrected", MAX_TEXT)
         with self._alone():
             state, exhibit = self._open(exhibit_id, seen)
+            if kind == HELD and not exhibit.dna:
+                raise ValueError(f"only an exhibit marked for DNA examination can be {HELD}")
             for role, what in (("giver", "from (who had it)"), ("receiver", "to (who took it)")):
                 if event[role]:
                     event[role] = state.registered(event[role], what)
@@ -539,6 +553,9 @@ class Exhibits(CaseRecord):
             exhibit = self._open(exhibit_id, seen)[1]
             if exhibit.dna == on:
                 raise ValueError(f"this exhibit is already {'' if on else 'not '}marked")
+            if not on and exhibit.held:
+                raise ValueError("why the mark is taken back: it is still held pending trial or"
+                                 f" appeal, so correct entry {exhibit.held.sequence} first")
             self._keep(MARK, "marks", actor, {"exhibit": exhibit_id, "on": on, "why": why})
 
     def explain(self, exhibit_id, flag, text, actor, seen, diary=""):

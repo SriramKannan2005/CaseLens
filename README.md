@@ -440,6 +440,11 @@ with three exhibits: a phone with a complete record, and a blood swab and a tool
     explanation is not the case diary, and CaseLens cannot look in it. The flag stays either way.
   - A sample collected before 15 July 2025, the date of the judgment, is not flagged, and the screen
     says why. If a time is not known, it says that this cannot be checked.
+  - It can then be marked **held pending trial or appeal**, as an event with its own time. Other
+    exhibits are not offered this. Opening or resealing after it is flagged unless the entry has a
+    **court permission reference** (direction 3). Lab work before the mark is never flagged. CaseLens
+    keeps the reference and does not check the permission itself. A sample collected before 15 July
+    2025 is not flagged under this rule either.
   - Your own lab limit stays a separate check. None of this is a check of legal compliance.
 - **Every entry is in the case's custody log**, with its details in `data/exhibits`, which Git
   ignores. If one of those files is changed or lost, the case's checks fail, so back it up.
@@ -482,6 +487,7 @@ that the record is incomplete or does not agree with itself. It does not say why
 | Events out of order | A receipt before its handover, anything before collection or after return or disposal, opened when not sealed, sealed again without being opened |
 | Late arrival at the lab | More time from collection to "arrival at the FSL" than the limit you set. Without a limit this is not checked, and the screen says so |
 | More than 48 hours from collection to the FSL | Only for an exhibit marked for DNA examination and collected on or after 15 July 2025 |
+| Opened or resealed while held, with no court permission reference | Only for an exhibit marked for DNA examination, collected on or after 15 July 2025, after it was marked as held pending trial or appeal |
 | Time not recorded | The time was recorded as not known, so gaps and order around it cannot be fully checked |
 
 Transit with a named carrier is not flagged if the named recipient gives the receipt, the seal

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 from caselens import custodychecks as checks
-from caselens.exhibits import (COLLECTED, DISPOSED, HANDED_OVER, OPENED, RECEIVED, RESEALED,
+from caselens.exhibits import (COLLECTED, DISPOSED, HANDED_OVER, HELD, OPENED, RECEIVED, RESEALED,
                                RETURNED, SEAL_CHECKED, SEALED, same_name)
 from caselens.localtime import local
 from caselens.parse import safe
@@ -41,6 +41,9 @@ WHY = {
     checks.DNA_LATE: "Direction 2 in paragraph 44 of 2025 INSC 845 gives 48 hours from collection to"
                      " the FSL, and says that the reason for a longer time is recorded in the case"
                      " diary. This is not a check of legal compliance.",
+    checks.HELD_OPEN: "Direction 3 in paragraph 44 of 2025 INSC 845 says that no package is opened or"
+                      " resealed in this time without the Trial Court's authorisation. This is not"
+                      " a check of legal compliance.",
     checks.UNTIMED: "Without a time, gaps and order around this entry cannot be fully checked.",
 }
 TO_DO = {
@@ -58,6 +61,8 @@ TO_DO = {
                  " was stored.",
     checks.DNA_LATE: "Check both times. If they are right, find the reason in the case diary and"
                      " record its reference with the explanation.",
+    checks.HELD_OPEN: "Look for the court's order. If there is one, correct this entry and give its"
+                      " reference. If the time of an entry is wrong, correct that.",
     checks.UNTIMED: "Look for another record of the time. If there is one, correct the entry.",
 }
 
@@ -70,6 +75,7 @@ MESSAGES = (
     ("the seal number", "seal"), ("from (who had it)", "giver"), ("to (who took it)", "receiver"),
     ("who confirmed it", "by_receiver"), ("time of the confirmation", "at"),
     ("the carrier", "carrier"), ("the reason", "reason"), ("the case diary", "diary"),
+    ("the court permission", "permission"),
     ("why it is marked", "mark"), ("why the mark", "mark"), ("why this", "why"),
     ("the limit must", "hours"), ("the explanation", "text"), ("the new name", "replacement"),
     ("the name to retire", "old"), ("the name", "name"), ("your name", "by"),
@@ -165,7 +171,8 @@ def _event_text(e):
     return {COLLECTED: "Collected", SEALED: "Sealed", HANDED_OVER: f"Handed over to {e.receiver}",
             RECEIVED: f"Received from {e.giver}" + (" at the FSL" if e.at_lab else ""),
             SEAL_CHECKED: "Seal checked", OPENED: "Opened", RESEALED: "Resealed",
-            RETURNED: f"Returned to {e.receiver}", DISPOSED: "Disposed of"}[e.kind]
+            RETURNED: f"Returned to {e.receiver}", DISPOSED: "Disposed of",
+            HELD: "Held pending trial or appeal, from here on"}[e.kind]
 
 
 def rows(exhibit):
@@ -279,6 +286,9 @@ def chain_html(exhibit):
             e = row.event
             when = (local(e.at, exhibit.zone).removesuffix(":00") if e.at else "Time not known")
             reason = f'<div class="cl-soft">{esc(e.reason)}</div>' if e.reason else ""
+            if e.permission:
+                reason += ('<div class="cl-soft">Court permission reference:'
+                           f' {esc(e.permission)}</div>')
             if e.kind == HANDED_OVER:
                 reason += f'<div class="cl-soft">{esc(checks.confirmed(exhibit, e))}</div>'
             parts.append(f'<li>{esc(row.text)} {_seal(e)} {about(row)}<div class="cl-soft">'

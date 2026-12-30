@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from caselens.exhibits import (COLLECTED, DISPOSED, HANDED_OVER, OPENED, RECEIVED, RESEALED,
+from caselens.exhibits import (COLLECTED, DISPOSED, HANDED_OVER, HELD, OPENED, PERMITTED, RECEIVED, RESEALED,
                                RETURNED, SEAL_CHECKED, SEALED, same_name as _same)
 from caselens.localtime import local
 
@@ -23,8 +23,9 @@ RECEIPT = "Handover and receipt do not match"
 ORDER = "Events out of order"
 LATE = "Late arrival at the lab"
 DNA_LATE = "More than 48 hours from collection to the FSL"
+HELD_OPEN = "Opened or resealed while held, with no court permission reference"
 UNTIMED = "Time not recorded"
-CHECKS = (HOLDER, TRANSIT, SEAL, RECEIPT, ORDER, LATE, DNA_LATE, UNTIMED)
+CHECKS = (HOLDER, TRANSIT, SEAL, RECEIPT, ORDER, LATE, DNA_LATE, HELD_OPEN, UNTIMED)
 MEANING = ("A flag means that the record is incomplete or does not agree with itself. It does not"
            " say why, and it says nothing about any person.")
 NOT_RECORDED = "not recorded"
@@ -311,6 +312,18 @@ class _Checker:
                       f" collected. {JUDGMENT}, paragraph 44, direction 2, gives 48 hours.",
                       "What reason does the case diary give, and what is its reference?")
 
+    def held_open(self):
+        """Only what comes after the mark, so earlier lab work is never flagged."""
+        mark = next((e for e in self.events if e.kind == HELD), None)
+        if not (mark and covered(self.exhibit)):
+            return
+        for e in self.events[self.events.index(mark) + 1:]:
+            if e.kind in PERMITTED and not e.permission:
+                self.flag(HELD_OPEN, [mark, e], f"'{e.kind}' is recorded after the exhibit was marked"
+                          f" as {HELD}, with no court permission reference. {JUDGMENT}, paragraph 44,"
+                          " direction 3, asks for the Trial Court's authorisation.",
+                          "Is there a court permission for this, and what is its reference?")
+
 
 def covered(exhibit):
     """Whether the court directions are applied. None: the collection time is not known."""
@@ -345,6 +358,13 @@ def _fsl_note(exhibit):
         else "within 48 hours.")
 
 
+def _held_note(exhibit):
+    if not exhibit.held:
+        return f"Not marked as {HELD}, so opening and resealing need no court permission reference."
+    return (f"{HELD.capitalize()}, entry {exhibit.held.sequence}. Opening or resealing after that needs"
+            " a court permission reference. CaseLens does not check the permission itself.")
+
+
 def court_notes(exhibit):
     """What the checks from court directions did, so that silence is not read as "in order"."""
     if not exhibit.dna:
@@ -353,7 +373,7 @@ def court_notes(exhibit):
     mark, applies = exhibit.marks[-1], covered(exhibit)
     notes = [f"Marked for DNA examination by {mark.actor}, entry {mark.sequence}: {mark.why}"]
     if applies:
-        notes.append(_fsl_note(exhibit))
+        notes += [_fsl_note(exhibit), _held_note(exhibit)]
     elif applies is None:
         notes.append(f"The checks from {JUDGMENT} cannot be checked, because the collection time is"
                      " not known.")
@@ -368,7 +388,7 @@ def check(exhibit):
     """Every flag for one exhibit, grouped in the order of CHECKS."""
     checker = _Checker(exhibit)
     for rule in (checker.holder, checker.seals, checker.transit, checker.receipts, checker.order, checker.late,
-                 checker.dna_late, checker.times):
+                 checker.dna_late, checker.held_open, checker.times):
         rule()
     return sorted(checker.flags, key=lambda f: (CHECKS.index(f.kind), f.events))
 

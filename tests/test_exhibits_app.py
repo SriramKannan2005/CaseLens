@@ -129,7 +129,8 @@ def test_the_demo_covers_every_check_and_one_exhibit_is_clean(app_db, settings, 
     flags = [custodychecks.check(e) for e in review.exhibits.exhibits]
     assert flags[0] == [] and flags[1] and flags[2]
     assert {f.kind for found in flags for f in found} == set(
-        custodychecks.CHECKS) - {custodychecks.UNTIMED, custodychecks.DNA_LATE}  # not in the demo yet
+        custodychecks.CHECKS) - {custodychecks.UNTIMED, custodychecks.DNA_LATE,
+                                custodychecks.HELD_OPEN}  # not in the demo yet
 
 
 def test_an_exhibit_is_added_and_an_event_recorded_flagged_and_corrected(home):

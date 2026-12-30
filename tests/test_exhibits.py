@@ -66,7 +66,8 @@ def record(book, kind, at="2026-12-07 11:00", giver="Officer A", receiver="", se
     exhibit = book.read().exhibits[0]
     book.record(exhibit.id, dict(kind=kind, at=at, giver=giver, receiver=receiver, seal=seal,
                                  reason=reason, at_lab=options.pop("at_lab", False),
-                                 carrier=options.pop("carrier", "")),
+                                 carrier=options.pop("carrier", ""),
+                                 permission=options.pop("permission", "")),
                 "Asha", exhibit.seen, **options)
 
 
