@@ -368,7 +368,7 @@ def test_a_source_is_checked_approved_and_then_searched(library):
     assert not screen.exception and not screen.error
     assert "current" in tables(screen) and "KB_APPROVE" in tables(screen)
     screen.text_input(key="kb_question").set_value("scene photographs").run()
-    shown = texts(screen)
+    shown = drawn(screen)
     assert "Scene guide, version 1, page 1" in shown and "Photograph the *scene* first." in shown
     screen.text_input(key="kb_question").set_value("helicopter").run()
     assert "Not found in the sources." in texts(screen)

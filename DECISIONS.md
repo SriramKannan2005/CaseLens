@@ -391,3 +391,15 @@ Decided for part 3b (your rules):
 - A report counts as done only until something else is recorded in the case.
 - Warnings are dark grey, not Streamlit's yellow, because amber has one meaning. The box for failed
   checks is dark, not red.
+
+## Stage 3 of the screen, step 3: the other screens (30 December 2026)
+- Every screen has the same parts: a coloured heading, cards, an empty state that says what to do,
+  and the technical text, tables and hashes under "Details". The wording under "Details" is the same
+  as before the redesign.
+- The timeline draws the range of each record, never a point. A very short range is drawn a little
+  wider and the legend says so. Records without a time are listed beside it, not left out.
+- The two records of a conflict are drawn alike, and no word or colour says which one is wrong.
+- After a failed check the custody log's entries are marked NOT VERIFIED and only listed. A speed
+  entry in the short list does not repeat its result.
+- On the scene screen green is only for "collected". "Not found" and "not applicable" are plain.
+- The note that a checklist may be incomplete stays in view, outside "Details".

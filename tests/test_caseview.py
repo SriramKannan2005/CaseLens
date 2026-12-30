@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from caselens import caseview, exhibitview, scene
-from caselens.caseview import (ATTENTION, CONFLICTS, CUSTODY, DONE, EVIDENCE, EXHIBITS, EXPLAIN,
+from caselens.caseview import (ATTENTION, CONFLICTS, CUSTODY, DONE, EVIDENCE, EXHIBITS,
                                NOT_STARTED, REPORT, SCENE, SPEED, STEPS, TIMELINE, UNUSED,
                                WAITING, WITHHELD, next_step, steps)
 from caselens.clock import Event
@@ -309,3 +309,32 @@ def test_scene_items_are_cards_where_only_collected_is_green():
     assert page.count("cl-s-noted") == 1 and "NOT MARKED" in page and "not found" in page
     assert "<b>" not in page and "&lt;i&gt;gone" in page
     assert "cl-s-explain" not in page and "cl-s-failed" not in page
+
+
+def found_page(passage="Keep <b>it</b>.\nSecond line."):
+    document = SimpleNamespace(title="<i>Guide</i>", version="1")
+    return SimpleNamespace(document=document, page=2, label="2", passage=passage)
+
+
+def test_an_answer_shows_checked_quotes_first_and_the_models_words_apart():
+    quote = SimpleNamespace(text="<b>words</b> on the page", result=found_page())
+    page = caseview.answer_html(SimpleNamespace(quotes=[quote], summary="<script>Do it"))
+    assert page.index("words") < page.index("model&#x27;s summary, not checked") < page.index("Do it")
+    assert "<b>" not in page and "<script>" not in page and "<i>" not in page
+    nothing = caseview.answer_html(SimpleNamespace(quotes=[], summary=""))
+    assert "ot found in the sources" in nothing and "cl-model" not in nothing
+
+
+def test_a_found_page_keeps_its_lines_and_escapes_its_text():
+    page = caseview.passage_html(found_page())
+    assert "Keep &lt;b&gt;it&lt;/b&gt;.\nSecond line." in page and "page 2" in page
+
+
+def test_only_a_verified_checklist_item_is_green():
+    item = SimpleNamespace(text="<b>Look</b>", case_type="any", device_type="any", title="Guide",
+                           version="1", page=2, verified=False, why="not confirmed yet",
+                           confirmed_by=None)
+    page = caseview.checklist_html([item])
+    assert "Not verified" in page and "cl-s-passed" not in page and "<b>" not in page
+    item.verified, item.confirmed_by = True, "Ravi"
+    assert "cl-s-passed" in caseview.checklist_html([item])

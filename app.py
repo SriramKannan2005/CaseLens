@@ -595,7 +595,9 @@ def show_sources(base):
     """Approve a new PDF. Nothing is searched until this is done."""
     waiting = base.pending()
     if not waiting:
-        st.text("No PDF in docs/sources is waiting for approval.")
+        st.html(caseview.empty_html(
+            "open", "file", "No PDF is waiting for approval.",
+            "To add one, put it in the project's docs/sources folder, then reload this page."))
         return
     files = {p.file: p for p in waiting}
     name = st.selectbox("PDF waiting for approval", list(files), format_func=safe,
@@ -606,6 +608,7 @@ def show_sources(base):
         st.error("This PDF cannot be used.")
         st.text(safe(error))
         return
+    st.subheader("Approve a PDF")
     missing = ", ".join(map(str, seen.without_text)) or "none"
     st.text(f"SHA-256: {seen.sha256}\nPages: {seen.pages}\n"
             f"Pages without text, which cannot be searched: {missing}")
@@ -615,7 +618,7 @@ def show_sources(base):
         ("document", "Short name (small letters, digits, '-' and '_')"), ("title", "Title"),
         ("source", "Source: who published it, or where it came from"), ("version", "Version"),
         ("date", "Date (YYYY, YYYY-MM or YYYY-MM-DD)"), ("licence", "Licence"))}
-    if st.button("Approve this PDF", key="kb_approve"):
+    if st.button("Approve this PDF", key="kb_approve", type="primary"):
         try:
             base.approve(name, seen.sha256, "owner", **details)
         except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
@@ -640,10 +643,12 @@ def show_answer(base, question, found):
             st.error("No answer. The pages found are still shown below.")
             st.text(safe(error))
             return
-        st.session_state["answer"] = (state, answers.format_answer(answer))
+        st.session_state["answer"] = (state, answer)
     recorded = st.session_state.get("answer")
     if recorded and recorded[0] == state:
-        st.text(recorded[1])
+        st.html(caseview.answer_html(recorded[1]))
+        with st.expander("Details: passages, model and what was left out"):
+            st.text(answers.format_answer(recorded[1]))
         st.caption("Each quote was checked word for word against its page. That does not show"
                    " that it answers the question: read the page.")
 
@@ -653,6 +658,9 @@ def show_search(base):
     st.caption("This matches words, not meaning. Quotes and operators are read as plain words."
                " A match is not an answer: read the page.")
     if not question.strip():
+        if not any(d.status == knowledge.CURRENT for d in base.documents()):
+            st.html(caseview.empty_html("open", "book", "There is nothing to search yet.",
+                                        "Approve a PDF under Sources first."))
         return
     found = base.search(question)
     for document in found.not_searched:
@@ -664,8 +672,7 @@ def show_search(base):
     show_answer(base, question, found)
     st.caption("Pages found by the search:")
     for result in found.results:
-        passage = "\n".join(f"  {safe(line)}" for line in result.passage.splitlines())
-        st.text(f"{safe(answers.cite(result))}\n\n{passage}")
+        st.html(caseview.passage_html(result))
 
 
 def attempt(done, action, *args, **kwargs):
@@ -684,28 +691,38 @@ def show_checklist(book):
     for problem in state.problems:
         st.warning("A checklist record failed its check.")
         st.text(safe(problem))
-    st.text(format_checklist(state.items))
+    st.caption(INCOMPLETE)
+    if not any(i.verified for i in state.items):
+        st.html(caseview.empty_html("scene", "scene", f"{NONE_VERIFIED}.",
+                                    f"{NOT_NOTHING} Add an item below, then confirm it against"
+                                    " its page."))
+    if state.items:
+        st.html(caseview.checklist_html(state.items))
+    with st.expander("Details: the verified items as text"):
+        st.text(format_checklist(state.items))
     documents = {d.document: d for d in book.base.documents()
                  if d.status == knowledge.CURRENT and not d.problem}
     waiting = {i.id: i for i in state.items if not i.verified}
     if waiting:
-        st.subheader("Unverified items")
-        st.dataframe([{"item": safe(i.text), "why": safe(i.why), "case type": safe(i.case_type),
-                       "device type": safe(i.device_type), "document": i.document,
-                       "page": i.page, "added by": safe(i.added_by),
-                       "added (UTC)": local(i.added_at)} for i in waiting.values()],
-                     hide_index=True)
-        show_confirm(book, waiting, documents)
-    show_add(book, documents)
+        with st.container(key="confirm_form"):
+            show_confirm(book, waiting, documents)
+        with st.expander("Details: unverified items"):
+            st.dataframe([{"item": safe(i.text), "why": safe(i.why),
+                           "case type": safe(i.case_type), "device type": safe(i.device_type),
+                           "document": i.document, "page": i.page, "added by": safe(i.added_by),
+                           "added (UTC)": local(i.added_at)} for i in waiting.values()],
+                         hide_index=True)
+    with st.expander("Add an item", expanded=not state.items):
+        show_add(book, documents)
     if state.items:
-        st.subheader("Withdraw an item")
-        st.caption("It leaves the list. Its records stay in the log.")
-        texts = {i.id: i.text for i in state.items}
-        chosen = st.selectbox("Item to withdraw", list(texts), key="withdraw_item",
-                              format_func=lambda k: safe(texts[k]))
-        name = st.text_input("Withdrawn by (your name)", key="withdraw_by")
-        if st.button("Withdraw", key="item_withdraw"):
-            attempt("withdrawn", book.withdraw, chosen, name)
+        with st.expander("Withdraw an item"):
+            st.caption("It leaves the list. Its records stay in the log.")
+            texts = {i.id: i.text for i in state.items}
+            chosen = st.selectbox("Item to withdraw", list(texts), key="withdraw_item",
+                                  format_func=lambda k: safe(texts[k]))
+            name = st.text_input("Withdrawn by (your name)", key="withdraw_by")
+            if st.button("Withdraw", key="item_withdraw"):
+                attempt("withdrawn", book.withdraw, chosen, name)
 
 
 def show_confirm(book, waiting, documents):
@@ -745,7 +762,6 @@ def show_confirm(book, waiting, documents):
 
 
 def show_add(book, documents):
-    st.subheader("Add an item")
     if not documents:
         st.text("Approve a document first.")
         return
@@ -1365,19 +1381,34 @@ def show_knowledge(base):
         search, checklist, sources, record = st.tabs(
             ["Search", "Checklist", "Sources", "Knowledge base log"])
         with search:
+            st.html(caseview.head_html("open", "book", "Search",
+                                       "Find a page in the approved documents."))
             show_search(base)
         with checklist:
+            st.html(caseview.head_html("scene", "scene", "Checklist",
+                                       "Items for the scene screen. Each one is checked against"
+                                       " its page by a person."))
             show_checklist(Checklist(base, answers.KEPT_ANSWERS))
         with sources:
-            st.dataframe([{
-                "document": d.document, "title": safe(d.title), "version": safe(d.version),
-                "status": d.status, "check now": safe(d.problem or "matches"),
-                "date": d.date, "source": safe(d.source), "licence": safe(d.licence),
-                "pages": d.pages, "without text": ", ".join(map(str, d.without_text)),
-                "SHA-256": d.sha256, "approved (UTC)": local(d.approved_at),
-                "by": safe(d.approved_by)} for d in base.documents()], hide_index=True)
-            show_sources(base)
+            st.html(caseview.head_html("open", "file", "Sources",
+                                       "Only documents you approve are searched."))
+            documents = base.documents()
+            if documents:
+                st.html(caseview.documents_html(documents))
+                with st.expander("Details: every document with its hash"):
+                    st.dataframe([{
+                        "document": d.document, "title": safe(d.title),
+                        "version": safe(d.version), "status": d.status,
+                        "check now": safe(d.problem or "matches"), "date": d.date,
+                        "source": safe(d.source), "licence": safe(d.licence), "pages": d.pages,
+                        "without text": ", ".join(map(str, d.without_text)),
+                        "SHA-256": d.sha256, "approved (UTC)": local(d.approved_at),
+                        "by": safe(d.approved_by)} for d in documents], hide_index=True)
+            with st.container(key="approve_form"):
+                show_sources(base)
         with record:
+            st.html(caseview.head_html("open", "custody", "Knowledge base log",
+                                       "Every approval, answer and checklist change, in order."))
             show_entries(base.log.entries(), UTC)
     except TamperError as error:
         st.error("The knowledge base log failed its check. Nothing is shown.")

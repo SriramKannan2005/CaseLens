@@ -9,11 +9,13 @@ from dataclasses import dataclass
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+from caselens import answers
 from caselens import contradictions as pairs
 from caselens.contradictions import NONE
 from caselens.exhibitview import AMBER, esc, flag_count, icon_rule
 from caselens.homeview import BLUE, GREEN, INK, SOFT, TEAL, VIOLET, pic, title
 from caselens.homeview import ICONS as HOME_ICONS
+from caselens.knowledge import CURRENT
 from caselens.localtime import local, span
 from caselens.parse import OWN_EXPERIMENT
 from caselens.report import ACTION as REPORT_ACTION
@@ -145,7 +147,8 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .cl-facts strong {{ display: block; }}
 .st-key-speed_result {{ border: 1px solid #C3D0D5; border-left: 6px solid {BLUE[0]}; border-radius: 6px;
   padding: .7rem .9rem; gap: .3rem; }}
-.st-key-speed_result h3, .st-key-scene_form h3, .st-key-scene_mark_form h3 {{ padding: 0; color: {INK}; font-family: inherit; font-size: 1.3rem; font-weight: 700; }}
+.st-key-speed_result h3, .st-key-scene_form h3, .st-key-scene_mark_form h3,
+.st-key-confirm_form h3, .st-key-approve_form h3 {{ padding: 0; color: {INK}; font-family: inherit; font-size: 1.3rem; font-weight: 700; }}
 .cl-entries {{ list-style: none; margin: 0 !important; padding: 0 !important; color: {INK};
   display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); gap: .5rem; }}
 .cl-entries li {{ display: flex; gap: .7rem; align-items: center; margin: 0 !important; border: 1px solid #C3D0D5;
@@ -154,8 +157,13 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
   font-weight: 700; min-width: 2.4rem; text-align: center; }}
 .cl-entries strong {{ display: block; }} .cl-entries .cl-small {{ color: {SOFT}; font-size: .85rem; }}
 .cl-s-noted {{ color: {INK}; }}
-.st-key-scene_form, .st-key-scene_mark_form {{ border: 1px solid #C3D0D5; border-top: 4px solid {VIOLET[0]}; border-radius: 6px;
+.st-key-scene_form, .st-key-scene_mark_form, .st-key-confirm_form {{ border: 1px solid #C3D0D5; border-top: 4px solid {VIOLET[0]}; border-radius: 6px;
   padding: .8rem 1rem 1rem; }}
+.cl-source {{ border: 1px solid #C3D0D5; border-left: 6px solid {BLUE[0]}; border-radius: 6px; color: {INK};
+  padding: .6rem .9rem; margin-bottom: .6rem; line-height: 1.45; overflow-wrap: anywhere; }}
+.cl-source p {{ margin: .3rem 0 0; white-space: pre-line; }}
+.cl-source .cl-small {{ color: {SOFT}; font-size: .85rem; display: block; }}
+.cl-source.cl-model {{ border-left: 6px dashed #8FA3AB; background: #F4F7F8; }}
 .cl-chart {{ border: 1px solid #C3D0D5; border-radius: 6px; padding: .5rem .8rem .3rem; color: {INK};
   container-type: inline-size; }}
 .cl-lane {{ --lane: calc(100cqw - 8.5rem); display: grid; grid-template-columns: 8rem 1fr; gap: .5rem; border-top: 1px solid #DCE5E9;
@@ -480,3 +488,45 @@ def scene_html(rows):
             f"{row.item['title']}, version {row.item['version']}, page {row.item['page']}",
             "" if row.listed else "no longer on the list"], look, row.status))
     return grid_html(cards)
+
+
+def passage_html(result):
+    """One page found by the search."""
+    return (f'<div class="cl-source"><strong>{esc(answers.cite(result))}</strong>'
+            f"<p>{esc_lines(result.passage)}</p></div>")
+
+
+def esc_lines(text):
+    return "\n".join(esc(line) for line in text.splitlines())
+
+
+def answer_html(answer):
+    """The checked quotes first. The model's own words come last, apart and labelled."""
+    drawing = "".join(
+        f'<div class="cl-source"><strong>"{esc(q.text)}"</strong>'
+        f'<span class="cl-small">Checked word for word: {esc(answers.cite(q.result))}</span></div>'
+        for q in answer.quotes) or empty_html("open", "book", answers.NOT_FOUND,
+                                              "Try other words, or read the pages found below.")
+    if answer.summary:
+        drawing += (f'<div class="cl-source cl-model"><span class="cl-small">'
+                    f"{esc(answers.SUMMARY_LABEL)}</span><p>{esc_lines(answer.summary)}</p></div>")
+    return drawing
+
+
+def documents_html(documents):
+    return grid_html([item_html(
+        "open", "book", d.title, [f"{d.document}, version {d.version}, {d.date}",
+                                  f"{_count(d.pages, 'page')}. Source: {d.source}"],
+        "failed" if d.problem else "passed" if d.status == CURRENT else "later",
+        "Cannot be used" if d.problem else
+        "In use" if d.status == CURRENT else "Replaced, kept for audit") for d in documents])
+
+
+def checklist_html(items):
+    """Every item with its state. Only a verified one is green."""
+    return grid_html([item_html(
+        "scene", "scene", i.text, [f"Case type: {i.case_type}. Device type: {i.device_type}",
+                                   f"{i.title}, version {i.version}, page {i.page}",
+                                   f"Confirmed by {i.confirmed_by}" if i.verified else i.why],
+        "passed" if i.verified else "later", "Verified" if i.verified else "Not verified")
+        for i in items])

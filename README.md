@@ -673,7 +673,7 @@ and what they do and do not show.
 
 ## Proposed only, not built
 
-Paused: similar simulated past cases, and the rest of the screen redesign.
+Paused: similar simulated past cases, and exhibits in the PDF report.
 
 LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic
 tracking, CARLA, optional modules.
