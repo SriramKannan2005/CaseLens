@@ -231,6 +231,8 @@ def steps(review):
             put(EXHIBITS, NOT_STARTED, "Not started")
         elif waiting:
             put(EXHIBITS, EXPLAIN, f"{_count(waiting, 'flag')} to explain")
+        elif missing := cases.diary_missing(review):
+            put(EXHIBITS, ATTENTION, f"{_count(missing, 'diary reference')} missing")
         else:
             put(EXHIBITS, DONE, _count(len(held), "exhibit"))
         counts = Counter(f.label for f in review.findings)
@@ -278,6 +280,8 @@ def status(review, made):
         return "explain", f"{cases.PASSED}, {cases.open_flags(review)}"
     if review.empty:
         return "later", "Not started"
+    if cases.diary_missing(review):
+        return "later", f"{cases.PASSED}, {cases.open_flags(review)}"
     waiting = sum(s.state in (ATTENTION, NOT_STARTED) for s in made)
     if waiting:
         return "later", f"{cases.PASSED}, {_count(waiting, 'step')} open"

@@ -1,11 +1,12 @@
 """The two checks taken from court directions, 2025 INSC 845, paragraph 44."""
 
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
 from caselens import custodychecks as cc
-from caselens import exhibitview
+from caselens import cases, caseview, exhibitview, homeview
 from caselens.exhibits import HANDED_OVER, RECEIVED, SEAL_CHECKED, Mark
 from test_confirmations import build, unprinted  # noqa: F401
 from test_custodychecks import A, LAB, START
@@ -13,6 +14,7 @@ from test_custodychecks import exhibit as plain_exhibit
 from test_exhibits import (add, book, folders, log, only, record, register)  # noqa: F401
 from test_exhibits_app import home, new_case, press, shown, widget  # noqa: F401
 from test_exhibits_app import add as add_on_screen
+from test_overview import review as overview_review
 
 
 def exhibit(*steps, dna=True, collected=START, type="blood swab", **options):
@@ -189,3 +191,55 @@ def test_the_screen_asks_for_the_diary_reference_on_that_flag(home):  # noqa: F8
     press(home, "explain_0")
     text = shown(home)
     assert not home.error and "CD 12, page 3" in text and cc.DNA_LATE in text
+
+
+# An explained 48-hour flag with no case diary reference is still counted
+
+MISSING = "1 flag explained without a case diary reference"
+
+
+def as_review(book):
+    return overview_review(events=[], findings=[], files=[], imported=False,
+                           custody=[SimpleNamespace(action="EXHIBIT_ADD")],
+                           exhibits=SimpleNamespace(exhibits=[only(book)]))
+
+
+def test_an_explained_flag_without_a_diary_reference_is_counted_beside_the_open_ones(late, build):  # noqa: F811
+    assert cases.open_flags(as_review(late)) == "1 flag needs explanation"
+    explain(late)
+    found = as_review(late)
+    assert cases.open_flags(found) == f"0 flags need explanation, {MISSING}"
+    assert MISSING in cases.overview(found)[-1].note
+    _, printed = build()
+    assert f"0 FLAGS NEED EXPLANATION, {MISSING.upper()}." in printed.text
+    assert "1 without a case diary reference" in printed.text
+
+
+def test_a_later_explanation_with_the_reference_ends_that_count(late):
+    explain(late)
+    explain(late, "CD 12, page 3")
+    assert cases.open_flags(as_review(late)) == "0 flags need explanation"
+
+
+def test_a_missing_diary_reference_keeps_the_exhibits_step_open_but_not_amber(late):
+    explain(late)
+    found = as_review(late)
+    made = caseview.steps(found)
+    step = next(s for s in made if s.name == caseview.EXHIBITS)
+    assert (step.state, step.words) == (caseview.ATTENTION, "1 diary reference missing")
+    look, words = caseview.status(found, made)
+    assert look != "explain" and MISSING in words
+
+
+def test_other_explained_flags_do_not_ask_for_a_diary_reference(book):  # noqa: F811
+    record(book, SEAL_CHECKED, seal="S-9")
+    explain(book)
+    assert cases.open_flags(as_review(book)) == "0 flags need explanation"
+
+
+def test_the_home_card_shows_the_missing_diary_reference_without_amber(late, log, monkeypatch):  # noqa: F811
+    explain(late)
+    monkeypatch.setattr(homeview, "load_review", lambda *_: as_review(late))
+    monkeypatch.setattr(homeview, "CustodyLog", lambda *_: log)
+    card, _ = homeview.look(None, None, "test")
+    assert card.state == "later" and MISSING in card.words

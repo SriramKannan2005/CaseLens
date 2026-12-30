@@ -20,7 +20,7 @@ from pathlib import Path
 import mysql.connector
 
 from caselens import custodychecks, scene
-from caselens.cases import exhibit_fact, open_flags, overview, unconfirmed
+from caselens.cases import diary_missing, exhibit_fact, open_flags, overview, unconfirmed
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import DATA, load_settings
 from caselens.contradictions import GAP, HARD, NONE, SOFT, describe
@@ -361,9 +361,12 @@ def _exhibit_counts(review):
     if not held:
         return [(fact.label, fact.value, fact.note)]
     explained = sum(bool(e.explained(f)) for e in held for f in custodychecks.check(e))
+    missing = diary_missing(review)
     return [("Exhibits", len(held), ", ".join(e.number for e in held)),
             (fact.label, fact.value,
-             f"{fact.note} {explained} with an explanation recorded. An explained flag stays.")] + (
+             f"{fact.note} {explained} with an explanation recorded"
+             + (f", {missing} without a case diary reference" if missing else "")
+             + ". An explained flag stays.")] + (
         [("Handovers without receiver confirmation", f"{counted[0]} of {counted[1]}",
           "Shown for information. A missing confirmation is not a flag.")]
         if (counted := unconfirmed(review)) else [])

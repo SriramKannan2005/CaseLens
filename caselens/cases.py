@@ -16,7 +16,7 @@ from caselens.checklist import NOT_NOTHING
 from caselens.config import DATA
 from caselens.contradictions import GAP, HARD, SOFT
 from caselens.custody import KNOWLEDGE_LOG, CustodyLog, TamperError
-from caselens.custodychecks import check
+from caselens.custodychecks import NOT_RECORDED, check, diary
 from caselens.generate import generate_case
 from caselens.parse import OWN_EXPERIMENT
 from caselens.scene import NOT_MARKED
@@ -122,7 +122,19 @@ def open_flags(review):
     waiting = flags_waiting(review)
     if waiting is None:
         return ""
-    return "1 flag needs explanation" if waiting == 1 else f"{waiting} flags need explanation"
+    words = "1 flag needs explanation" if waiting == 1 else f"{waiting} flags need explanation"
+    if missing := diary_missing(review):
+        words += (f", {missing} flag{'' if missing == 1 else 's'} explained without a case diary"
+                  " reference")
+    return words
+
+
+def diary_missing(review):
+    """How many 48-hour flags have an explanation but no case diary reference."""
+    if review.problems or not review.exhibits:
+        return 0
+    return sum(bool(e.explained(f)) and diary(e, f) == NOT_RECORDED
+               for e in review.exhibits.exhibits for f in check(e))
 
 
 def unconfirmed(review):

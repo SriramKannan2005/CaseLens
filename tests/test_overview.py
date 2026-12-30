@@ -67,6 +67,7 @@ def test_an_own_experiment_has_no_events_or_pairs_and_is_never_called_simulated(
 
 def test_the_check_result_has_the_flags_still_to_explain_beside_it(monkeypatch):
     monkeypatch.setattr(cases, "check", lambda exhibit: exhibit.flags)
+    monkeypatch.setattr(cases, "diary", lambda exhibit, flag: None)  # no 48-hour flag here
 
     def note(*exhibits, **changes):
         held = SimpleNamespace(exhibits=[SimpleNamespace(flags=flags, explained=answered.__contains__)

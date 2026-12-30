@@ -469,5 +469,7 @@ Decided for part 3b (your rules):
   sample is from before the judgment. The screen says so, and the unknown time has its own flag.
 - An explanation without a case diary reference still marks the 48-hour flag "explanation recorded".
   The missing reference is shown under it as "not recorded".
+  So that it cannot look finished, those flags are counted beside "need explanation", on screen and
+  in the report, and the Exhibits step stays open. Not amber: amber is only for "needs explanation".
 - The demo has a fourth exhibit for these rules. It now has 10 flags, 9 of them without an explanation.
   The phone is not marked as held, because only an exhibit marked for DNA examination can be.
