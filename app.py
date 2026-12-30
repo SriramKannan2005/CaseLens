@@ -1043,7 +1043,7 @@ def event_fields(key, zone, holders, old=None):
         at = typed_time(key, "Time of the event", zone, old and old.at,
                         not (old and old.at is None))
         at_lab = kind == exhibits.RECEIVED and st.checkbox(
-            "This is the arrival at the lab", bool(old and old.at_lab), key=f"{key}_lab")
+            "This is the arrival at the FSL (forensic science laboratory)", bool(old and old.at_lab), key=f"{key}_lab")
     with middle, group("Who"):
         giver = pick_holder("From *" if moves else "Who had it *", holders, f"{key}_giver",
                             old and old.giver)
@@ -1102,19 +1102,26 @@ def show_flags(book, exhibit, name):
             text = beside(key, st.text_area(
                 "Explanation *", key=key, help="It is kept with your name and the time. The flag"
                                                " stays, and still counts."))
+            needed, diary = [("text", key, "Explanation", text, True), by_whom(name)], ""
+            if flag.kind == custodychecks.DNA_LATE:
+                diary_key = key.removesuffix("text") + "diary"
+                diary = typed("Case diary reference", diary_key)
+                st.caption(f"{custodychecks.NOT_THE_DIARY} Give the reference of the diary entry that"
+                           " holds the reason, or leave it empty if there is none.")
+                needed.append(("diary", diary_key, "Case diary reference", diary, False))
             if st.button("Save this explanation", key=f"explain_{number}", type="primary"):
-                save(key, "Explanation recorded", [("text", key, "Explanation", text, True),
-                                                   by_whom(name)],
-                     book, book.explain, exhibit.id, flag, text, name, exhibit.seen)
+                save(key, "Explanation recorded", needed,
+                     book, book.explain, exhibit.id, flag, text, name, exhibit.seen, diary)
             form_end(key, "Not recorded")
     st.caption(custodychecks.late_note(exhibit))
+    st.html(exhibitview.notes_html(custodychecks.court_notes(exhibit)) or "<p></p>")
 
 
 def show_details(exhibit, entries):
     """Every entry with its hashes. entries: the custody log by entry number."""
     zone = exhibit.zone
     rows = [{
-        "entry": e.sequence, "event": e.kind + (" at the lab" if e.at_lab else ""),
+        "entry": e.sequence, "event": e.kind + (" at the FSL" if e.at_lab else ""),
         f"time ({zone})": local(e.at, zone).removesuffix(":00"),  # typed to the minute
         "from": safe(e.name_of("giver")), "to": safe(e.name_of("receiver")),
         "carrier": safe(e.name_of("carrier")), "seal": safe(e.seal),
@@ -1127,7 +1134,8 @@ def show_details(exhibit, entries):
         if not any(e in exhibit.explained(f) for f in flags):
             about += "; the record has changed since, and that flag is no longer shown"
         rows.append({**dict.fromkeys(rows[0], ""), "entry": e.sequence, "event": "explanation",
-                     "reason": safe(e.text), "correction": about, "entered by": safe(e.actor),
+                     "reason": safe(e.text) + (f" (case diary reference: {safe(e.diary)})"
+                                               if e.diary else ""), "correction": about, "entered by": safe(e.actor),
                      "entered (UTC)": local(e.entered)})
     for c in exhibit.confirmations:
         about = f"about handover entry {c.handover}" + (
@@ -1137,6 +1145,11 @@ def show_details(exhibit, entries):
                      f"time ({zone})": local(c.at, zone).removesuffix(":00") if c.by else "",
                      "from": safe(c.name), "correction": safe(about), "entered by": safe(c.actor),
                      "entered (UTC)": local(c.entered)})
+    for m in exhibit.marks:
+        rows.append({**dict.fromkeys(rows[0], ""), "entry": m.sequence,
+                     "event": "marked for DNA examination" if m.on else "DNA mark taken back",
+                     "reason": safe(m.why), "entered by": safe(m.actor),
+                     "entered (UTC)": local(m.entered)})
     for row in rows:
         entry = entries[row["entry"]]
         row.update({"file SHA-256": entry.file_hash, "entry SHA-256": entry.entry_hash})
@@ -1204,10 +1217,22 @@ def show_exhibit(book, exhibit, holders, name, entries):
                     save(form, "Correction recorded", needed, book, book.record, exhibit.id,
                          fields, name, exhibit.seen, chosen, why)
             form_end(form, "Not recorded")
+    with st.expander("DNA examination"):
+        st.caption("Nothing is marked by default, not even a blood swab. A marked exhibit is checked"
+                   f" for more than 48 hours from collection to the FSL ({custodychecks.JUDGMENT},"
+                   f" paragraph 44). {custodychecks.NOT_COMPLIANCE}")
+        form = f"mark_{key}_reason"
+        why = typed("Why the mark is taken back *" if exhibit.dna else "Why it is marked *", form)
+        if st.button("Take back the mark" if exhibit.dna else "Mark for DNA examination",
+                     key="exhibit_mark", type="primary"):
+            save(form, "Mark taken back" if exhibit.dna else "Marked for DNA examination",
+                 [("mark", form, "Why", why, True), by_whom(name)], book, book.mark_dna,
+                 exhibit.id, not exhibit.dna, why, name, exhibit.seen)
+        form_end(form, "Not recorded")
     with st.expander("Set a limit"):
         of = st.radio("Limit for", (exhibits.LAB_LIMIT, exhibits.TRANSIT_LIMIT), key="limit_of",
                       format_func={
-                          exhibits.LAB_LIMIT: "Lab: from collection to arrival at the lab",
+                          exhibits.LAB_LIMIT: "Lab: from collection to arrival at the FSL",
                           exhibits.TRANSIT_LIMIT: "Transit: from handover to receipt, when a"
                                                   " carrier is named"}.get)
         st.caption("CaseLens does not suggest a limit. Leave the hours empty to stop checking.")

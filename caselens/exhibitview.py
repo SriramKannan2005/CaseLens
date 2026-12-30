@@ -38,6 +38,9 @@ WHY = {
     checks.ORDER: "These entries cannot all be right as they stand, so the order of events is not"
                   " certain.",
     checks.LATE: "You set this limit for the exhibit, and the record shows a longer time.",
+    checks.DNA_LATE: "Direction 2 in paragraph 44 of 2025 INSC 845 gives 48 hours from collection to"
+                     " the FSL, and says that the reason for a longer time is recorded in the case"
+                     " diary. This is not a check of legal compliance.",
     checks.UNTIMED: "Without a time, gaps and order around this entry cannot be fully checked.",
 }
 TO_DO = {
@@ -53,6 +56,8 @@ TO_DO = {
                   " the event that is missing between them.",
     checks.LATE: "Check both times. If they are right, record why it took longer and how the exhibit"
                  " was stored.",
+    checks.DNA_LATE: "Check both times. If they are right, find the reason in the case diary and"
+                     " record its reference with the explanation.",
     checks.UNTIMED: "Look for another record of the time. If there is one, correct the entry.",
 }
 
@@ -64,7 +69,8 @@ MESSAGES = (
     ("who collected it", "collected_by"), ("the packaging", "packaging"),
     ("the seal number", "seal"), ("from (who had it)", "giver"), ("to (who took it)", "receiver"),
     ("who confirmed it", "by_receiver"), ("time of the confirmation", "at"),
-    ("the carrier", "carrier"), ("the reason", "reason"), ("why this", "why"),
+    ("the carrier", "carrier"), ("the reason", "reason"), ("the case diary", "diary"),
+    ("why it is marked", "mark"), ("why the mark", "mark"), ("why this", "why"),
     ("the limit must", "hours"), ("the explanation", "text"), ("the new name", "replacement"),
     ("the name to retire", "old"), ("the name", "name"), ("your name", "by"),
     ("choose a person or a place", "kind"), ("confirm that", "simulated"))
@@ -157,7 +163,7 @@ def _apart(a, b):
 
 def _event_text(e):
     return {COLLECTED: "Collected", SEALED: "Sealed", HANDED_OVER: f"Handed over to {e.receiver}",
-            RECEIVED: f"Received from {e.giver}" + (" at the lab" if e.at_lab else ""),
+            RECEIVED: f"Received from {e.giver}" + (" at the FSL" if e.at_lab else ""),
             SEAL_CHECKED: "Seal checked", OPENED: "Opened", RESEALED: "Resealed",
             RETURNED: f"Returned to {e.receiver}", DISPOSED: "Disposed of"}[e.kind]
 
@@ -316,6 +322,10 @@ def facts_html(exhibit):
         f"<dt>{name}</dt><dd>{esc(value)}</dd>" for name, value in facts) + "</dl></div>")
 
 
+def notes_html(notes):
+    return "".join(f'<p class="cl-soft">{esc(note)}</p>' for note in notes)
+
+
 def flag_html(exhibit, flag, number):
     given = exhibit.explained(flag)
     entries = ("entry " if len(flag.events) == 1 else "entries ") + ", ".join(map(str, flag.events))
@@ -324,6 +334,10 @@ def flag_html(exhibit, flag, number):
         f"<dd>{esc(e.text)}</dd>" for e in given)
     if given:
         said += ('<dd class="cl-soft">In that person\'s own words, not checked. The flag stays.</dd>')
+    diary = checks.diary(exhibit, flag)
+    if diary is not None:
+        said += (f"<dt>Case diary reference</dt><dd>{esc(diary)}</dd>"
+                 f'<dd class="cl-soft">{checks.NOT_THE_DIARY}</dd>')
     return (f'<div class="cl-flag{"" if given else " cl-open"}">'
             f'<h4>Flag {number}: {esc(flag.kind)}</h4>'
             f'{_mark(not given, "Explanation recorded" if given else "Needs explanation")}'

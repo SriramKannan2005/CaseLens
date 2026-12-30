@@ -6,7 +6,8 @@ import pytest
 
 from caselens import custodychecks as cc
 from caselens.exhibits import (COLLECTED, DISPOSED, HANDED_OVER, KINDS, MISTAKE, OPENED, RECEIVED,
-                               RESEALED, RETURNED, SEAL_CHECKED, SEALED, Event, Exhibit)
+                               RESEALED, RETURNED, SEAL_CHECKED, SEALED, Event, Exhibit,
+                               Mark)
 
 START = datetime(2026, 12, 7, 4, 30, tzinfo=timezone.utc)  # 10:00 in India
 A, B, LAB = "Officer A", "Officer B", "Lab desk"
@@ -270,6 +271,9 @@ def every_flag():
                 yield from cc.check(exhibit(
                     (hours[0], *first, {"carrier": carrier if first[0] == HANDED_OVER else ""}),
                     (hours[1], *second, {"at_lab": True}), limit=0.5, transit=0.5))
+    late = exhibit((49, HANDED_OVER, A, LAB, "S1"), (49, RECEIVED, A, LAB, "S1", {"at_lab": True}))
+    late.marks.append(Mark(9, True, "Asked by the lab", "Asha", START))
+    yield from cc.check(late)
 
 
 def test_every_flag_names_its_events_asks_and_never_blames():

@@ -30,6 +30,7 @@ ADD, CORRECT = EXHIBIT_PREFIX + "ADD", EXHIBIT_PREFIX + "CORRECT"
 EVENT, LIMIT = EXHIBIT_PREFIX + "EVENT", EXHIBIT_PREFIX + "LIMIT"
 HOLDER, EXPLAIN = EXHIBIT_PREFIX + "HOLDER", EXHIBIT_PREFIX + "EXPLAIN"
 RETIRE, CONFIRM = EXHIBIT_PREFIX + "RETIRE", EXHIBIT_PREFIX + "CONFIRM"
+MARK = EXHIBIT_PREFIX + "MARK"
 PERSON, PLACE = "person", "place"
 LAB_LIMIT, TRANSIT_LIMIT = "lab", "transit"
 TYPES = ("phone", "blood swab", "tool mark", "other")
@@ -104,6 +105,17 @@ class Explanation:
     text: str
     actor: str
     entered: datetime
+    diary: str = ""  # case diary reference, for the 48-hour flag only
+
+
+@dataclass(frozen=True)
+class Mark:
+    """That an exhibit is for DNA examination, or that this is taken back."""
+    sequence: int  # its custody log entry
+    on: bool
+    why: str
+    actor: str
+    entered: datetime
 
 
 @dataclass(frozen=True)
@@ -133,12 +145,18 @@ class Exhibit:
     transit_hours: float | None = None  # with a named carrier, from handover to receipt
     explanations: list = field(default_factory=list)
     confirmations: list = field(default_factory=list)  # every one, in the order entered
+    marks: list = field(default_factory=list)  # "for DNA examination", every change of it
     seen: int = 0  # its latest entry, so a change made elsewhere is noticed
 
     def __getattr__(self, name):
         if name in ("number", "type", "description", "place", "packaging", "zone"):
             return self.details[name]
         raise AttributeError(name)
+
+    @property
+    def dna(self):
+        """Marked for DNA examination. Never guessed from its type."""
+        return bool(self.marks) and self.marks[-1].on
 
     def corrected_by(self, event):
         return next((e for e in self.events if e.corrects == event.sequence), None)
@@ -281,7 +299,11 @@ def read_exhibits(entries, folder):
         elif entry.action == EXPLAIN:
             exhibit.explanations.append(Explanation(
                 entry.sequence, record["kind"], tuple(record["events"]), record["flag_text"],
-                record["text"], entry.actor, entry.timestamp))
+                record["text"], entry.actor, entry.timestamp,
+                record.get("diary", "")))  # older files have no case diary reference
+        elif entry.action == MARK:
+            exhibit.marks.append(Mark(entry.sequence, record["on"], record["why"], entry.actor,
+                                      entry.timestamp))
         elif entry.action == CONFIRM:
             exhibit.confirmations.append(Confirmation(
                 entry.sequence, record["handover"], record["by"],
@@ -509,18 +531,34 @@ class Exhibits(CaseRecord):
                 "corrects": before.sequence if before else None,
                 "why": plain(why, "why this is corrected", MAX_TEXT) if before else ""})
 
-    def explain(self, exhibit_id, flag, text, actor, seen):
-        """Record an explanation of a flag. The flag stays."""
-        from caselens.custodychecks import check  # it needs this module first
+    def mark_dna(self, exhibit_id, on, why, actor, seen):
+        """Mark an exhibit for DNA examination, or take that back."""
+        actor = plain(actor, "your name", MAX_NAME)
+        why = plain(why, "why it is marked" if on else "why the mark is taken back", MAX_TEXT)
+        with self._alone():
+            exhibit = self._open(exhibit_id, seen)[1]
+            if exhibit.dna == on:
+                raise ValueError(f"this exhibit is already {'' if on else 'not '}marked")
+            self._keep(MARK, "marks", actor, {"exhibit": exhibit_id, "on": on, "why": why})
+
+    def explain(self, exhibit_id, flag, text, actor, seen, diary=""):
+        """Record an explanation of a flag. The flag stays.
+
+        diary: where the case diary gives the reason. Only the 48-hour flag asks for it.
+        """
+        from caselens.custodychecks import DNA_LATE, check  # it needs this module first
 
         text, actor = plain(text, "the explanation", MAX_TEXT), plain(actor, "your name", MAX_NAME)
+        diary = _optional(diary, "the case diary reference")
+        if diary and flag.kind != DNA_LATE:
+            raise ValueError("the case diary reference is only for the 48-hour flag")
         with self._alone():
             exhibit = self._open(exhibit_id, seen)[1]
             if flag not in check(exhibit):
                 raise ValueError("there is no such flag on this exhibit")
             self._keep(EXPLAIN, "explanations", actor, {
                 "exhibit": exhibit_id, "kind": flag.kind, "events": flag.events,
-                "flag_text": flag.text, "text": text})
+                "flag_text": flag.text, "text": text, "diary": diary})
 
     def set_limit(self, exhibit_id, hours, actor, reason, seen, of=LAB_LIMIT):
         """The longest time to the lab, or in transit, in hours. None: do not check."""

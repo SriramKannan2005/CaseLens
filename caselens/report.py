@@ -383,6 +383,9 @@ def _flag(exhibit, number, flag):
     given = exhibit.explained(flag)
     said = "".join(map(_said, given)) + (
         _p("In that person's own words, not checked. The flag stays.") if given else "")
+    diary = custodychecks.diary(exhibit, flag)
+    if diary is not None:
+        said += _p(f"Case diary reference: {diary}. {custodychecks.NOT_THE_DIARY}")
     return (f'<div class="item"><p>Flag {number}: {_text(flag.kind)}. '
             f'<strong>{"EXPLANATION RECORDED" if given else "NEEDS EXPLANATION"}</strong></p>'
             + _p(flag.text) + _p(f"Question: {flag.ask}")
@@ -410,6 +413,13 @@ def _confirmations(exhibit):
     return _lead(f"{custodychecks.CONFIRMATION}") + _bullets(lines) if lines else ""
 
 
+def _old_marks(exhibit):
+    """Every earlier change of the DNA mark, and the latest one if it took the mark back."""
+    marks = exhibit.marks[:-1] if exhibit.dna else exhibit.marks
+    return [f"Entry {m.sequence}: {'marked' if m.on else 'mark taken back'}, for DNA examination, by"
+            f" {m.actor}, {local(m.entered)} {UTC}: {m.why}" for m in marks]
+
+
 def _exhibit(exhibit):
     def when(event):
         if event.at is None:
@@ -424,13 +434,14 @@ def _exhibit(exhibit):
              _lead("Every custody entry, in the order entered, corrections included:"),
              _table(("entry", "event", "time", "from and to", "seal", "reason", "correction",
                      "entered"),
-                    [(e.sequence, e.kind + (" at the lab" if e.at_lab else ""),
+                    [(e.sequence, e.kind + (" at the FSL" if e.at_lab else ""),
                       "" if e.kind == MISTAKE else when(e), _between(e),
                       "" if e.kind == MISTAKE else e.seal or "not recorded",
                       e.reason, exhibit.standing(e),
                       f"{local(e.entered)} {UTC} by {e.actor}") for e in exhibit.events], HISTORY),
              _confirmations(exhibit),
-             _bullets([custodychecks.late_note(exhibit), *custodychecks.transit_notes(exhibit)])]
+             _bullets([custodychecks.late_note(exhibit), *custodychecks.transit_notes(exhibit),
+                       *custodychecks.court_notes(exhibit), *_old_marks(exhibit)])]
     if flags:
         parts += [_flag(exhibit, n, f) for n, f in enumerate(flags, start=1)]
     else:

@@ -9,6 +9,8 @@ known is taken where it was entered, and no length of time is worked out from it
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from caselens.exhibits import (COLLECTED, DISPOSED, HANDED_OVER, OPENED, RECEIVED, RESEALED,
                                RETURNED, SEAL_CHECKED, SEALED, same_name as _same)
@@ -20,11 +22,19 @@ SEAL = "Seal number missing or different"
 RECEIPT = "Handover and receipt do not match"
 ORDER = "Events out of order"
 LATE = "Late arrival at the lab"
+DNA_LATE = "More than 48 hours from collection to the FSL"
 UNTIMED = "Time not recorded"
-CHECKS = (HOLDER, TRANSIT, SEAL, RECEIPT, ORDER, LATE, UNTIMED)
+CHECKS = (HOLDER, TRANSIT, SEAL, RECEIPT, ORDER, LATE, DNA_LATE, UNTIMED)
 MEANING = ("A flag means that the record is incomplete or does not agree with itself. It does not"
            " say why, and it says nothing about any person.")
 NOT_RECORDED = "not recorded"
+# Kattavellai @ Devakar v State of Tamil Nadu. The only limit that CaseLens brings itself.
+JUDGMENT = "2025 INSC 845"
+JUDGMENT_DAY = datetime(2025, 7, 15, tzinfo=ZoneInfo("Asia/Kolkata"))
+FSL_LIMIT = timedelta(hours=48)
+NOT_COMPLIANCE = ("This looks only at what was recorded. It is not a check of legal compliance.")
+NOT_THE_DIARY = ("A typed explanation here is not the case diary, and CaseLens cannot look in the"
+                 " case diary.")
 CONFIRMATION = ("A receiver confirmation is a typed name and a time. It is not proof of who confirmed,"
                 " and a missing one is not a flag.")
 
@@ -294,11 +304,71 @@ class _Checker:
                       "Why did it take longer than the limit, and how was it stored?")
 
 
+    def dna_late(self):
+        if covered(self.exhibit) and (taken := to_fsl(self.exhibit)) and taken[1] > FSL_LIMIT:
+            self.flag(DNA_LATE, [self.events[0], taken[0]], "This exhibit is marked for DNA"
+                      f" examination, and it reached the FSL {length(taken[1])} after it was"
+                      f" collected. {JUDGMENT}, paragraph 44, direction 2, gives 48 hours.",
+                      "What reason does the case diary give, and what is its reference?")
+
+
+def covered(exhibit):
+    """Whether the court directions are applied. None: the collection time is not known."""
+    at = in_order(exhibit.current())[0].at
+    return exhibit.dna and (None if at is None else at >= JUDGMENT_DAY)
+
+
+def to_fsl(exhibit):
+    """(first arrival at the FSL, time from collection), or None if it cannot be worked out."""
+    events = in_order(exhibit.current())
+    arrival = next((e for e in events if e.at_lab), None)
+    if not (arrival and arrival.at and events[0].at) or arrival.at < events[0].at:
+        return None
+    return arrival, arrival.at - events[0].at
+
+
+def diary(exhibit, flag):
+    """The case diary references given for a 48-hour flag, in words. None for other flags."""
+    if flag.kind != DNA_LATE:
+        return None
+    return "; ".join(e.diary for e in exhibit.explained(flag) if e.diary) or NOT_RECORDED
+
+
+def _fsl_note(exhibit):
+    if not any(e.at_lab for e in exhibit.current()):
+        return "No arrival at the FSL is recorded, so the 48 hours cannot be checked yet."
+    taken = to_fsl(exhibit)
+    if taken is None:
+        return "The 48 hours to the FSL cannot be checked from the recorded times."
+    return f"It reached the FSL {length(taken[1])} after collection, " + (
+        "which is more than 48 hours. See the flag." if taken[1] > FSL_LIMIT
+        else "within 48 hours.")
+
+
+def court_notes(exhibit):
+    """What the checks from court directions did, so that silence is not read as "in order"."""
+    if not exhibit.dna:
+        return ["This exhibit is not marked for DNA examination, so the 48-hour check is not run."
+                ] if exhibit.type == "blood swab" else []
+    mark, applies = exhibit.marks[-1], covered(exhibit)
+    notes = [f"Marked for DNA examination by {mark.actor}, entry {mark.sequence}: {mark.why}"]
+    if applies:
+        notes.append(_fsl_note(exhibit))
+    elif applies is None:
+        notes.append(f"The checks from {JUDGMENT} cannot be checked, because the collection time is"
+                     " not known.")
+    else:
+        notes.append(f"Collected before 15 July 2025, the date of the judgment ({JUDGMENT}) that"
+                     " these checks come from. Its directions are for cases after it, so the checks"
+                     " are not applied and raise no flag.")
+    return [*notes, f"Source: {JUDGMENT}, paragraph 44. {NOT_COMPLIANCE}"]
+
+
 def check(exhibit):
     """Every flag for one exhibit, grouped in the order of CHECKS."""
     checker = _Checker(exhibit)
     for rule in (checker.holder, checker.seals, checker.transit, checker.receipts, checker.order, checker.late,
-                 checker.times):
+                 checker.dna_late, checker.times):
         rule()
     return sorted(checker.flags, key=lambda f: (CHECKS.index(f.kind), f.events))
 

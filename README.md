@@ -432,6 +432,15 @@ with three exhibits: a phone with a complete record, and a blood swab and a tool
   for it. It is a typed name and not proof of who confirmed. Without one, the screen and the report
   say "not recorded". That is not a flag, and a confirmation never clears one or stands in for a
   receipt. The report summary counts the handovers without one, beside the flags.
+- **DNA examination:** you mark an exhibit for it, with a reason. Nothing is marked by default, and an
+  unmarked blood swab says that the check is not run. A marked exhibit is flagged if it reached the
+  FSL (forensic science laboratory) more than 48 hours after collection. Exactly 48 hours is not
+  flagged. This comes from 2025 INSC 845, paragraph 44, direction 2.
+  - The flag asks for the **case diary reference**, which is kept with your explanation. A typed
+    explanation is not the case diary, and CaseLens cannot look in it. The flag stays either way.
+  - A sample collected before 15 July 2025, the date of the judgment, is not flagged, and the screen
+    says why. If a time is not known, it says that this cannot be checked.
+  - Your own lab limit stays a separate check. None of this is a check of legal compliance.
 - **Every entry is in the case's custody log**, with its details in `data/exhibits`, which Git
   ignores. If one of those files is changed or lost, the case's checks fail, so back it up.
 - **Corrections are new entries** that name the one they replace. The history shows both.
@@ -471,12 +480,13 @@ that the record is incomplete or does not agree with itself. It does not say why
 | Seal number missing or different | An event on a sealed exhibit has no seal number or another one, or the exhibit changes hands unsealed |
 | Handover and receipt do not match | A handover has no receipt, a receipt has no handover, or the names differ |
 | Events out of order | A receipt before its handover, anything before collection or after return or disposal, opened when not sealed, sealed again without being opened |
-| Late arrival at the lab | More time from collection to "arrival at the lab" than the limit you set. Without a limit this is not checked, and the screen says so |
+| Late arrival at the lab | More time from collection to "arrival at the FSL" than the limit you set. Without a limit this is not checked, and the screen says so |
+| More than 48 hours from collection to the FSL | Only for an exhibit marked for DNA examination and collected on or after 15 July 2025 |
 | Time not recorded | The time was recorded as not known, so gaps and order around it cannot be fully checked |
 
 Transit with a named carrier is not flagged if the named recipient gives the receipt, the seal
 matches the record, and it is within your transit limit. The screen shows how long each trip took.
-Without a transit limit, the time is shown and not checked. CaseLens never suggests a limit.
+Without a transit limit, the time is shown and not checked. CaseLens never suggests a limit. The 48 hours above are the one exception.
 
 Limits:
 
