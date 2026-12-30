@@ -1256,11 +1256,16 @@ def show_cards(known):
 
 
 def show_exhibits(log, review):
+    st.html(caseview.head_html("exhibits", "exhibits", "Exhibits",
+                               "Who had each exhibit, when, and what the record leaves open."
+                               + made_up(review, "exhibits")))
     if review.problems and not review.empty:
-        st.text("Withheld until the checks pass.")
+        st.html(caseview.withheld_html())
         return
     if review.data_label == OWN_EXPERIMENT:
-        st.text("An own experiment holds only a speed clip, so it has no exhibits.")
+        st.html(caseview.empty_html(
+            "exhibits", "exhibits", "This case has no exhibits.",
+            "An own experiment holds only a speed clip. Go to the speed check."))
         return
     book = exhibits.Exhibits(log)
     known = {e.id: e for e in review.exhibits.exhibits} if review.exhibits else {}
@@ -1270,17 +1275,20 @@ def show_exhibits(log, review):
     if saved:
         place.success(saved)  # fixed words and a number
         st.toast(saved)  # also in view from further down the page
-    st.caption("Simulated exhibits only. Entries are what somebody typed. Nobody's identity is"
-               " checked. Fields marked * are needed.")
+    st.caption("Entries are what somebody typed. Nobody's identity is checked. Fields marked *"
+               " are needed.")
     name = typed("Your name, recorded with each entry *", "exhibit_by")
     if known:
         show_exhibit(book, show_cards(known), holders, name,
                      {e.sequence: e for e in review.custody})
     elif holders:
-        st.write("No exhibits yet. Add the first one here.")
+        st.html(caseview.empty_html("exhibits", "exhibits", "No exhibits yet.",
+                                    "Add the first one in the form below."))
     else:
-        st.write("No exhibits yet. Register who can hold them first, starting with the person who"
-                 " collected the first one.")
+        st.html(caseview.empty_html(
+            "exhibits", "exhibits", "No exhibits yet.",
+            "Register who can hold them first, in the form below. Start with the person who"
+            " collected the first one."))
     if any(h.kind == exhibits.PERSON for h in holders):
         with st.expander("Add an exhibit", expanded=not known):
             key = f"add_{len(known)}"

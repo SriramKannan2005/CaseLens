@@ -72,7 +72,7 @@ STYLE = """
 .cl-card, .cl-chain, .cl-flag, .cl-facts { color: #16252C; line-height: 1.45; }
 .cl-card { display: grid; grid-template-columns: 2.75rem 1fr; gap: .1rem .75rem; min-height: 9.5rem;
   align-content: start; }
-.cl-icon { width: 2.75rem; height: 2.75rem; grid-row: 1 / span 2; background: #1F5A6B; }
+.cl-icon { width: 2.75rem; height: 2.75rem; grid-row: 1 / span 2; background: #0F766E; }
 .cl-number { font-family: Bahnschrift, 'DIN Alternate', 'Segoe UI', sans-serif; font-size: 1.35rem;
   font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .cl-soft { color: #44575F; font-size: .9rem; overflow-wrap: anywhere; }
@@ -86,26 +86,26 @@ STYLE = """
 .cl-chain { list-style: none; }
 .cl-chain li { position: relative; margin: 0; padding: 0 0 .9rem 2.5rem; overflow-wrap: anywhere; }
 .cl-chain li::before { content: ""; position: absolute; left: .8rem; top: 0; bottom: 0;
-  border-left: 4px solid #1F5A6B; }
+  border-left: 4px solid #0F766E; }
 .cl-chain li::after { content: ""; position: absolute; left: .45rem; top: .45rem; width: 1rem;
-  height: 4px; background: #1F5A6B; }
+  height: 4px; background: #0F766E; }
 .cl-chain .cl-holder { padding-top: .1rem; padding-bottom: .55rem; }
 .cl-chain .cl-holder::after { left: .2rem; top: .15rem; width: 1.45rem; height: 1.45rem;
-  border-radius: 50%; box-sizing: border-box; border: 4px solid #1F5A6B; background: #FFFFFF; }
+  border-radius: 50%; box-sizing: border-box; border: 4px solid #0F766E; background: #FFFFFF; }
 .cl-chain .cl-holder:first-child::before { top: .5rem; }
-.cl-chain .cl-carry::before { border-left: 8px double #1F5A6B; left: .67rem; }
+.cl-chain .cl-carry::before { border-left: 8px double #0F766E; left: .67rem; }
 .cl-chain .cl-carry::after { display: none; }
 .cl-chain .cl-now { padding-bottom: 0; }
 .cl-chain .cl-now::before { bottom: auto; height: .6rem; }
 .cl-chain .cl-now::after { left: .2rem; top: .2rem; width: 1.45rem; height: 1.45rem;
-  background: #1F5A6B; border-radius: 50%; }
+  background: #0F766E; border-radius: 50%; }
 .cl-chain .cl-break { padding-top: .35rem; padding-bottom: 1.25rem; }
 .cl-chain .cl-break::before, .cl-chain .cl-loose::before { border-left: 4px dotted #8FA3AB; }
 .cl-chain .cl-break::after, .cl-chain .cl-loose::after { display: none; }
 .cl-box { display: block; border: 2px dashed #8FA3AB; padding: .5rem .75rem; }
 .cl-box.cl-open { border-color: #B45F06; background: #FFF1D6; color: #7A3E00; }
 .cl-box strong { font-size: 1.1rem; }
-.cl-seal { display: inline-block; border: 1px solid #1F5A6B; border-radius: 3px 10px 10px 3px;
+.cl-seal { display: inline-block; border: 1px solid #0F766E; border-radius: 3px 10px 10px 3px;
   padding: 0 .65rem 0 .45rem; font-size: .9rem; margin-left: .35rem; }
 .cl-none { border-style: dashed; border-color: #8FA3AB; }
 .cl-flag { border-left: 6px solid #8FA3AB; padding: .1rem 0 .1rem .9rem; }
