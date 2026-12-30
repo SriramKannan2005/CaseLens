@@ -3,7 +3,7 @@ import uuid
 import pytest
 import testdb
 
-from caselens import lab
+from caselens import filechecks, lab
 from caselens.config import load_settings
 from caselens.db import connect
 
@@ -12,6 +12,7 @@ from caselens.db import connect
 def labs(tmp_path, monkeypatch):
     """No test touches the real lab files."""
     monkeypatch.setattr(lab, "LABS", tmp_path / "lab")
+    monkeypatch.setattr(filechecks, "FILES", tmp_path / "files")
 
 
 @pytest.fixture(scope="session")

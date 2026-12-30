@@ -83,7 +83,7 @@ MESSAGES = (
     ("who collected it", "collected_by"), ("the packaging", "packaging"),
     ("the seal number", "seal"), ("from (who had it)", "giver"), ("to (who took it)", "receiver"),
     ("who confirmed it", "by_receiver"), ("time of the confirmation", "at"),
-    ("the carrier", "carrier"), ("the reason", "reason"), ("the case diary", "diary"),
+    ("the carrier", "carrier"), ("the reason", "reason"), ("why it is taken", "why"), ("the case diary", "diary"),
     ("the court permission", "permission"),
     ("why it is marked", "mark"), ("why the mark", "mark"), ("why this", "why"),
     ("the limit must", "hours"), ("the explanation", "text"), ("the new name", "replacement"),

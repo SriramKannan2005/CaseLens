@@ -193,7 +193,9 @@ def look(conn, log_conn, case_id):
     parts = [label] + [text for text in (
         f"{len(review.events)} events" if review.events else "",
         f"{len(held)} exhibit{'' if len(held) == 1 else 's'}" if held else "",
-        "scene record" if review.scene else "", "lab record" if review.lab else "") if text]
+        "scene record" if review.scene else "", "lab record" if review.lab else "",
+        f"{len(review.added.files)} added file{'' if len(review.added.files) == 1 else 's'}"
+        if review.added else "") if text]
     kind = "case" if review.imported else "exhibits" if held else "scene" if review.scene else "case"
     waiting = cases.flags_waiting(review)
     if waiting or cases.diary_missing(review):

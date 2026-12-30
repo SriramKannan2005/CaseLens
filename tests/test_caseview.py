@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from caselens import caseview, exhibitview, scene
-from caselens.caseview import (ATTENTION, CONFLICTS, CUSTODY, DONE, EVIDENCE, EXHIBITS, LAB,
+from caselens.caseview import (ADDED, ATTENTION, CONFLICTS, CUSTODY, DONE, EVIDENCE, EXHIBITS, LAB,
                                NOT_STARTED, REPORT, SCENE, SPEED, STEPS, TIMELINE, UNUSED,
                                WAITING, WITHHELD, next_step, steps)
 from caselens.clock import Event
@@ -41,8 +41,8 @@ def test_a_new_case_has_nothing_started_and_nothing_done():
     made = review(events=[], files=[], imported=False, custody=[], case=None)
     found = states(made)
     assert {n for n, s in found.items() if s == NOT_STARTED} == {SCENE, EXHIBITS, EVIDENCE}
-    assert {s for n, s in found.items() if n not in (SCENE, EXHIBITS, EVIDENCE, LAB)} == {WAITING}
-    assert found[LAB] == UNUSED  # many cases have no lab work, so it is not open
+    assert {s for n, s in found.items() if n not in (SCENE, EXHIBITS, EVIDENCE, LAB, ADDED)} == {WAITING}
+    assert found[LAB] == found[ADDED] == UNUSED  # many cases have no lab work, so it is not open
     # A step that waits for another one is never the next step.
     assert next_step(steps(made), EVIDENCE).name == SCENE
 
@@ -76,7 +76,7 @@ def test_a_report_is_done_only_while_nothing_was_recorded_after_it():
 def test_an_own_experiment_uses_only_some_steps():
     made = review(data_label=OWN_EXPERIMENT, events=[], findings=[])
     found = states(made)
-    assert {n for n, s in found.items() if s == UNUSED} == {SCENE, EXHIBITS, LAB, TIMELINE,
+    assert {n for n, s in found.items() if s == UNUSED} == {SCENE, EXHIBITS, LAB, ADDED, TIMELINE,
                                                                 CONFLICTS}
     assert next_step(steps(made), "Overview").name == SPEED
 
@@ -118,7 +118,7 @@ def test_the_case_page_names_the_case_its_data_and_its_state(home):  # noqa: F81
     assert labels(home)["close_case"] == "Back to home"
     found = labels(home)
     assert [found[f"go_{n}"].split(" :small")[0] for n in range(len(STEPS))] == list(STEPS)
-    assert "9 flags to explain" in found["go_1"] and "7 files match" in found["go_3"]
+    assert "9 flags to explain" in found[f"go_{STEPS.index(EXHIBITS)}"] and "7 files match" in found[f"go_{STEPS.index(EVIDENCE)}"]
 
 
 def test_next_step_opens_the_step_it_names(home):  # noqa: F811
@@ -126,7 +126,7 @@ def test_next_step_opens_the_step_it_names(home):  # noqa: F811
     assert "Scene" in labels(home)["next_step"]
     press(home, "next_step")
     assert home.session_state["step"] == SCENE and EXHIBITS in labels(home)["next_step"]
-    press(home, "go_8")
+    press(home, f"go_{STEPS.index(CUSTODY)}")
     assert home.session_state["step"] == CUSTODY
     press(home, "close_case")
     assert home.warning[0].value.startswith("NO CASE OPEN")
@@ -257,7 +257,7 @@ def test_the_speed_result_is_a_card_with_help_only_after_it_is_recorded(home):  
     before = drawn(home).count(HEADING)
     press(home, "check_speed")  # both frames at 0
     assert drawn(home).count(HEADING) == before + 1
-    assert "Checked" in labels(home)["go_6"]  # the step bar is up to date
+    assert "Checked" in labels(home)[f"go_{STEPS.index(SPEED)}"]  # the step bar is up to date
 
 
 def test_the_speed_check_is_withheld_after_a_failed_check(home):  # noqa: F811

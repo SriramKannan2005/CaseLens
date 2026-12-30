@@ -25,9 +25,10 @@ from caselens.suggest import HEADING
 
 OVERVIEW, SCENE, EXHIBITS, EVIDENCE = "Overview", "Scene", "Exhibits", "Evidence"
 LAB = "Lab"
+ADDED = "File checks"
 TIMELINE, CONFLICTS, SPEED = "Timeline", "Conflicts", "Speed check"
 REPORT, CUSTODY = "Report", "Custody log"
-STEPS = (SCENE, EXHIBITS, LAB, EVIDENCE, TIMELINE, CONFLICTS, SPEED, REPORT, CUSTODY)
+STEPS = (SCENE, EXHIBITS, LAB, ADDED, EVIDENCE, TIMELINE, CONFLICTS, SPEED, REPORT, CUSTODY)
 
 # A step's state. "explain" is the only amber one: a flag without an explanation.
 DONE, ATTENTION, EXPLAIN, NOT_STARTED = "done", "attention", "explain", "not_started"
@@ -244,6 +245,9 @@ def steps(review):
         if review.imported:
             put(TIMELINE, DONE, _count(len(review.events), "event"))
             put(CONFLICTS, *((ATTENTION, f"{look} to look at") if look else (DONE, "None found")))
+    put(ADDED, UNUSED, "Not used")
+    if review.added:
+        put(ADDED, DONE, _count(len(review.added.files), "file"))
     put(EVIDENCE, *((DONE, f"{_count(len(review.files), 'file')} match" + (
         "es" if len(review.files) == 1 else "")) if review.imported else (NOT_STARTED, "Not imported")))
     claim = review.case is not None and review.case.speed_check is not None
@@ -501,6 +505,9 @@ WORDS = {"INGEST": "Evidence file recorded", "IMPORT_COMPLETE": "Import finished
          "LAB_CANDIDATES": "Candidate list typed", "LAB_SHOWN": "Reference or candidate shown",
          "LAB_COMPARISON": "Outcome of an examiner recorded",
          "LETTER": "Draft forwarding letter built",
+         "FILE_KEPT": "File or frame kept", "FILE_ADD": "File added for analysis",
+         "FILE_CHECK": "File check recorded", "FILE_BOOKMARK": "Bookmark on a video recorded",
+         "FILE_UNMARK": "Bookmark taken back", "FILE_FRAME": "Frame extracted from a video",
          "SCENE_LIST": "Scene checklist recorded", "SCENE_MARK": "Scene item marked",
          "SCENE_PHOTO": "Staged photo recorded", "SCENE_PHOTO_WITHDRAW": "Staged photo withdrawn",
          "KB_APPROVE": "Document approved", "KB_ANSWER": "Answer recorded",

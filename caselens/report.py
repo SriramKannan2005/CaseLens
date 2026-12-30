@@ -260,6 +260,9 @@ def _summary(review, speeds, problems):
         rows.append(("Lab record", _count(len(review.lab.entries), "entry", "entries"),
                      f"Results released: {_released(review)}. Only results and notes that were"
                      " released are shown, under Lab workflow. Identity is not verified."))
+    if review.added:
+        rows.append(("Added files", _count(len(review.added.files), "file", "files"),
+                     "What the file checks read is shown on the screen only. It is not in this report."))
     if review.imported:
         rows.append(("Speed results", f"{len(speeds)} recorded" if review.case.speed_check
                      else "No claim", "; ".join(entry.action for entry, _ in speeds)))

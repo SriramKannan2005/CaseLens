@@ -21,6 +21,8 @@ COMPLETE = "IMPORT_COMPLETE"
 SCENE_PREFIX = "SCENE_"  # the actions of a scene record
 EXHIBIT_PREFIX = "EXHIBIT_"  # the actions of exhibits and their events
 LAB_PREFIX = "LAB_"  # the actions of the lab workflow
+FILE_PREFIX = "FILE_"  # the actions of files added for analysis
+ADD, ADD_OWN = FILE_PREFIX + "ADD", FILE_PREFIX + "ADD OWN EXPERIMENT"
 EVENT_COLUMNS = ("source_file", "source_line", "module", "description", "subject",
                  "location", "start_time", "end_time", "time_kind")
 
@@ -100,8 +102,11 @@ def _import(conn, log, case_dir, actor):
             _log_failure(log, actor, "IMPORT_FAILED", name, contents.get(name))
         raise
 
-    if case.data_label != SIMULATED and any(
-            e.action.startswith((SCENE_PREFIX, EXHIBIT_PREFIX, LAB_PREFIX)) for e in log.entries()):
+    if case.data_label == SIMULATED and any(e.action == ADD_OWN for e in log.entries()):
+        raise ValueError(f"case {case_id} holds an own experiment clip, so a simulated case cannot be"
+                         " imported into it; use a new case id")
+    if case.data_label != SIMULATED and any(e.action == ADD or e.action.startswith(
+            (SCENE_PREFIX, EXHIBIT_PREFIX, LAB_PREFIX)) for e in log.entries()):
         raise ValueError(f"case {case_id} holds a simulated scene, exhibits or lab record, so only a"
                          " simulated case can be imported into it; use a new case id")
 

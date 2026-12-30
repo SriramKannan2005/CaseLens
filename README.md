@@ -554,9 +554,28 @@ examination, review and release of results.
   version and the control, without its results. A released result with no form says "No examination form
   was used", here and on the screen.
 
+### File checks: videos
+
+**File checks** holds files that are added for analysis. For now these are videos: MP4, MOV or AVI, up to
+100 MB, 4096 x 2304 and 9000 frames. The exact bytes are kept under `data/files`, their hash goes in the
+custody log, and they are checked again every time the case is shown.
+
+- You say what the file is: made up and simulated, or your own clip with no people, number plates,
+  documents or screens. One case holds one kind only. A case with only your own clip is labelled
+  OWN EXPERIMENT DATA and takes no exhibits, scene or lab entries.
+- **Read the facts of this video** shows what the file says about itself (times, codec, size, frame
+  count, tracks, writing software), frames that are exactly the same as an earlier one, and gaps or jumps
+  in the time stored with each frame. AVI has no such times, so there it says "cannot be checked". Each
+  run is an entry in the custody log.
+- You can look at one frame, bookmark it with a note, and extract it as a PNG with its own hash.
+- **Limits.** A still scene has repeated frames too, a copy that was encoded again may hide them, and a
+  phone's uneven rate gives gaps. What a file says about itself can be wrong or changed. None of this is a
+  flag, a score or a finding, and none of it is in the report. It was tested on generated videos only.
+- A location inside a file is not read or shown, but it stays inside the kept original.
+
 ### Backing up the files
 
-`data/exhibits`, `data/scenes` and `data/lab` are not in Git, and a case fails its checks if a file there is lost.
+`data/exhibits`, `data/scenes`, `data/lab` and `data/files` are not in Git, and a case fails its checks if a file there is lost.
 Choose a folder outside the project, best on another drive:
 
 ```powershell
@@ -800,7 +819,7 @@ and what they do and do not show.
 
 Paused: similar simulated past cases.
 
-Planned, not built: image checks through a separate copy of ForensiX, a video module, and their
+Planned, not built: image checks through ForensiX, and their
 results in the report.
 
 LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic

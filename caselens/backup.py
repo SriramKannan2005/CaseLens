@@ -1,9 +1,9 @@
-"""Back up the exhibit, scene and lab files, and check a backup.
+"""Back up the exhibit, scene and lab files and the added files, and check a backup.
 
     python -m caselens.backup make E:/caselens-backups
     python -m caselens.backup check E:/caselens-backups/caselens-backup-20261230T101500Z
 
-The files in data/exhibits, data/scenes and data/lab are named in the custody log, and a case
+The files in data/exhibits, data/scenes, data/lab and data/files are named in the custody log, and a case
 fails its checks if one is lost. Nothing here changes or removes any of them. A
 backup is always a new folder. The check only reads.
 """
@@ -19,24 +19,26 @@ from pathlib import Path
 
 import mysql.connector
 
-from caselens import exhibits, lab, scene
+from caselens import exhibits, filechecks, lab, scene
 from caselens.config import ConfigError, load_settings
 from caselens.custody import CustodyLog
 from caselens.db import connect
 from caselens.evidence import read_unloaded
-from caselens.importer import ANCHOR_DIR, EXHIBIT_PREFIX, LAB_PREFIX, SCENE_PREFIX
+from caselens.importer import ANCHOR_DIR, EXHIBIT_PREFIX, FILE_PREFIX, LAB_PREFIX, SCENE_PREFIX
 from caselens.parse import safe
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = "backup.json"  # every file with its SHA-256, written last
 UNFINISHED = "-UNFINISHED"
-PREFIXES = {EXHIBIT_PREFIX: "exhibits", SCENE_PREFIX: "scenes", LAB_PREFIX: "lab"}
-HOLDS = ("It holds data/exhibits, data/scenes and data/lab only. It does not hold the database, data/anchors"
-         " or the folders that cases were imported from. A case needs those too.")
+PREFIXES = {EXHIBIT_PREFIX: "exhibits", SCENE_PREFIX: "scenes", LAB_PREFIX: "lab",
+            FILE_PREFIX: "files"}
+HOLDS = ("It holds data/exhibits, data/scenes, data/lab and data/files only. It does not hold the database,"
+         " data/anchors or the folders that cases were imported from. A case needs those too.")
 
 
 def _folders():
-    return {"exhibits": exhibits.EXHIBITS, "scenes": scene.SCENES, "lab": lab.LABS}
+    return {"exhibits": exhibits.EXHIBITS, "scenes": scene.SCENES, "lab": lab.LABS,
+            "files": filechecks.FILES}
 
 
 @dataclass

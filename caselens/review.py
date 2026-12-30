@@ -14,20 +14,20 @@ from datetime import timezone
 
 from caselens.clock import Event, estimate_offsets, to_events
 from caselens.config import load_settings
-from caselens import exhibits, lab, scene
+from caselens import exhibits, filechecks, lab, scene
 from caselens.contradictions import NONE, compare, format_finding
 from caselens.custody import CustodyLog, ImportInProgress, TamperError, interruption
 from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
 from caselens.importer import (ANCHOR_DIR, COMPLETE, EVENT_COLUMNS, EXHIBIT_PREFIX,
-                               LAB_PREFIX, SCENE_PREFIX)
+                               FILE_PREFIX, LAB_PREFIX, SCENE_PREFIX)
 from caselens.localtime import UTC
 from caselens.parse import (CASE_FILE, OWN_EXPERIMENT, SIMULATED, CaseError, parse_case,
                             safe)
 
 NO_EVIDENCE = "no evidence imported"
 NOT_VERIFIED = "DATA TYPE NOT VERIFIED"
-ENTERED_HERE = (SCENE_PREFIX, EXHIBIT_PREFIX, LAB_PREFIX)  # records typed into CaseLens itself
+ENTERED_HERE = (SCENE_PREFIX, EXHIBIT_PREFIX, LAB_PREFIX, FILE_PREFIX)  # records typed into CaseLens itself
 LEGACY = ("these events were imported before time kinds were recorded and cannot be"
           " checked against the files; import the case again under a new case id")
 
@@ -47,6 +47,7 @@ class Review:
     scene: object = None  # the scene record, if one was started
     exhibits: object = None  # the exhibits, if any were added
     lab: object = None  # the lab workflow, if anything was entered
+    added: object = None  # the files added for analysis, if any
 
     @property
     def empty(self):
@@ -57,7 +58,8 @@ class Review:
     @property
     def entered_here(self):
         """The records that were typed into CaseLens itself."""
-        return [r for r in (self.scene, self.exhibits, self.lab) if r is not None]
+        return [r for r in (self.scene, self.exhibits, self.lab, self.added)
+                if r is not None]
 
     @property
     def zone(self):
@@ -114,10 +116,13 @@ def load_review(conn, log, case_dir):
         review.exhibits = exhibits.read_exhibits(review.custody,
                                                  exhibits.EXHIBITS / log.case_id)
         review.lab = lab.read_lab(review.custody, lab.LABS / log.case_id)
+        review.added = filechecks.read_state(review.custody, filechecks.FILES / log.case_id)
         for record in review.entered_here:
             review.problems += record.problems
-            if not any(e.action == INGEST and e.file_path == CASE_FILE for e in review.custody):
-                review.data_label = SIMULATED  # nothing else can be entered here
+        if review.entered_here and not any(
+                e.action == INGEST and e.file_path == CASE_FILE for e in review.custody):
+            # Only an own clip is not simulated, and it is the only thing in its case.
+            review.data_label = (review.added.origin if review.added else None) or SIMULATED
     review.events = stored_events(conn, log.case_id)
     finished = any(e.action == COMPLETE for e in review.custody)
     review.imported = finished or bool(review.events)

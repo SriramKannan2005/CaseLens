@@ -18,14 +18,14 @@ def _numbers(*values):
     return struct.pack(f">{len(values)}I", *values)
 
 
-def mov_bytes(times_ms, width=16, height=8):
-    """Uncompressed QuickTime video. Frame n is a flat grey of brightness n."""
+def mov_bytes(times_ms, width=16, height=8, shades=None):
+    """Uncompressed QuickTime video. Frame n is a flat grey of brightness n, or shades[n]."""
     count, size = len(times_ms), width * height * 3
     gaps = [b - a for a, b in zip(times_ms, times_ms[1:])] + [33]
     total = sum(gaps)
     matrix = _numbers(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
     kind = _atom(b"ftyp", b"qt  ", _numbers(0), b"qt  ")
-    pixels = b"".join(bytes([n]) * size for n in range(count))
+    pixels = b"".join(bytes([n]) * size for n in shades or range(count))
     entry = _atom(b"raw ", bytes(6), struct.pack(">H", 1), bytes(16),
                   struct.pack(">HH", width, height), _numbers(72 << 16, 72 << 16, 0),
                   struct.pack(">H", 1), bytes(32), struct.pack(">Hh", 24, -1))

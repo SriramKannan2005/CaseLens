@@ -14,7 +14,8 @@ import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
 from caselens import (answers, cases, caseview, compare, config, custodychecks, exhibitdemo, exhibits,
-                      exhibitview, forms, homeview, importer, knowledge, lab, labview, letter, ollama, scene)
+                      exhibitview, filechecks, filesview, forms, homeview, importer, knowledge, lab, labview, letter,
+                      ollama, scene, video, videofacts)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -22,7 +23,7 @@ from caselens.custody import CustodyLog, TamperError, interruption
 from caselens.db import connect
 from caselens.evidence import read_evidence
 from caselens.localtime import UTC, local
-from caselens.parse import OWN_EXPERIMENT, CaseError, safe
+from caselens.parse import OWN_EXPERIMENT, SIMULATED, CaseError, safe
 from caselens.report import HASH_COVERS, build_report, file_name
 from caselens.review import NO_EVIDENCE, NOT_VERIFIED, load_review
 from caselens.speed import (MARK_ERROR_FRAMES, OWN_MARK_ERROR_FRAMES, action_text,
@@ -998,6 +999,11 @@ def pick(label, options, key, start=None):
                                     key=key) or "")
 
 
+def choose(label, names, key, start=0):
+    """One of {value: name}. Nothing is chosen at first if start is None."""
+    return beside(key, st.selectbox(label, list(names), start, key=key, format_func=names.get))
+
+
 def pick_holder(label, holders, key, start=None, kinds=(exhibits.PERSON, exhibits.PLACE)):
     """A registered name, or "". An older typed name that is not registered is not offered."""
     names = [h.name for h in holders if h.kind in kinds]
@@ -1715,6 +1721,140 @@ def compare_fields(kind, key, state, known, holders, old=None):
     return data, needed
 
 
+def add_file_form(files, review, name):
+    """The form that adds one file. New keys after each one, so nothing is carried over."""
+    key = f"file_{len(review.added.files) if review.added else 0}"
+    held = {e.id: e for e in review.exhibits.exhibits} if review.exhibits else {}
+    endings = [e for kind in filechecks.KINDS.values() for e in kind.endings]
+    largest = max(k.limit for k in filechecks.KINDS.values()) // 1_000_000
+    upload = st.file_uploader(filesview.ACCEPTED, endings, key=f"{key}_upload", max_upload_size=largest)
+    st.caption(filechecks.LOCATION)
+    # What the case holds already decides the kind. Only an empty case leaves a choice.
+    holds = (review.added.origin if review.added else None) or (
+        review.data_label if review.imported or review.entered_here else None)
+    origins = {SIMULATED: filechecks.MADE_UP, OWN_EXPERIMENT: filechecks.CLIP_RULE}
+    origin = holds or st.radio("What is this file?", list(origins), index=None, key=f"{key}_origin",
+                               format_func=lambda o: filesview.ORIGINS[o])
+    confirmed = ticked(origins[origin], f"{key}_confirmed_{origin}") if origin else False
+    exhibit = choose("It belongs to exhibit", {None: "none recorded", **{
+        n: safe(e.number) for n, e in held.items()}}, f"{key}_exhibit") if held else None
+    note = typed("Note", f"{key}_note")
+    if st.button("Add this file", key="file_add", type="primary"):
+        needed = [("file", f"{key}_upload", "The file", bool(upload), True),
+                  ("simulated", f"{key}_confirmed_{origin}", "What this file is", confirmed, True),
+                  ("by", "file_by", "Your name", name, True)]
+        save(key, "File added", needed, files, lambda: files.add(
+            review, upload.getvalue(), upload.name, origin, confirmed, name, exhibit, note),
+            note="file_saved")
+    form_end(key, "Not added")
+
+
+def show_frame(files, review, file, name):
+    """Look at one frame, bookmark it, or take it out as a file of its own."""
+    st.subheader("Look at a frame")
+    last = file.latest(filechecks.FACTS).data["result"]["decoded"] - 1
+    number = st.number_input(f"Frame, 0 to {last}", 0, last, 0, key=f"frame_{file.id}")
+    shown = st.session_state.get("frame")
+    if st.button("Show this frame", key="frame_show"):
+        try:
+            with st.spinner("Decoding the video up to this frame"):
+                shown = (file.sha256, number, video.read_some(files.data(file), [number])[number])
+            st.session_state["frame"] = shown
+        except (ValueError, OSError) as error:
+            st.error("The frame could not be read.")
+            st.text(safe(error))
+            return
+    if not shown or shown[:2] != (file.sha256, number):
+        st.caption("The video is decoded from its start, so that the number is exact.")
+        return
+    st.image(shown[2], channels="BGR", caption=filesview.frame_name(file, number))
+    key = f"mark_{file.id}_{len(file.bookmarks)}_{number}"
+    note = typed("Note for a bookmark on this frame", f"{key}_note")
+    keep_mark, extract = st.columns(2)
+    if keep_mark.button("Bookmark this frame", key="frame_mark"):
+        save("frame", "Bookmark recorded", [("the note", f"{key}_note", "Note", note, True),
+                                            ("by", "file_by", "Your name", name, True)],
+             files, lambda: files.bookmark(review, file.id, number, note, name), note="file_saved")
+    if extract.button("Extract this frame", key="frame_extract",
+                      help="Saves it as PNG without loss, with an entry in the custody log"):
+        save("frame", "Frame extracted", [("by", "file_by", "Your name", name, True)], files,
+             lambda: files.add_frame(review, file.id, number, shown[2], name), note="file_saved")
+    form_end("frame", "Not recorded")
+
+
+def show_marks(files, review, file, name):
+    """The bookmarks and extracted frames of a video."""
+    if file.bookmarks:
+        st.subheader("Bookmarks")
+        st.html(filesview.bookmarks_html(file))
+        standing = {b.sequence: b for b in file.standing}
+        if standing:
+            with st.expander("Take a bookmark back"):
+                key = f"unmark_{file.id}_{len(file.unmarked)}"
+                which = choose("Bookmark", {n: f"Frame {b.data['frame']}: {safe(b.data['note'])}"
+                                          for n, b in standing.items()}, f"{key}_which", None)
+                why = typed("Why it is taken back *", f"{key}_why")
+                if st.button("Take it back", key="unmark"):
+                    save(key, "Bookmark taken back", [
+                        ("bookmark", f"{key}_which", "Bookmark", which or "", True),
+                        ("why", f"{key}_why", "Why it is taken back", why, True),
+                        ("by", "file_by", "Your name", name, True)], files,
+                        lambda: files.take_back(review, file.id, which, why, name), note="file_saved")
+                form_end(key, "Not recorded")
+    if file.frames:
+        st.subheader("Extracted frames")
+        st.html(filesview.frames_html(file))
+
+
+def show_video(files, review, file, name):
+    latest = file.latest(filechecks.FACTS)
+    if st.button("Read the facts again" if latest else "Read the facts of this video",
+                 key="video_facts", type="secondary" if latest else "primary"):
+        try:
+            with st.spinner("Decoding every frame of the video"):
+                facts = videofacts.examine(files.data(file))
+        except (ValueError, OSError) as error:
+            st.error("The video could not be read.")
+            st.text(safe(error))
+        else:
+            save("video", "Facts recorded", [("by", "file_by", "Your name", name, True)], files,
+                 lambda: files.record_check(review, file.id, filechecks.FACTS, facts, name),
+                 note="file_saved")
+    form_end("video", "Not recorded")
+    if latest is None:
+        st.caption("The facts are read from the file and recorded in the custody log.")
+        return
+    st.html(filesview.facts_html(latest))
+    show_frame(files, review, file, name)
+    show_marks(files, review, file, name)
+
+
+def show_added(log, review):
+    st.html(caseview.head_html("exhibits", "file", "File checks",
+                               "Files added for analysis, and what can be read from them. Every step"
+                               " is recorded in the custody log."))
+    if review.problems and not review.empty:
+        st.html(caseview.withheld_html())
+        return
+    files = filechecks.Files(log)
+    saved = st.session_state.pop("file_saved", None)
+    if saved:
+        st.success(saved)
+    st.caption(filesview.LIMITS)
+    name = typed("Your name, recorded with each entry *", "file_by")
+    held = {f.id: f for f in review.added.files} if review.added else {}
+    if held:
+        chosen = choose("File", {n: safe(f.name) for n, f in held.items()}, f"file_open_{len(held)}",
+                        len(held) - 1)
+        st.html(filesview.card_html(held[chosen], review))
+        show_video(files, review, held[chosen], name)
+    else:
+        st.html(caseview.empty_html("exhibits", "file", "No files added yet.",
+                                    "Add a video in the form below. The original is never changed."))
+    with st.expander("Add a file", expanded=not held):
+        add_file_form(files, review, name)
+
+
 def show_comparisons(log, review, known, holders, name):
     state, seen = review.lab, review.lab.seen if review.lab else 0
     st.subheader("Comparison register")
@@ -2153,6 +2293,8 @@ def show_case(conn, log, case_dir, review):
         show_exhibits(log, review)
     with tabs[caseview.LAB]:
         show_lab(conn, log, case_dir, review)
+    with tabs[caseview.ADDED]:
+        show_added(log, review)
     with tabs[caseview.EVIDENCE]:
         show_evidence(conn, log, review)
     with tabs[caseview.TIMELINE]:
