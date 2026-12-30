@@ -1,6 +1,6 @@
 """How the added files are drawn. Every typed text and every text from a file is escaped."""
 
-from caselens import documentchecks, imagechecks
+from caselens import documentchecks, imagechecks, videoscores
 from caselens.caseview import esc, facts_html as pairs_html, item_html
 from caselens.filechecks import FACTS
 from caselens.localtime import UTC, local
@@ -79,6 +79,18 @@ def image_html(check):
             + "<h3>What the file says about itself</h3>"
             + pairs_html(imagechecks.metadata(result), "exhibits") + _small(imagechecks.STORED)
             + _small(f"Model SHA-256 {result['model_sha256']}. ForensiX commit {result['forensix']}."
+                     f" {_by(check)}."))
+
+
+def frame_scores_html(check):
+    """The recorded frame scores, marked experimental before any number, and with no total."""
+    result = check.data["result"]
+    rows = [(f"Frame {frame}, {at(seconds)}", *rest)
+            for frame, seconds, *rest in videoscores.rows(result)]
+    return (f"<h3>{esc(videoscores.LABEL)}</h3>" + _small(videoscores.MEANING)
+            + _table(("Frame", "Score", "Strict setting", "Loose setting"), rows)
+            + _small(videoscores.SETTINGS, videoscores.SAMPLED.format(videoscores.FRAMES),
+                     f"Model SHA-256 {result['model_sha256']}. ForensiX commit {result['forensix']}."
                      f" {_by(check)}."))
 
 

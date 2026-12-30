@@ -35,12 +35,13 @@ FOLDERS = {KEPT: "kept", ADD: "added", ADD_OWN: "added", CHECK: "checks", BOOKMA
 
 VIDEO, IMAGE, DOCUMENT = "video", "image", "document"
 FACTS, SCORES, INDICATORS = "video facts", "image scores", "document indicators"
+FRAME_SCORES = "video frame scores, experimental"
 # own: whether it may be the owner's own clip. exhibit: whether it must belong to one
 Kind = namedtuple("Kind", "endings limit own exhibit", defaults=(False,))
 KINDS = {VIDEO: Kind(("mp4", "m4v", "mov", "avi"), 100_000_000, True),
          IMAGE: Kind(("jpg", "jpeg", "png"), 25_000_000, False, True),
          DOCUMENT: Kind(("pdf", "docx", "xlsx", "pptx", "doc", "xls", "ppt"), 25_000_000, False)}
-CHECKS = {FACTS: VIDEO, SCORES: IMAGE, INDICATORS: DOCUMENT}  # which kind of file each check is for
+CHECKS = {FACTS: VIDEO, SCORES: IMAGE, INDICATORS: DOCUMENT, FRAME_SCORES: VIDEO}  # which kind of file each check is for
 CLIP_RULE = ("My own clip, filmed for this project, with no people, number plates, documents or"
              " screens in it")
 MADE_UP = "This is a made-up, simulated file, with no real person's data in it"
@@ -240,6 +241,8 @@ class Files(CaseRecord):
             file = self._file(review, number)
             if CHECKS.get(check) != file.kind:
                 raise ValueError(f"this check is not for a {file.kind} file")
+            if check == FRAME_SCORES and file.latest(FACTS) is None:
+                raise ValueError("read the facts of this video first")
             return self._put(CHECK, actor, {"file": number, "sha256": file.sha256, "check": check,
                                             "software": software_version(), "result": result})
 

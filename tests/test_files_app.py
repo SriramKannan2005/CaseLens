@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from caselens import filechecks, filesview, forensix, importer, videofacts
+from caselens import filechecks, filesview, forensix, importer, videofacts, videoscores
 from caselens.custody import CustodyLog
 from caselens.exhibits import Exhibits
 from ownclip import mov_bytes
@@ -29,7 +29,9 @@ def add(screen, origin, name="clip.mov", data=CLIP):
     return press(screen, "file_add")
 
 
-def test_a_video_is_added_read_bookmarked_and_a_frame_taken_out(home):  # noqa: F811
+def test_a_video_is_added_read_bookmarked_and_a_frame_taken_out(home, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(forensix, "missing", lambda: "")
+    monkeypatch.setattr(forensix, "run", lambda task, files: [FOUND] * len(files))
     new_case(home, f"test-{uuid.uuid4().hex}")
     assert "No files added yet" in drawn(home)
     assert not any("confirmed" in (c.key or "") for c in home.checkbox)  # the kind is asked first
@@ -54,6 +56,11 @@ def test_a_video_is_added_read_bookmarked_and_a_frame_taken_out(home):  # noqa: 
     assert not any("<b>here" in h.proto.body for h in home.get("html"))
     press(home, "frame_extract")
     assert "Extracted frames" in drawn(home) and not home.error
+    text = drawn(home)
+    assert videoscores.LABEL in " ".join(e.label for e in home.expander) and "Strict setting" not in text
+    press(home, "forensix_run")
+    text = drawn(home)
+    assert "Frame scores recorded" in text and "Strict setting" in text and videoscores.MEANING in text
     assert "File checks :small[1 file]" in {b.label for b in home.button}
 
 

@@ -14,8 +14,9 @@ import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
 from caselens import (answers, cases, caseview, compare, config, custodychecks, documentchecks,
-                      exhibitdemo, exhibits, exhibitview, filechecks, filesview, forensix, forms, homeview, imagechecks, importer,
-                      knowledge, lab, labview, letter, ollama, scene, video, videofacts)
+                      exhibitdemo, exhibits, exhibitview, filechecks, filesview, forensix, forms,
+                      homeview, imagechecks, importer, knowledge, lab, labview, letter, ollama, scene,
+                      video, videofacts, videoscores)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -1828,6 +1829,13 @@ def show_video(files, review, file, name):
     st.html(filesview.facts_html(latest))
     show_frame(files, review, file, name)
     show_marks(files, review, file, name)
+    with st.expander(f"Frame scores. {videoscores.LABEL}"):
+        st.caption(videoscores.MEANING)
+        scores = forensix_check(files, review, file, name, filechecks.FRAME_SCORES, "Score some frames",
+                                lambda data: videoscores.check(data, latest.data["result"]),
+                                "Frame scores recorded")
+        if scores:
+            st.html(filesview.frame_scores_html(scores))
 
 
 def forensix_check(files, review, file, name, check, words, run, saved):

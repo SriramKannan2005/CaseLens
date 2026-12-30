@@ -745,3 +745,14 @@ Written before the code. The owner approved the module without a separate review
 - Tried on three published PDFs, the code reported a second save for each. They had only been saved for
   fast web view, which also leaves two end marks. So that cause is named beside this indicator.
 - Known gaps of the copied code (signatures, unreadable parts) are in `forensix/README.md`.
+
+### Video frame scores: experimental (31 December 2026)
+- Up to 12 frames, spread evenly with the first and the last, are decoded and scored with the ForensiX
+  image model, under the facts of the same video. The facts must have been read first.
+- "Experimental, not measured on video" stands before any score, and in the title of the closed section.
+  The error rates for images are not repeated there, because they do not hold for video frames.
+- Each frame has its own row. There is no highest, average or count, because that would be a summary.
+- The scores are in the custody log as a check of their own, so they are never mixed with the facts. No
+  flag, step summary or report reads them, and a test compares all three before and after.
+- Measuring them on untouched clips and clips with planted faults is still to do, under "Video checks:
+  how they are tested". Until then nothing may be concluded from a score.

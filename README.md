@@ -573,6 +573,11 @@ custody log, and they are checked again every time the case is shown.
   flag, a score or a finding, and none of it is in the report. It was tested on generated videos only.
 - A location inside a file is not read or shown, but it stays inside the kept original.
 
+**Frame scores (experimental, not measured on video).** With ForensiX set up, up to 12 frames, spread
+evenly over the video, can be scored with its image model. The model was made for photographs, and nobody
+has measured how often it is wrong on video frames. So the scores are listed frame by frame only, with no
+total, and are kept out of flags, summaries and the report.
+
 ### File checks: images
 
 A JPEG or PNG up to 25 MB can be added to **File checks**, as a file of an exhibit that is already in the
