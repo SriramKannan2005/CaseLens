@@ -14,8 +14,8 @@ import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
 from caselens import (answers, cases, caseview, compare, config, custodychecks, exhibitdemo, exhibits,
-                      exhibitview, filechecks, filesview, forms, homeview, importer, knowledge, lab, labview, letter,
-                      ollama, scene, video, videofacts)
+                      exhibitview, filechecks, filesview, forensix, forms, homeview, imagechecks, importer,
+                      knowledge, lab, labview, letter, ollama, scene, video, videofacts)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -1738,6 +1738,7 @@ def add_file_form(files, review, name):
     confirmed = ticked(origins[origin], f"{key}_confirmed_{origin}") if origin else False
     exhibit = choose("It belongs to exhibit", {None: "none recorded", **{
         n: safe(e.number) for n, e in held.items()}}, f"{key}_exhibit") if held else None
+    st.caption("An image must belong to an exhibit, so add the exhibit first.")
     note = typed("Note", f"{key}_note")
     if st.button("Add this file", key="file_add", type="primary"):
         needed = [("file", f"{key}_upload", "The file", bool(upload), True),
@@ -1829,6 +1830,37 @@ def show_video(files, review, file, name):
     show_marks(files, review, file, name)
 
 
+def forensix_check(files, review, file, name, check, words, run, saved):
+    """The button of a check that needs ForensiX. Return the latest recorded result, or None."""
+    latest = file.latest(check)
+    if why := forensix.missing():
+        st.info(why)
+    elif st.button(f"{words} again" if latest else words, key="forensix_run",
+                   type="secondary" if latest else "primary"):
+        try:
+            with st.spinner("ForensiX is running on this computer, without network access"):
+                result = run(files.data(file))
+        except (ValueError, OSError) as error:
+            st.error("The check gave no result, so nothing was recorded.")
+            st.text(safe(error))
+        else:
+            save("forensix", saved, [("by", "file_by", "Your name", name, True)], files,
+                 lambda: files.record_check(review, file.id, check, result, name), note="file_saved")
+    form_end("forensix", "Not recorded")
+    return latest
+
+
+def show_image(files, review, file, name):
+    latest = forensix_check(files, review, file, name, filechecks.SCORES, "Score this image",
+                            lambda data: imagechecks.check(data, filechecks.kind_of(data)[1]),
+                            "Scores recorded")
+    if latest:
+        st.html(filesview.image_html(latest))
+
+
+SHOW_FILE = {filechecks.VIDEO: show_video, filechecks.IMAGE: show_image}
+
+
 def show_added(log, review):
     st.html(caseview.head_html("exhibits", "file", "File checks",
                                "Files added for analysis, and what can be read from them. Every step"
@@ -1847,10 +1879,10 @@ def show_added(log, review):
         chosen = choose("File", {n: safe(f.name) for n, f in held.items()}, f"file_open_{len(held)}",
                         len(held) - 1)
         st.html(filesview.card_html(held[chosen], review))
-        show_video(files, review, held[chosen], name)
+        SHOW_FILE[held[chosen].kind](files, review, held[chosen], name)
     else:
         st.html(caseview.empty_html("exhibits", "file", "No files added yet.",
-                                    "Add a video in the form below. The original is never changed."))
+                                    "Add one in the form below. The original is never changed."))
     with st.expander("Add a file", expanded=not held):
         add_file_form(files, review, name)
 

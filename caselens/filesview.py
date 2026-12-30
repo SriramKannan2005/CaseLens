@@ -1,15 +1,16 @@
 """How the added files are drawn. Every typed text and every text from a file is escaped."""
 
+from caselens import imagechecks
 from caselens.caseview import esc, facts_html as pairs_html, item_html
 from caselens.filechecks import FACTS
 from caselens.localtime import UTC, local
 from caselens.parse import OWN_EXPERIMENT, SIMULATED
 from caselens.videofacts import MEANING, words
 
-ACCEPTED = "MP4, MOV or AVI video, up to 100 MB"
+ACCEPTED = "MP4, MOV or AVI video, up to 100 MB. JPEG or PNG image, up to 25 MB."
 ORIGINS = {SIMULATED: "A made-up, simulated file", OWN_EXPERIMENT: "My own experiment clip"}
-LIMITS = ("What is read here is a description of the file. It is not a flag, a score or a finding, and"
-          " it is not in the report.")
+LIMITS = ("What is read here describes the file. It is not a flag or a finding, and it is not in the"
+          " report.")
 
 
 def _size(number):
@@ -50,6 +51,34 @@ def facts_html(check):
         if note:
             parts.append(f'<p class="cl-small">{esc(note)}</p>')
     return "".join(parts) + f'<p class="cl-small">{esc(MEANING)} {esc(_by(check))}.</p>'
+
+
+def _table(head, rows):
+    return ('<table class="cl-table"><thead><tr>' + "".join(f"<th>{esc(h)}</th>" for h in head)
+            + "</tr></thead><tbody>" + "".join(
+                "<tr>" + "".join(f"<td>{esc(cell)}</td>" for cell in row) + "</tr>" for row in rows)
+            + "</tbody></table>")
+
+
+def _small(*texts):
+    return "".join(f'<p class="cl-small">{esc(text)}</p>' for text in texts)
+
+
+def image_html(check):
+    """The recorded scores of an image, always with both settings and their measured limits."""
+    result = check.data["result"]
+    unlike = (f"<p><strong>{esc(imagechecks.UNLIKE.format(result['unlike_photograph']))}</strong></p>"
+              if result["unlike_photograph"] else "")
+    rows = [(f"{name}: {rule}", place, unchanged, changed)
+            for name, rule, place, unchanged, changed in imagechecks.rows(result)]
+    return (f"<h3>Score of the image model: {result['score']:.2f}</h3>" + _small(imagechecks.SCORE) + unlike
+            + _table(("Setting", "This image", "Unchanged photographs above it",
+                      "Changed photographs above it"), rows)
+            + _small(imagechecks.MEANING, imagechecks.MEASURED)
+            + "<h3>What the file says about itself</h3>"
+            + pairs_html(imagechecks.metadata(result), "exhibits") + _small(imagechecks.STORED)
+            + _small(f"Model SHA-256 {result['model_sha256']}. ForensiX commit {result['forensix']}."
+                     f" {_by(check)}."))
 
 
 def frame_name(file, number):

@@ -717,3 +717,17 @@ Written before the code. The owner approved the module without a separate review
   of their own for compressed parts. Two known gaps in what it notices are in `forensix/README.md`.
 - It runs on the processor, not on the graphics card, so Ollama is not disturbed and the scores do not
   depend on the card. The packages are ForensiX's own versions, only the six that this code imports.
+
+### Image exhibits: scores (31 December 2026)
+- An image is one more kind of file on the "File checks" step. It must belong to an exhibit, because the
+  rule allows only an image that is added as an exhibit to be opened. So it is always simulated.
+- The score stands beside both settings, and each setting beside its measured counts from ForensiX's
+  `docs/PHASE27_EMBEDDED_IMAGE_PROBE.md` (400 unchanged and 400 changed CASIA v2 photographs). Counts are
+  shown, not only percentages. The page says that the model was trained on pictures from the same set.
+- Words are "above this setting" and "not above this setting". There is no pass, fail, verdict or colour.
+- For an image that is not like a photograph (ForensiX's own limits for grain, fine detail and size), the
+  page says that the error rates do not apply. The score is still shown.
+- The result records the model's hash and the ForensiX commit. Another model file is refused.
+- Metadata comes from a fixed list: format, size, camera, software and two dates. A location is not in it.
+  The picture is not drawn on the page, because a browser would receive the original with its metadata.
+- Error-level analysis is not shown: in ForensiX's own measurement it never raised its flag on 800 images.

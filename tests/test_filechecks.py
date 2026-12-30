@@ -56,7 +56,7 @@ def test_an_added_video_is_kept_byte_for_byte_with_its_hash_in_the_log(case, log
 
 
 @pytest.mark.parametrize("changes, message", [
-    ({"data": b"\xff\xd8\xff not a video"}, "cannot be added"), ({"origin": "real"}, "say whether"),
+    ({"data": b"GIF89a not a video"}, "cannot be added"), ({"origin": "real"}, "say whether"),
     ({"confirmed": False}, "confirm what"), ({"name": " "}, "file name"), ({"exhibit": 9}, "not in the")])
 def test_a_file_that_may_not_be_added_leaves_no_entry(case, log, changes, message):  # noqa: F811
     with pytest.raises(ValueError, match=message):

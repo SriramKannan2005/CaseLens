@@ -31,15 +31,17 @@ BOOKMARK, UNMARK, FRAME = (FILE_PREFIX + n for n in ("BOOKMARK", "UNMARK", "FRAM
 FOLDERS = {KEPT: "kept", ADD: "added", ADD_OWN: "added", CHECK: "checks", BOOKMARK: "bookmarks", UNMARK: "bookmarks",
            FRAME: "frames"}
 
-VIDEO = "video"
-FACTS = "video facts"
-Kind = namedtuple("Kind", "endings limit own")  # own: whether it may be the owner's own clip
-KINDS = {VIDEO: Kind(("mp4", "m4v", "mov", "avi"), 100_000_000, True)}
-CHECKS = {FACTS: VIDEO}  # which kind of file each check is for
+VIDEO, IMAGE = "video", "image"
+FACTS, SCORES = "video facts", "image scores"
+# own: whether it may be the owner's own clip. exhibit: whether it must belong to one
+Kind = namedtuple("Kind", "endings limit own exhibit", defaults=(False,))
+KINDS = {VIDEO: Kind(("mp4", "m4v", "mov", "avi"), 100_000_000, True),
+         IMAGE: Kind(("jpg", "jpeg", "png"), 25_000_000, False, True)}
+CHECKS = {FACTS: VIDEO, SCORES: IMAGE}  # which kind of file each check is for
 CLIP_RULE = ("My own clip, filmed for this project, with no people, number plates, documents or"
              " screens in it")
-MADE_UP = "This is a made-up, simulated file"
-LOCATION = ("A file can hold a location. CaseLens does not read or show it, but it stays inside the"
+MADE_UP = "This is a made-up, simulated file, with no real person's data in it"
+LOCATION = ("A file can hold a location. CaseLens does not show or record it, but it stays inside the"
             " kept original.")
 
 
@@ -48,6 +50,9 @@ def kind_of(data):
     container = container_of(data)
     if container:
         return VIDEO, ".avi" if container == AVI else ".mov" if data[8:10] == b"qt" else ".mp4"
+    for start, ending in ((b"\xff\xd8\xff", ".jpg"), (b"\x89PNG\r\n\x1a\n", ".png")):
+        if data.startswith(start):
+            return IMAGE, ending
     return None, ""
 
 
@@ -169,11 +174,13 @@ class Files(CaseRecord):
         if kind is None:
             raise ValueError("this file cannot be added: its contents are not one of the formats listed")
         if len(data) > KINDS[kind].limit:
-            raise ValueError(f"a {kind} may be up to {KINDS[kind].limit // 1_000_000} MB")
+            raise ValueError(f"this kind of file ({kind}) may be up to {KINDS[kind].limit // 1_000_000} MB")
         if origin not in (SIMULATED, OWN_EXPERIMENT):
             raise ValueError("say whether this file is simulated or your own clip")
         if origin == OWN_EXPERIMENT and not KINDS[kind].own:
-            raise ValueError(f"a {kind} must be simulated; only video clips may be your own")
+            raise ValueError(f"this file ({kind}) must be simulated; only video clips may be your own")
+        if KINDS[kind].exhibit and exhibit is None:
+            raise ValueError(f"this file ({kind}) must belong to an exhibit; add the exhibit first")
         if not confirmed:
             raise ValueError("confirm what this file is")
         digest = hashlib.sha256(data).hexdigest()
@@ -208,7 +215,7 @@ class Files(CaseRecord):
         with self._alone():
             file = self._file(review, number)
             if CHECKS.get(check) != file.kind:
-                raise ValueError(f"this check is not for a {file.kind}")
+                raise ValueError(f"this check is not for a {file.kind} file")
             return self._put(CHECK, actor, {"file": number, "sha256": file.sha256, "check": check,
                                             "software": software_version(), "result": result})
 

@@ -573,6 +573,28 @@ custody log, and they are checked again every time the case is shown.
   flag, a score or a finding, and none of it is in the report. It was tested on generated videos only.
 - A location inside a file is not read or shown, but it stays inside the kept original.
 
+### File checks: images
+
+A JPEG or PNG up to 25 MB can be added to **File checks**, as a file of an exhibit that is already in the
+case, so it is always simulated. **Score this image** runs the ForensiX model on this computer, without
+network access. It needs the setup in [forensix/README.md](forensix/README.md); without it, the step says
+so and everything else works.
+
+- The score is shown with two settings, strict and loose, and how often each was wrong when ForensiX
+  measured it on 400 unchanged and 400 changed public photographs (CASIA v2):
+
+  | Setting | Unchanged above it | Changed above it |
+  |---|---|---|
+  | Strict: score above 0.8 and model confidence above 0.85 | 2 of 400 (0.5%) | 43 of 400 (10.8%) |
+  | Loose: score above 0.6 | 63 of 400 (15.8%) | 326 of 400 (81.5%) |
+
+- **Limits.** The model was trained on pictures from the same set, so real error rates may be higher.
+  They are for photographs: for a drawing, a screenshot or a very small image the page says that they do
+  not apply. A score is not the chance that an image was changed.
+- It is never a pass or a fail, never a flag, and not in the report.
+- Camera, software and dates are shown as the file states them. A location is not shown or recorded, and the
+  image itself is not shown, because the kept original can hold one.
+
 ### Backing up the files
 
 `data/exhibits`, `data/scenes`, `data/lab` and `data/files` are not in Git, and a case fails its checks if a file there is lost.

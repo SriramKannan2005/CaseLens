@@ -157,6 +157,8 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
   border-radius: 6px; padding: .4rem .7rem; }}
 .cl-entries .cl-count {{ background: {BLUE[1]}; color: {BLUE[0]}; border-radius: 6px; padding: .3rem .5rem;
   font-weight: 700; min-width: 2.4rem; text-align: center; }}
+.cl-table {{ width: 100%; border-collapse: collapse; margin: .5rem 0; }}
+.cl-table th, .cl-table td {{ text-align: left; vertical-align: top; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid #D9E1E5; }}
 .cl-entries strong {{ display: block; }} .cl-entries .cl-small {{ color: {SOFT}; font-size: .85rem; }}
 .cl-s-noted {{ color: {INK}; }}
 .st-key-scene_form, .st-key-scene_mark_form, .st-key-confirm_form {{ border: 1px solid #C3D0D5; border-top: 4px solid {VIOLET[0]}; border-radius: 6px;

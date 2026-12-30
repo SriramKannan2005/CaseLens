@@ -3,10 +3,15 @@
 import uuid
 from datetime import datetime, timezone
 
-from caselens import filechecks, filesview, videofacts
+from caselens import filechecks, filesview, forensix, importer, videofacts
+from caselens.custody import CustodyLog
+from caselens.exhibits import Exhibits
 from ownclip import mov_bytes
 from test_caseview import new_case
+from test_exhibits import add as add_exhibit
+from test_exhibits import REGISTERED, register
 from test_exhibits_app import home, press, shown, widget  # noqa: F401
+from test_imagechecks import FOUND, PNG
 
 CLIP = mov_bytes([0, 40, 80, 120, 1400, 1440])
 
@@ -66,3 +71,39 @@ def test_texts_from_a_file_cannot_add_html():
     facts["container"]["facts"].append(["Writing software", "<script>x</script>"])
     entry = filechecks.Entry(1, filechecks.CHECK, {"result": facts}, "<i>A", datetime.now(timezone.utc))
     assert "<script" not in filesview.facts_html(entry) and "<i>" not in filesview.facts_html(entry)
+
+
+
+def with_exhibit(screen, app_db, tmp_path):
+    """A new case with one exhibit, seen on the File checks step."""
+    case_id = f"test-{uuid.uuid4().hex}"
+    new_case(screen, case_id)
+    log = CustodyLog(app_db, case_id, importer.ANCHOR_DIR)
+    register(Exhibits(log), app_db, log, tmp_path)
+    add_exhibit(Exhibits(log), app_db, log, tmp_path)
+    screen.text_input(key="file_by").set_value("Asha").run()
+
+
+def test_an_image_is_scored_with_both_settings_and_never_judged(home, app_db, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(forensix, "missing", lambda: "")
+    monkeypatch.setattr(forensix, "run", lambda task, files: [FOUND])
+    with_exhibit(home, app_db, tmp_path)
+    add(home, "SIMULATED DATA", "a.png", PNG)
+    assert "must belong to an exhibit" in drawn(home)
+    box = next(s for s in home.selectbox if s.label == "It belongs to exhibit")
+    box.set_value(REGISTERED + 1).run()
+    press(home, "file_add")
+    assert "File added" in drawn(home) and "video_facts" not in {b.key for b in home.button}
+    press(home, "forensix_run")
+    text = drawn(home)
+    assert "Scores recorded" in text and "2 of 400" in text and "326 of 400" in text and not home.error
+    assert "passed" not in text.lower().split("score of the image model")[1]
+
+
+def test_without_forensix_the_step_says_so_and_offers_no_check(home, app_db, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(forensix, "FOLDER", tmp_path / "none")
+    with_exhibit(home, app_db, tmp_path)
+    box = next(s for s in home.selectbox if s.label == "It belongs to exhibit")
+    box.set_value(REGISTERED + 1).run()
+    add(home, "SIMULATED DATA", "a.png", PNG)
+    assert "ForensiX is not set up" in drawn(home) and "forensix_run" not in {b.key for b in home.button}
