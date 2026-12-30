@@ -1,6 +1,7 @@
 import uuid
 
 import pytest
+import testdb
 
 from caselens import lab
 from caselens.config import load_settings
@@ -16,6 +17,18 @@ def labs(tmp_path, monkeypatch):
 @pytest.fixture(scope="session")
 def settings():
     return load_settings()
+
+
+@pytest.fixture(autouse=True, scope="module")
+def clean_up(settings):
+    """Remove the cases that the tests of one file made, once that file is done."""
+    with testdb.noting(testdb.OURS), testdb.only_ours():
+        yield
+    if testdb.OURS:
+        conn = testdb.tamper(settings)
+        testdb.remove(conn, testdb.OURS)
+        conn.close()
+        testdb.OURS.clear()
 
 
 @pytest.fixture

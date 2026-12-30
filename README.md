@@ -91,8 +91,15 @@ A new install does not need this: `schema.sql` already has the columns.
 .\.venv\Scripts\python -m pytest
 ```
 
-Database tests use `caselens_test` and a new `case_id` each time. Rows stay there
-because the app user cannot delete them.
+Database tests use `caselens_test` and a new `case_id` each time. Each test file removes the custody
+rows it made when it is done. Its `event` rows stay, because no CaseLens user may delete them.
+
+```powershell
+.\.venv\Scripts\python tests\testdb.py          # how many rows it holds
+.\.venv\Scripts\python tests\testdb.py --empty  # empty its custody log
+```
+
+It asks the server which database the connection is to, and refuses any other than `caselens_test`.
 
 ## Screen
 

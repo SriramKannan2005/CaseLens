@@ -53,7 +53,9 @@ def new_case(screen, case_id):
     return press(screen, "new_scene")
 
 
-def test_home_offers_three_ways_in_and_shows_no_results(home):
+def test_home_offers_three_ways_in_and_shows_no_results(home, app_db, case_id, tmp_path):
+    CustodyLog(app_db, case_id, tmp_path / "anchors").append("tester", "NOTE")  # a case to open
+    home.run()
     assert not home.exception and not home.error
     assert {"load_demo", "open_case", "new_scene"} <= {b.key for b in home.button}
     assert home.warning[0].value.startswith("NO CASE OPEN")

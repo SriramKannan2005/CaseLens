@@ -597,3 +597,18 @@ Decided for part 3b (your rules):
   where it would mean nothing. The DNA control rule is unchanged.
 - The mark is read at the release. An exhibit marked after the approval needs a corrected result with the
   statement. A result released before this rule stays released.
+
+## Overnight run, 31 December 2026 (branch overnight-31dec)
+- The owner asked for these items to be built one after another without a review between them, on a
+  branch of their own. Nothing is merged into main. Choices made without the owner are in OVERNIGHT.md.
+
+### Cleaning the test database
+- It held 220,123 custody rows and 240,441 event rows, because tests never removed anything. Every
+  screen test loads the list of cases from the custody log, so the suite had become slow.
+- The custody log was emptied after the server itself named the database as caselens_test. The tests now
+  remove their own custody rows. The user for this may delete there and nowhere else.
+- Tests that run side by side share this database. The home screen checks the newest cases, which can
+  belong to a test that is running, so each run of the tests lists only its own cases. The old rows had
+  hidden this. The product code is unchanged.
+- The event rows were not removed. No CaseLens user has the right to, and a test checks exactly that.
+  They do not slow the screens, because events are only read by case id.
