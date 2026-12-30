@@ -19,7 +19,7 @@ from pathlib import Path
 
 import mysql.connector
 
-from caselens import custodychecks, scene
+from caselens import custodychecks, lab, scene
 from caselens.cases import diary_missing, exhibit_fact, open_flags, overview, unconfirmed
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import DATA, load_settings
@@ -29,6 +29,7 @@ from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
 from caselens.exhibits import MISTAKE
 from caselens.importer import ANCHOR_DIR
+from caselens.labwords import flags_beside, steps_of, when
 from caselens.localtime import UTC, local, span
 from caselens.parse import OWN_EXPERIMENT, safe
 from caselens.printing import make_pdf
@@ -43,6 +44,7 @@ from caselens.video import read_frames, read_timed_frames
 ROOT = Path(__file__).resolve().parent.parent
 REPORT_DIR = DATA / "reports"
 ACTION = "REPORT"
+NOT_RELEASED = "results not released"
 SPEED_ACTION = re.compile(r"(?:OWN )?SPEED [A-Z]+ f(\d{1,9})-(\d{1,9})(?: \S+)?")
 NO_EVIDENCE = "NO EVIDENCE IMPORTED"
 PASSED = "FILES AND CUSTODY LOG PASSED"  # and nothing more: flags and findings can be open
@@ -88,6 +90,7 @@ ul { margin: .4em 0; padding-left: 1.5em; }
 h2 { font-size: 14pt; border-bottom: 1px solid #000; margin: 1.4em 0 .6em; break-after: avoid; }
 h2:first-of-type { margin-top: 0; }
 h3 { font-size: 11.5pt; margin: 1.3em 0 .3em; break-after: avoid; }
+.typed { white-space: pre-wrap; border: 1px solid #000; padding: .3em .6em; }
 p.lead { break-after: avoid; }
 tr { break-inside: avoid; }
 table.page > tbody > tr { break-inside: auto; }
@@ -109,6 +112,8 @@ LIMITS = (
     " checklist was complete.",
     "An exhibit's record shows what was entered. It cannot show that an entry is true, or that"
     " nothing was left out. Names are not checked.",
+    "Lab results and notes are shown as they were typed. CaseLens does not check them, and a second"
+    " person is only a second name.",
 )
 
 
@@ -220,17 +225,17 @@ def _summary(review, speeds, problems):
     if problems:
         return '<p class="verdict failed">CHECKS FAILED</p>' + _p(
             "Findings, suggestions, speed results, clock offsets, the timeline, any scene"
-            " record and any exhibits are left out, because they could rest on changed evidence.") + _bullets(problems)
+            " record, any exhibits and any lab record are left out, because they could rest on changed evidence.") + _bullets(problems)
     if not review.imported:
         verdict = _p(
-            "The custody log and the files of any scene record and any exhibits were checked again"
-            " for this report. There is no evidence yet, so there is nothing to compare.")
+            "The custody log and the files of any scene record, any exhibits and any lab record were"
+            " checked again for this report. There is no evidence yet, so there is nothing to compare.")
         name = ""
     else:
         verdict = _p(
             "The custody log, every recorded file, the stored events, every recorded speed"
-            " result, and the files of any scene record and any exhibits were checked again for"
-            " this report.")
+            " result, and the files of any scene record, any exhibits and any lab record were"
+            " checked again for this report.")
         name = _p(f"Case name: {review.case.name}")
     verdict = f'<p class="verdict">{_text(_verdict(review))}</p>' + verdict + _p(COVERS)
     # The last fact is the check result, which is stated above.
@@ -239,9 +244,8 @@ def _summary(review, speeds, problems):
     rows += _exhibit_counts(review)
     if review.lab:
         rows.append(("Lab record", _count(len(review.lab.entries), "entry", "entries"),
-                     "Questions, submissions, desk decisions, examination, reviews and releases."
-                     " They are listed in the custody log. This report does not show notes or"
-                     " results yet, released or not."))
+                     f"Results released: {_released(review)}. Only results and notes that were"
+                     " released are shown, under Lab workflow. Identity is not verified."))
     if review.imported:
         rows.append(("Speed results", f"{len(speeds)} recorded" if review.case.speed_check
                      else "No claim", "; ".join(entry.action for entry, _ in speeds)))
@@ -499,6 +503,89 @@ def _exhibits(review):
     return "".join(parts)
 
 
+def _released(review):
+    """How many results stand as released now."""
+    return sum(review.lab.released_now(r) is not None for r in review.lab.current(lab.RESULT))
+
+
+def _typed(text):
+    """Kept with its lines, spaces and tabs. Hidden characters show as codes."""
+    return '<div class="typed">' + "\n".join(
+        "\t".join(map(_text, line.split("\t"))) for line in text.split("\n")) + "</div>"
+
+
+def _lab_result(review, result, beside):
+    """Every version of a result that was released, and nothing of a newer one."""
+    state, parts = review.lab, []
+    for version, label in state.shown(result):
+        if label == lab.UNRELEASED:
+            continue
+        # What was entered after its last release or withdrawal is not released.
+        last = max(e.sequence for v, out, back in state.releases(result) if v is version
+                   for e in (out, back) if e)
+        number = state.versions(result).index(version) + 1
+        parts.append(
+            f"<p><strong>Version {number}: {_text(label)}</strong></p>"
+            + _typed(version.data["text"])
+            + _p(f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}. Entry"
+                 f" {version.sequence}. {lab.AS_TYPED}")
+            + "".join(_p(text) for e, text in steps_of(version, review) if e.sequence <= last))
+    return (f'<div class="item"><p><strong>Result {state.number(result)}</strong></p>'
+            + _p(f"{beside}. Flags do not block a release. {lab.NOT_VERIFIED}")
+            + "".join(parts) + "</div>")
+
+
+def _lab_note(review, note, label, releases):
+    return (f'<div class="item"><p><strong>Note {review.lab.number(note)}: {_text(label)}</strong>'
+            "</p>" + _typed(note.data["text"])
+            + _p(f"By {lab.named(note.data['by'], review.exhibits)}, {when(note)}. Entry"
+                 f" {note.sequence}. {lab.AS_TYPED} Part of the release in"
+                 f" {_entries([r.sequence for r in releases])}.") + "</div>")
+
+
+def _lab_exhibit(review, exhibit):
+    state, held = review.lab, review.exhibits
+
+    def said(entry, text):
+        return f"{text}. Entry {entry.sequence}"
+
+    asked = [f"{state.number(q)}. {q.data['text']}" for q in state.questions(exhibit.id)]
+    sent = [said(s, when(s)) for s in state.submissions(exhibit.id)]
+    desk = [said(d, f"{d.data['choice'].capitalize()} by {lab.named(d.data['by'], held)}, {when(d)}"
+                 + (f". Reason: {d.data['reason']}" if d.data["reason"] else ""))
+            for d in state.decisions(exhibit.id)]
+    given = [said(a, f"{lab.named(a.data['by'], held)}, {when(a)}")
+             for a in state.about(lab.ASSIGNMENT, exhibit.id)]
+    results = state.about(lab.RESULT, exhibit.id)
+    out = [r for r in results if state.releases(r)]
+    parts = [f"<h3>Exhibit {_text(exhibit.number)} in the lab</h3>", _bullets([
+        f"Questions: {'; '.join(asked) or lab.NO_QUESTION}",
+        f"Submitted: {'; '.join(sent) or lab.NOT_RECORDED}",
+        f"Receiving desk: {'; '.join(desk) or lab.NOT_RECORDED}",
+        f"Examiner: {'; '.join(given) or lab.NOT_RECORDED}"])]
+    if not out:
+        return "".join(parts) + f"<p><strong>{NOT_RELEASED}</strong></p>"
+    parts += [_lab_result(review, r, flags_beside(exhibit)) for r in out]
+    if left := len(results) - len(out):
+        parts.append(_p(f"{left} more {'result' if left == 1 else 'results'} on this exhibit"
+                        f" {'is' if left == 1 else 'are'} not released, so not shown."))
+    parts += [_lab_note(review, *n) for n in state.released_notes(exhibit.id)]
+    return "".join(parts)
+
+
+def _lab(review):
+    """What was asked, sent and decided, and only the results and notes that were released."""
+    state = review.lab
+    loose = [f"{state.number(q)}. {q.data['text']}" for q in state.current(lab.QUESTION)
+             if not q.data["exhibits"]]
+    return (_p(f"{lab.NOT_VERIFIED} The entries as they stand now. The custody log lists every"
+               " entry, corrections included.")
+            + _p("Only results and notes that were released are shown. The notes on an exhibit are"
+                 " released with its result, as they stood then.")
+            + (_p("Questions with no exhibit chosen:") + _bullets(loose) if loose else "")
+            + "".join(_lab_exhibit(review, e) for e in _held(review)))
+
+
 def _custody(review, failed):
     columns = ("#", "time", "actor", "action", "file", "file hash", "entry hash")
     rows = [(e.sequence, f"{local(e.timestamp)} {UTC}", e.actor, e.action, e.file_path or "",
@@ -515,7 +602,9 @@ def render(review, speeds, problems, log_damaged, commit, built_at):
         sections += [("Findings", _findings(review)), ("Speed results", _speed(review, speeds)),
                      ("Timeline", _timeline(review))]
     if not problems:
-        sections += [("Exhibits", _exhibits(review)), ("Scene record", _scene(review))]
+        sections += [("Exhibits", _exhibits(review))]
+        sections += [("Lab workflow", _lab(review))] if review.lab else []
+        sections += [("Scene record", _scene(review))]
     if not problems and review.imported:
         sections += [("Clock offsets", _offsets(review))]
     sections += [("Files", _table(("file", "SHA-256 recorded on load", "check"), review.files,

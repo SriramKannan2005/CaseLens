@@ -494,8 +494,12 @@ examination, review and release of results.
   The format is based on *Guidelines for Forwarding Crime Exhibits*, Forensic Science Laboratory,
   Government of NCT of Delhi, pages 13 and 45. It is not an official form, and no compliance is
   claimed.
-- The report says how many lab entries there are. It does not show notes or results yet, released or
-  not.
+- **In the report:** the questions, submissions, desk decisions and examiners, and only the results and
+  notes that were released. Otherwise it says "results not released". A superseded or withdrawn
+  version is shown and marked as such. A newer version that is not released is left out. Beside each
+  released result are the open flags on its exhibit and "Identity is not verified".
+- **Notes** have no release of their own. A release takes the notes on that exhibit with it, as they
+  stood then. A later note waits for the next release.
 
 ### Backing up the files
 

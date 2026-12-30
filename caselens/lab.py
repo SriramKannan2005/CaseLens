@@ -184,6 +184,38 @@ class State:
         history = self.releases(result)
         return history[-1][0] if history and not history[-1][2] else None
 
+    def released_notes(self, exhibit_id):
+        """(note, what to call it, the releases it was part of) for every released version.
+
+        A release of a result takes the notes on its exhibit with it, as they stood then.
+        """
+        history = [r for result in self.about(RESULT, exhibit_id) for r in self.releases(result)]
+        found = []
+        for first in (e for e in self.entries if e.kind == NOTE and not e.corrects):
+            chain = [first]
+            while newer := self.corrected_by(chain[-1]):
+                chain.append(newer)
+            if first.data["exhibit"] != exhibit_id:
+                continue
+            for i, note in enumerate(chain):
+                until = chain[i + 1].sequence if i + 1 < len(chain) else None
+                part_of = [(out, back) for _, out, back in history if note.sequence < out.sequence
+                           and (until is None or out.sequence < until)]
+                if note.data is None or not part_of:
+                    continue
+                if all(back for _, back in part_of):
+                    label = WITHDRAWN
+                elif until is None:
+                    label = RELEASED
+                elif chain[-1].data is None:
+                    label = f"{RELEASED}, taken back since"
+                elif any(out.sequence > until for _, out, _ in history):
+                    label = "superseded by a later released version"
+                else:
+                    label = SUPERSEDED
+                found.append((note, label, [out for out, _ in part_of]))
+        return found
+
     def shown(self, result):
         """(version, what to call it) for every released version and the latest one."""
         versions, history = self.versions(result), self.releases(result)

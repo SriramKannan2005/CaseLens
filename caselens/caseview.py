@@ -543,7 +543,7 @@ def passage_html(result):
 
 
 def esc_lines(text):
-    return "\n".join(esc(line) for line in text.splitlines())
+    return "\n".join("\t".join(map(esc, line.split("\t"))) for line in text.splitlines())
 
 
 def answer_html(answer):

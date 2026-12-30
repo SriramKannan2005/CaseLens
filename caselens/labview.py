@@ -5,6 +5,7 @@ from caselens.caseview import esc_lines
 from caselens.exhibits import SEAL_CHECKED
 from caselens.exhibitview import esc
 from caselens.homeview import INK, SOFT, TEAL
+from caselens.labwords import flags_beside, numbers, steps_of, when
 from caselens.localtime import local
 
 STYLE = f"""
@@ -23,17 +24,6 @@ STYLE = f"""
 .cl-version {{ border-top: 1px solid #DCE5E9; padding-top: .35rem; margin-top: .35rem; }}
 .cl-lab .cl-small, .cl-lablist .cl-small {{ color: {SOFT}; font-size: .85rem; display: block; }}
 """
-
-
-def when(entry):
-    if entry.at is None:
-        return "time not known"
-    return f"{local(entry.at, entry.data['zone']).removesuffix(':00')} {entry.data['zone']}"
-
-
-def numbers(ids, held):
-    """Exhibit numbers for ids, in words."""
-    return ", ".join(e.number for i in ids for e in held if e.id == i)
 
 
 def _held(review):
@@ -88,34 +78,19 @@ def questions_html(review):
         f" Entry {q.sequence}</span></li>" for q in state.current(lab.QUESTION)) + "</ul>"
 
 
-def flags_beside(exhibit):
-    """The open flags of one exhibit, to stand beside its results. They block nothing."""
-    waiting = sum(not exhibit.explained(f) for f in custodychecks.check(exhibit))
-    return (f"1 flag on {exhibit.number} needs explanation" if waiting == 1
-            else f"{waiting} flags on {exhibit.number} need explanation")
+NOTES_WAIT = ("Not released, so it stays out of the report. The next release of a result on this"
+              " exhibit includes it.")
 
 
 def notes_html(review):
     state, held = review.lab, _held(review)
+    out = [n for e in held for n, _, _ in state.released_notes(e.id)]
     return '<ul class="cl-lablist">' + "".join(
         f"<li><strong>Note {state.number(n)}, {esc(numbers([n.data['exhibit']], held))}</strong>"
         f"<div class=\"cl-typed\">{esc_lines(n.data['text'])}</div><span class=\"cl-small\">"
-        f"{esc(lab.named(n.data['by'], review.exhibits))}, {esc(when(n))}. Entry {n.sequence}. Notes"
-        " stay out of the report until the results are released.</span></li>"
+        f"{esc(lab.named(n.data['by'], review.exhibits))}, {esc(when(n))}. Entry {n.sequence}. "
+        f"{'Released with a result.' if n in out else NOTES_WAIT}</span></li>"
         for n in state.current(lab.NOTE)) + "</ul>"
-
-
-def steps_of(version, review):
-    """(entry, words) for each review, release and withdrawal of a version, as entered."""
-    state = review.lab
-    made = [(r, r.data["choice"].capitalize()) for r in state.reviews(version)]
-    for v, out, back in state.releases(version):
-        if v is version:
-            made += [(out, "Released")] + ([(back, "Withdrawn")] if back else [])
-    return [(e, f"{what} by {lab.named(e.data['by'], review.exhibits)}, {when(e)}."
-                f" Entry {e.sequence}." + (f" Reason: {e.data['reason']}" if e.data.get("reason")
-                                           else ""))
-            for e, what in sorted(made, key=lambda m: m[0].sequence)]
 
 
 def _version(version, label, review):

@@ -523,5 +523,18 @@ Decided for part 3b (your rules):
 - The second-person rule holds for a withdrawal as for a release.
 - Withdrawing a version does not bring an earlier released version back.
 
+### Part 3: the lab section of the report (30 December 2026)
+- Only released results and notes are shown. An unreleased newer version, its review and the reason for
+  its correction are left out. That it exists is said, because the owner asked for the mark
+  "superseded, new version not yet released", and other unreleased results are counted.
+- Reviews entered after the last release or withdrawal of a version are left out too.
+- Notes are released with a result on the same exhibit, as they stood then. The reviewer approves the
+  result, not each note, and the release form says that the notes go with it.
+- A note corrected or taken back after a release stays in the report as it was released, and is marked.
+- Questions, submissions, desk decisions and assignments are shown before any release. The rule about
+  releases covers results and notes.
+- The custody log at the end of the report still lists every lab entry by kind, name and hash, without
+  its text.
+
 ### Planned vehicle records (30 December 2026)
 - GPS records will name made-up places like the other logs, not raw coordinates. Nothing is built.

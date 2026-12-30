@@ -47,8 +47,8 @@ def test_a_case_with_only_exhibits_has_a_report(build, demo, log):
     assert made.passed and made.recorded and log.entries()[-1].file_hash == made.sha256
     assert "NO EVIDENCE IMPORTED" in page.text and "CHECKS FAILED" not in page.text
     assert "SIMULATED DATA" in page.text
-    assert page.headings == ["Summary", "Exhibits", "Scene record", "Files", "Custody log",
-                             "Limits"]
+    assert page.headings == ["Summary", "Exhibits", "Lab workflow", "Scene record", "Files",
+                             "Custody log", "Limits"]
 
 
 def test_the_verdict_names_what_passed_and_the_flags_still_open(build, demo):
@@ -222,11 +222,3 @@ def test_the_real_pdf_has_the_label_on_every_page_and_all_of_the_exhibits(
         assert re.sub(r"\s", "", exhibit.description) in whole
         for flag in check(exhibit):
             assert re.sub(r"\s", "", flag.text) in whole
-
-
-def test_the_report_says_that_it_does_not_show_the_lab_record_yet(build, demo):
-    _, page = build()
-    assert "Lab record" in page.text and "15 entries" in page.text
-    assert "does not show notes or results yet, released or not" in " ".join(page.text.split())
-    assert "Which files were deleted" not in page.text
-    assert "Example text for the demo" not in page.text

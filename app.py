@@ -1644,7 +1644,8 @@ def show_examination(log, review, known, holders, name):
         with st.expander(title):
             if kind == lab.RELEASE:
                 st.caption("Needs an accepted exhibit, an approval of this exact version by a second"
-                           " person, and passing checks. A release cannot be undone, only withdrawn.")
+                           " person, and passing checks. The notes on that exhibit are released with"
+                           " it, as they stand now. A release cannot be undone, only withdrawn.")
             if kind == lab.WITHDRAWAL:
                 st.caption("The version stays in view, marked withdrawn, with who, when and why. It"
                            " can be released again only after a new review.")
