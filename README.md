@@ -107,14 +107,20 @@ tunnel or proxy on this computer that passes the page on. It sends no usage stat
 
 The home screen has three ways in:
 
-- **Load demo case** generates the simulated case (seed 1) in `data/demo`, imports it with
+- **Try the demo** generates the simulated case (seed 1) in `data/demo`, imports it with
   the same import code as any other case, under a new case id, and opens it. Every press
   makes a new case, and cases cannot be deleted in CaseLens. It does not need Ollama.
-- **Open case** lists the case ids in the database. The custody log does not record which
-  folder a case came from, so give the folder yourself; only a demo case's is filled in. A
-  wrong folder shows as failed checks.
-- **New scene** opens a new case id, where you can start a scene record, press **Import this
-  folder**, or do both.
+- **Open a case** lists every case, latest first, and finds one by part of its name. The three
+  latest are also shown as cards. A card's status comes from the same checks as the case page,
+  run when the card is drawn. If they fail, the card shows only that.
+- **Start a scene** opens a new case under the name you type, on its scene tab. The case is
+  listed once something has been recorded in it.
+
+The custody log does not record which folder a case came from. For a case whose folder is not
+known, the card says "Checked when you open it", and opening it asks for the folder under
+**Advanced**. A wrong folder shows as failed checks. **Advanced** also holds the exhibits demo and
+the knowledge base. A demo case has a short name on this screen, such as "Demo d7a3", from the end
+of its case id.
 
 An open case starts with an overview: events, sources, the number of HARD, SOFT and GAP
 pairs, unmarked scene items, and whether the custody and file checks passed. If a check
@@ -388,7 +394,7 @@ Compatible. Copy photos over by cable, since phones cannot open CaseLens.
 ## Exhibits
 
 An exhibit can be a phone, a blood swab, a tool mark or anything else. Open a case, or start a new
-case id, and choose **Exhibits**. **Load exhibits demo** on the home screen makes a simulated case
+case id, and choose **Exhibits**. **Load exhibits demo**, under **Advanced** on the home screen, makes a simulated case
 with three exhibits: a phone with a complete record, and a blood swab and a tool mark with gaps.
 
 - **On the screen:** one card per exhibit shows its type, number, who has it now and how many flags it

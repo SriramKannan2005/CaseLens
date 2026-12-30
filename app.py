@@ -13,7 +13,7 @@ import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
 from caselens import (answers, cases, config, custodychecks, exhibitdemo, exhibits,
-                      exhibitview, importer, knowledge, ollama, scene)
+                      exhibitview, homeview, importer, knowledge, ollama, scene)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -51,7 +51,7 @@ div:has(> .st-key-data_label), .st-key-data_label {
 [data-testid="stCaptionContainer"] { color: #44575F; opacity: 1; }
 [data-testid="stCaptionContainer"] p { color: #44575F; }
 .st-key-data_label p { color: #16252C; }
-""" + exhibitview.STYLE + "</style>"
+""" + exhibitview.STYLE + homeview.STYLE + "</style>"
 CLIP_ONLY = "This case holds only a speed clip, so there are no events."
 
 
@@ -75,7 +75,7 @@ def open_case(case_id, case_dir):
 
 def close_case():
     for key in ("case", "speed", "report", "exhibit_open", "explaining", "field_errors",
-                "form_error", "exhibit_saved"):
+                "form_error", "exhibit_saved", "ask_folder", "first_tab", "home_list"):
         st.session_state.pop(key, None)
 
 
@@ -92,62 +92,152 @@ def importing(action, *args):
     return None
 
 
-def show_home(conn, log_conn):
-    with st.container(key="demo"):
-        st.header("See it work on a made-up case")
-        st.write("This generates a simulated case with camera, gate and phone records, witness"
-                 " statements and a vehicle video. It is then checked and imported like any"
-                 " other case, under a new case id.")
-        if st.button("Load demo case", key="load_demo", type="primary"):
-            made = importing(cases.load_demo, conn, log_conn, "analyst")
-            if made:
-                case_id, folder, result = made
-                open_case(case_id, folder)
-                note("success", f"Imported {result.events} events.")
-            st.rerun()
-        st.write("The exhibits demo holds three made-up exhibits: a phone, a blood swab and a"
-                 " tool mark. One custody record is complete, and two have gaps to look at.")
-        if st.button("Load exhibits demo", key="load_exhibit_demo"):
-            try:
-                with st.spinner("Entering three made-up exhibits"):
-                    open_case(exhibitdemo.load_exhibit_demo(conn, log_conn), "")
-            except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
-                note("error", "The exhibits demo was not loaded.", str(error))
-            st.rerun()
-        if not config.DEMO_MODE:
-            st.caption("Demo cases cannot be deleted. To keep them in a separate database, start"
-                       " CaseLens with: python -m caselens.demo")
-    left, right = st.columns(2, gap="large")
-    with left:
-        st.subheader("Open case")
-        known = dict(cases.known_cases(conn))
-        if not known:
-            st.write("There are no cases yet. Load the demo case, or start a new scene.")
-        else:
-            chosen = st.selectbox("Case id, latest first", list(known), key="open_id",
-                                  format_func=safe)
-            st.caption(f"Latest entry {local(known[chosen], UTC)} UTC")
-            folder = st.text_input("Case folder", cases.usual_folder(chosen),
-                                   key=f"open_dir_{chosen}",
-                                   help="The folder its evidence was imported from. Leave it"
-                                        " empty for a case that holds only a scene.")
-            if st.button("Open case", key="open_case"):
-                open_case(chosen, folder)
-                st.rerun()
-    with right:
-        st.subheader("New scene")
-        st.write("Record a made-up scene first, and import its evidence later. In the same new"
-                 " case you can also add exhibits, or import a case folder without a scene.")
-        case_id = st.text_input("New case id", key="new_id",
-                                help="Letters, digits, '-' and '_'.").strip()
-        if st.button("New scene", key="new_scene"):
-            try:
-                cases.check_new(log_conn, case_id)
-            except ValueError as error:
-                note("error", "This case id cannot be used.", str(error))
+def last_entry(moment):  # in UTC, as known_cases gives it
+    return f"Last entry {moment:%d %b %Y, %H:%M} UTC"
+
+
+def open_chosen(log_conn):
+    """Open the case that was picked, or ask where its files are if nobody has said."""
+    case_id = st.session_state.pop("chosen_case", None)
+    if case_id is None:
+        return
+    log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
+    if homeview.needs_folder(log.inspect()[0], case_id):
+        st.session_state["open_id"] = st.session_state["ask_folder"] = case_id
+    else:
+        open_case(case_id, cases.usual_folder(case_id))
+        st.rerun()
+
+
+def show_all_cases(known):
+    st.html(homeview.recent_html("All cases", "Latest first"))
+    part = st.text_input("Part of the case name", key="find_case").strip().casefold()
+    found = [(i, at) for i, at in known if part in i.casefold()
+             or part in homeview.title(i).casefold()]
+    if found:
+        with st.container(height=170, border=False):
+            for case_id, at in found[:homeview.LISTED]:
+                st.button(as_text(homeview.title(case_id)), key=f"listed_{case_id}",
+                          help=last_entry(at), width="stretch", on_click=remember,
+                          args=("chosen_case", case_id))
+            if len(found) > homeview.LISTED:
+                st.caption(f"{len(found) - homeview.LISTED} more. Type part of a name to find"
+                           " them.")
+    else:
+        st.write("No case has that in its name. Try a shorter part of it." if known
+                 else "No cases yet. Press Try the demo to make one.")
+    st.button("Show recent cases only", key="see_recent", on_click=remember,
+              args=("home_list", False))
+
+
+def show_recent(conn, log_conn, known):
+    """The latest cases as cards. Each one is checked as it is drawn."""
+    st.html(homeview.recent_html("Recent cases"))
+    if not known:
+        st.html(homeview.recent_html("No cases yet", "Press Try the demo to make one, or name a"
+                                     " scene and start it."))
+    for case_id, at in known[:homeview.RECENT]:
+        card, _ = homeview.look(conn, log_conn, case_id)
+        with st.container(key=f"case_card_{case_id}"):
+            words, button = st.columns([4, 1], vertical_alignment="center")
+            words.html(homeview.case_card_html(card, last_entry(at)))
+            button.button(f"Open :small[{as_text(card.name)}]", key=f"recent_{case_id}",
+                          width="stretch", on_click=remember, args=("chosen_case", case_id))
+
+
+def show_advanced(conn, log_conn, known):
+    asked = st.session_state.get("ask_folder")
+    with st.expander("Advanced", expanded=bool(asked)):
+        folders, more = st.columns(2, gap="large")
+        with folders:
+            st.markdown("**Open a case from its folder**")
+            if not known:
+                st.write("There are no cases yet.")
             else:
-                open_case(case_id, "")
-            st.rerun()
+                latest = dict(known)
+                chosen = st.selectbox("Case id, latest first", list(latest), key="open_id",
+                                      format_func=safe)
+                st.caption(last_entry(latest[chosen]))
+                folder = st.text_input("Case folder", cases.usual_folder(chosen),
+                                       key=f"open_dir_{chosen}",
+                                       help="The folder its evidence was imported from. Leave it"
+                                            " empty for a case without imported evidence.")
+                if st.button("Open this case", key="open_case"):
+                    open_case(chosen, folder)
+                    st.rerun()
+        with more:
+            st.markdown("**Exhibits demo**")
+            st.write("Three made-up exhibits: a phone, a blood swab and a tool mark. One custody"
+                     " record is complete, and two have gaps to look at.")
+            if st.button("Load exhibits demo", key="load_exhibit_demo"):
+                try:
+                    with st.spinner("Entering three made-up exhibits"):
+                        open_case(exhibitdemo.load_exhibit_demo(conn, log_conn), "")
+                except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
+                    note("error", "The exhibits demo was not loaded.", str(error))
+                st.rerun()
+            st.markdown("**Knowledge base**")
+            st.write("Approved reference documents and the scene checklist made from them.")
+            st.button("Open the knowledge base", key="open_library", on_click=remember,
+                      args=("view", "Knowledge base"))
+        st.caption("DEMO DATABASE: kept apart from your own cases" if config.DEMO_MODE else
+                   "Demo cases cannot be deleted. To keep them in a separate database, start"
+                   " CaseLens with: python -m caselens.demo")
+
+
+def show_home(conn, log_conn):
+    open_chosen(log_conn)
+    known = cases.known_cases(conn)
+    if st.session_state.get("ask_folder"):
+        st.info("CaseLens does not know where this case's files are. Fill in the folder under"
+                " Advanced, below.")
+    with st.container(key="home"):
+        left, right = st.columns([8, 5], gap="medium")
+        with left:
+            with st.container(key="home_demo"):
+                words, button = st.columns([5, 3], vertical_alignment="center")
+                words.html(homeview.panel_html(
+                    "open", "play", "See it work on a made-up case",
+                    "Camera, gate and phone records, statements and a vehicle video.",
+                    "it is made, checked and opened for you in a few seconds."))
+                if button.button("Try the demo", key="load_demo", type="primary",
+                                 width="stretch"):
+                    made = importing(cases.load_demo, conn, log_conn, "analyst")
+                    if made:
+                        case_id, folder, result = made
+                        open_case(case_id, folder)
+                        note("success", f"Imported {result.events} events.")
+                    st.rerun()
+            to_open, to_start = st.columns(2, gap="small")
+            with to_open.container(key="home_open", height="stretch"):
+                st.html(homeview.panel_html(
+                    "open", "case", "Open a case", "Go on with a case that was started here.",
+                    "you pick one from the list. Its records are checked again as it opens."))
+                st.button("See all cases", key="see_cases", on_click=remember,
+                          args=("home_list", True))
+            with to_start.container(key="home_scene", height="stretch"):
+                st.html(homeview.panel_html(
+                    "scene", "scene", "Start a scene", "Record a made-up scene from the beginning.",
+                    "a new case opens, ready for the scene and its exhibits."))
+                name, button = st.columns([3, 2], vertical_alignment="bottom", gap="small")
+                case_id = name.text_input("Name for the new case", key="new_id",
+                                          help="Letters, digits, '-' and '_'.").strip()
+                if button.button("Start", key="new_scene", width="stretch"):
+                    try:
+                        cases.check_new(log_conn, case_id)
+                    except ValueError as error:
+                        note("error", "This name cannot be used.", str(error))
+                    else:
+                        open_case(case_id, "")
+                        st.session_state["first_tab"] = "Scene"
+                    st.rerun()
+        with right:
+            if st.session_state.get("home_list"):
+                show_all_cases(known)
+            else:
+                show_recent(conn, log_conn, known)
+        st.html(homeview.steps_html())
+    show_advanced(conn, log_conn, known)
 
 
 def show_import(conn, log):
@@ -1134,7 +1224,8 @@ def show_entered_here(conn, log, review):
     """A case without imported evidence."""
     on_exhibits, on_scene, evidence, custody = st.tabs(
         ["Exhibits", "Scene", "Import evidence", "Custody log"],
-        default="Scene" if review.scene and not review.exhibits else "Exhibits")
+        default=st.session_state.get("first_tab") or (
+            "Scene" if review.scene and not review.exhibits else "Exhibits"))
     with on_exhibits:
         show_exhibits(log, review)
     with on_scene:
@@ -1153,7 +1244,13 @@ def show_label(place, label):
 def main():
     st.set_page_config(page_title="CaseLens", layout="wide")
     st.html(STYLE)
-    st.title("CaseLens")
+    case_id, case_dir = st.session_state.get("case", (None, ""))
+    library = st.session_state.get("view") == "Knowledge base"
+    at_home = not case_id and not library
+    if at_home:
+        st.html(homeview.header_html())
+    else:
+        st.title("CaseLens")
     # There is no login, so no other computer or phone may open this.
     if st.get_option("server.address") != ADDRESS:
         st.error(f"CaseLens runs on {ADDRESS} only, so nothing is shown. Stop it, then start it"
@@ -1162,18 +1259,18 @@ def main():
     label = st.container(key="data_label").empty()  # filled again once the kind of data is known
     show_label(label, "NO CASE OPEN")
     show_notes()
-    case_id, case_dir = st.session_state.get("case", (None, ""))
-    with st.sidebar:
-        library = st.radio("View", ["Case", "Knowledge base"], key="view") != "Case"
-        if case_id and not library:
-            st.caption("Open case")
-            st.text(safe(case_id))
-            if case_dir:
-                st.caption("Case folder")
-                st.text(safe(case_dir))
-            st.button("Close case", key="close_case", on_click=close_case)
-        if config.DEMO_MODE:
-            st.caption("DEMO DATABASE: kept apart from your own cases")
+    if not at_home:  # an empty sidebar is not drawn, which leaves the home screen its full width
+        with st.sidebar:
+            st.radio("View", ["Case", "Knowledge base"], key="view")
+            if case_id and not library:
+                st.caption("Open case")
+                st.text(safe(case_id))
+                if case_dir:
+                    st.caption("Case folder")
+                    st.text(safe(case_dir))
+                st.button("Close case", key="close_case", on_click=close_case)
+            if config.DEMO_MODE:
+                st.caption("DEMO DATABASE: kept apart from your own cases")
     if case_id:
         show_label(label, NOT_VERIFIED)  # until the checks below have run
     if library:

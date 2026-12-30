@@ -15,7 +15,7 @@ SCREEN = """
 import sys
 from streamlit.testing.v1 import AppTest
 screen = AppTest.from_file(sys.argv[1], default_timeout=60).run()
-print([e.value for e in screen.error], len(screen.radio), len(screen.exception))
+print([e.value for e in screen.error], len(screen.button) > 0, len(screen.exception))
 """
 
 
@@ -37,12 +37,12 @@ def test_nothing_is_shown_on_any_other_address(tmp_path, address):
     # With no address at all, Streamlit listens on every network.
     changes = {} if address is None else {"STREAMLIT_SERVER_ADDRESS": address}
     shown = screen_from(tmp_path, **changes)
-    assert "CaseLens runs on 127.0.0.1 only" in shown and shown.strip().endswith("] 0 0")
+    assert "CaseLens runs on 127.0.0.1 only" in shown and shown.strip().endswith("] False 0")
 
 
 def test_it_opens_on_this_computers_own_address(tmp_path):
     shown = screen_from(tmp_path, STREAMLIT_SERVER_ADDRESS="127.0.0.1")
-    assert shown.strip() == "[] 1 0"
+    assert shown.strip() == "[] True 0"
 
 
 def test_started_from_another_folder_it_listens_on_this_computer_only(tmp_path):

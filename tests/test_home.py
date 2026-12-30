@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from caselens import answers, cases, config, importer, knowledge, ollama, scene
+from caselens import (answers, cases, config, exhibitdemo, exhibits, homeview, importer,
+                      knowledge, ollama, scene)
 from caselens.custody import CustodyLog
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
@@ -23,6 +24,7 @@ def home(settings, tmp_path, monkeypatch):
     monkeypatch.setattr(knowledge, "KNOWLEDGE_LOG", f"test-{uuid.uuid4().hex}")
     monkeypatch.setattr(answers, "KEPT_ANSWERS", tmp_path / "kb")
     monkeypatch.setattr(scene, "SCENES", tmp_path / "scenes")
+    monkeypatch.setattr(exhibits, "EXHIBITS", tmp_path / "exhibits")
     return AppTest.from_file(APP, default_timeout=60).run()
 
 
@@ -31,7 +33,11 @@ def shown(screen):
         e.value for kind in (screen.text, screen.warning, screen.error, screen.info,
                              screen.success, screen.caption, screen.subheader,
                              screen.markdown)
-        for e in kind])
+        for e in kind] + [drawn(screen)])
+
+
+def drawn(screen):
+    return "\n".join(h.proto.body for h in screen.get("html") if "<style>" not in h.proto.body)
 
 
 def press(screen, key):
@@ -150,3 +156,108 @@ def test_an_unreachable_database_says_what_to_do(home, monkeypatch):
     monkeypatch.setattr(config, "load_settings", down)
     home.run()
     assert "Cannot connect to the database" in shown(home) and "MySQL" in shown(home)
+
+
+@pytest.fixture
+def only(app_db, monkeypatch):
+    """The home screen lists only the given cases, whatever else is in the test database."""
+    real = cases.known_cases
+
+    def keep(*ids):
+        monkeypatch.setattr(cases, "known_cases",
+                            lambda conn: [k for k in real(conn) if k[0] in ids])
+    keep()
+    return keep
+
+
+def test_the_home_screen_has_one_large_button_two_cards_and_three_steps(home):
+    assert [b.label for b in home.button if b.proto.type == "primary"] == ["Try the demo"]
+    text = drawn(home)
+    for words in ("CaseLens", "Open a case", "Start a scene", "How it works", "Collect",
+                  "Check custody", "Report", "Recent cases"):
+        assert words in text
+    assert text.count("What happens next") == 3
+
+
+def test_technical_things_are_only_under_advanced(home):
+    advanced = next(e for e in home.expander if e.label == "Advanced")
+    inside = {w.key for kind in (advanced.button, advanced.selectbox, advanced.text_input)
+              for w in kind}
+    everywhere = {w.key for kind in (home.button, home.selectbox, home.text_input) for w in kind}
+    technical = {k for k in everywhere if k in ("load_exhibit_demo", "open_library", "open_id",
+                                                "open_case") or k.startswith("open_dir_")}
+    assert technical and technical <= inside
+    assert not home.sidebar.radio
+    for word in ("folder", "database", "hash", "import", "python"):
+        assert word not in drawn(home).lower()
+
+
+def test_with_no_cases_it_says_what_to_do(home, only):
+    home.run()
+    assert "No cases yet" in drawn(home) and "Try the demo" in drawn(home)
+
+
+def test_recent_cases_are_cards_with_a_status_checked_now(home, only, app_db, settings, tmp_path):
+    case_id = exhibitdemo.load_exhibit_demo(app_db, app_db)
+    only(case_id)
+    home.run()
+    assert "3 exhibits" in drawn(home) and "7 flags need explanation" in drawn(home)
+    assert "SIMULATED" in drawn(home)
+    record = next(p for p in (tmp_path / "exhibits" / case_id).rglob("*") if p.is_file())
+    record.write_bytes(record.read_bytes() + b" ")
+    home.run()
+    assert "Checks failed" in drawn(home)
+    assert "flag" not in drawn(home) and "3 exhibits" not in drawn(home)
+
+
+def test_a_recent_case_opens_from_its_card(home, only):
+    press(home, "load_demo")
+    case_id = home.session_state["case"][0]
+    press(home, "close_case")
+    only(case_id)
+    home.run()
+    assert "Checks passed" in drawn(home)
+    press(home, f"recent_{case_id}")
+    assert not home.error and "HARD  subject P1" in shown(home)
+
+
+def test_a_case_with_an_unknown_folder_is_not_called_failed(home, only, monkeypatch, tmp_path):
+    press(home, "load_demo")
+    case_id, folder = home.session_state["case"]
+    press(home, "close_case")
+    only(case_id)
+    monkeypatch.setattr(cases, "usual_folder", lambda case_id: "")
+    home.run()
+    assert "Checked when you open it" in drawn(home) and "Checks failed" not in drawn(home)
+    press(home, f"recent_{case_id}")  # it asks, instead of opening a case that must fail
+    assert "case" not in home.session_state and "Advanced" in home.info[0].value
+    assert home.selectbox(key="open_id").value == case_id
+    home.text_input(key=f"open_dir_{case_id}").set_value(folder)
+    press(home, "open_case")
+    assert "HARD  subject P1" in shown(home)
+
+
+def test_every_case_can_be_found_without_a_dropdown(home, only, app_db, tmp_path):
+    ids = [f"test-{uuid.uuid4().hex}" for _ in range(homeview.RECENT + 2)]
+    for case_id in ids:
+        CustodyLog(app_db, case_id, importer.ANCHOR_DIR).append("a", "NOTE")
+    only(*ids)
+    home.run()
+    keys = {b.key for b in home.button}
+    assert sum(f"recent_{i}" in keys for i in ids) == homeview.RECENT
+    press(home, "see_cases")
+    assert {f"listed_{i}" for i in ids} <= {b.key for b in home.button}
+    home.text_input(key="find_case").set_value(ids[0][5:].upper()).run()
+    assert [b.key for b in home.button if b.key.startswith("listed_")] == [f"listed_{ids[0]}"]
+    home.text_input(key="find_case").set_value("no such case").run()
+    assert "No case has that in its name" in shown(home)
+
+
+def test_a_new_scene_opens_on_the_scene_tab(home, monkeypatch):
+    import streamlit
+    defaults = []
+    real = streamlit.tabs
+    monkeypatch.setattr(streamlit, "tabs", lambda names, **k: defaults.append(k.get("default"))
+                        or real(names, **k))
+    new_case(home, f"test-{uuid.uuid4().hex}")
+    assert defaults == ["Scene"]

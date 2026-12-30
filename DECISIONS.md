@@ -367,3 +367,16 @@ Decided for part 3b (your rules):
 - An explanation is tied to the flag's kind, entries and exact wording. A flag that says something
   new, for example after a correction or another limit, starts without an explanation. The old one
   stays in the history. Rewording a flag in the code would also unmark older explanations.
+
+## Stage 3 of the screen, step 1: home (30 December 2026)
+- Colours, chosen by the owner, mean the same on every screen: blue for cases, teal for exhibits,
+  violet for scenes, green for done, and amber only for "needs explanation". No red for a finding.
+  A failed check is dark with words. A colour never stands alone.
+- The icons are our own SVG drawings. Streamlit removes SVG from HTML, so the style sheet holds
+  them. Nothing is loaded from the internet.
+- A recent case's status is never stored. It is worked out by the same checks each time, so a
+  changed file shows on the card at once. Three cards keep this to a fraction of a second.
+- A case whose evidence folder is not known is not called failed, because nothing was checked.
+- "Checks passed" means the custody and file checks. It says nothing about the findings.
+- Technical things are under "Advanced": case ids, folders, the exhibits demo, the knowledge base
+  and the note about the separate demo database.

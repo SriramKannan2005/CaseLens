@@ -123,7 +123,7 @@ def _icon_class(kind):
     return "cl-icon-" + kind.replace(" ", "-")
 
 
-def _icon_rule(kind, path):
+def icon_rule(kind, path):
     drawing = quote(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"'
                     f' stroke="black" stroke-width="1.5" stroke-linejoin="round"'
                     f' stroke-linecap="round"><path d="{path}"/></svg>')
@@ -131,7 +131,7 @@ def _icon_rule(kind, path):
             " no-repeat; }\n")
 
 
-STYLE += "".join(_icon_rule(kind, path) for kind, path in ICONS.items())
+STYLE += "".join(icon_rule(kind, path) for kind, path in ICONS.items())
 
 
 def esc(value):

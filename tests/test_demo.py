@@ -67,10 +67,12 @@ def test_the_screen_says_which_database_is_open(screen, monkeypatch):
     monkeypatch.setattr(config, "DEMO_MODE", True)
     shown = screen()
     assert not shown.exception
+    assert any("DEMO DATABASE" in c.value for c in shown.caption)
+    shown.button(key="open_library").click().run()
     assert any("DEMO DATABASE" in c.value for c in shown.sidebar.caption)
     monkeypatch.setattr(config, "DEMO_MODE", False)
     shown = screen()
-    assert not any("DEMO DATABASE" in c.value for c in shown.sidebar.caption)
+    assert not any("DEMO DATABASE" in c.value for c in shown.caption)
     assert any("python -m caselens.demo" in c.value for c in shown.caption)
 
 

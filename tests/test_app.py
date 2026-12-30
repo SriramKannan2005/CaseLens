@@ -345,7 +345,7 @@ def library(screen, tmp_path, monkeypatch):
     (folder / "guide.pdf").write_bytes(pdf_bytes(["Photograph the *scene* first.", ""]))
     monkeypatch.setattr(knowledge, "SOURCES", folder)
     monkeypatch.setattr(knowledge, "KNOWLEDGE_LOG", f"test-{uuid.uuid4().hex}")
-    return screen.sidebar.radio(key="view").set_value("Knowledge base").run()
+    return screen.button(key="open_library").click().run()
 
 
 def approve_guide(screen):

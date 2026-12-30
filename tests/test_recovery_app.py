@@ -116,7 +116,7 @@ def test_the_knowledge_base_settles_it_too(settings, on_test_db, monkeypatch):
     log = CustodyLog(conn, knowledge.KNOWLEDGE_LOG, importer.ANCHOR_DIR)
     cut_off(log, monkeypatch, "_save_anchor")
     screen = AppTest.from_file(APP, default_timeout=60).run()
-    screen.radio(key="view").set_value("Knowledge base").run()
+    screen.button(key="open_library").click().run()
     conn.close()
     assert not screen.exception
     assert "so the save was finished" in shown(screen)
