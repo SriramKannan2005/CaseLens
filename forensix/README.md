@@ -23,7 +23,7 @@ Git there were copied. No `.env`, key, upload, dataset or evaluation image was.
   code.
 - `requirements.txt`: cut to the six packages that this code imports, with the same versions.
 - `caselens_run.py`: new, written for CaseLens. It switches network access off, runs one job and returns
-  only listed fields. The ForensiX verdict and overall score are not passed on, and neither is a location.
+  only listed fields. ForensiX's own log file, which holds a verdict for every file, is switched off. The ForensiX verdict and overall score are not passed on, and neither is a location.
 
 ## Known limits of the copied code
 

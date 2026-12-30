@@ -9,6 +9,7 @@ Network access is switched off, and memory is limited, before anything of Forens
 
 import ctypes
 import json
+import logging
 import os
 import socket
 import sys
@@ -42,6 +43,10 @@ def limit_memory(most):
             and kernel.AssignProcessToJobObject(job, ctypes.c_void_p(kernel.GetCurrentProcess()))):
         raise OSError("the memory limit could not be set")  # so nothing is read without it
 
+
+# ForensiX writes its verdict on every file to a log on disk. Nothing may leave but the result below.
+logging.disable(logging.CRITICAL)
+logging.FileHandler = lambda *_args, **_kwargs: logging.NullHandler()
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ["FORENSIX_CNN_DEVICE"] = "cpu"  # the graphics card stays free, and every run is the same

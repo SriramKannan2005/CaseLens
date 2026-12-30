@@ -710,7 +710,8 @@ Written before the code. The owner approved the module without a separate review
   setting or password of CaseLens, and network access is switched off inside it. That is a safeguard in
   Python code, not a firewall.
 - A small runner passes on only listed fields. ForensiX forms a verdict and an overall authenticity
-  score, and those never leave its process. Neither does a location.
+  score, and those never leave its process. Neither does a location. Its log file, which would hold the
+  verdicts, is switched off.
 - Only the `model.pt` whose hash is written in `caselens/forensix.py` is used, because the error rates
   belong to that file. It is not in Git, so another computer needs a copy of it.
 - Its process may use at most 4 GB of memory and 300 seconds, because the copied readers have no size limit

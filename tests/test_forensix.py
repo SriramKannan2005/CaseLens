@@ -66,6 +66,14 @@ def test_an_image_gives_scores_and_never_a_verdict_and_a_bad_one_costs_only_itse
 
 
 @here
+def test_no_verdict_is_left_in_a_log_file():
+    log = forensix.FOLDER / "outputs" / "logs" / "forensix.log"
+    before = log.read_bytes() if log.exists() else None
+    forensix.run(forensix.IMAGE, [(grain(), ".png")])
+    assert (log.read_bytes() if log.exists() else None) == before
+
+
+@here
 def test_nothing_in_its_process_can_open_a_connection():
     code = ("import runpy, socket\n"
             f"runpy.run_path({str(ROOT / 'forensix' / 'caselens_run.py')!r}, run_name='x')\n"
