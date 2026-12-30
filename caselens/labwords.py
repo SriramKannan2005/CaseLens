@@ -81,6 +81,12 @@ def list_source(entry, review):
             f" {entry.data['source']}, held at {entry.data['held']}. {compare.SHUFFLED}")
 
 
+def labels(version, review):
+    """What has to stand beside a result, because of what it covers."""
+    return ". ".join(dict.fromkeys(filter(None, (
+        compare.DISCIPLINES[e.data["kind"]].label for e in compare.covered(review.lab, version)))))
+
+
 def covers(version):
     """Which comparison entries a result lists, or "" if there are none."""
     listed = version.data.get("covers")

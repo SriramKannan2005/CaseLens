@@ -44,6 +44,8 @@ class Discipline:
 DISCIPLINES = {
     "fingerprint": Discipline("Fingerprint", "print",
                               ("identification", "exclusion", INCONCLUSIVE, NOT_COMPARED)),
+    "face": Discipline("Face", "image", ("possible lead", "exclusion", INCONCLUSIVE, NOT_COMPARED),
+                       "Investigative lead, not an identification"),
 }
 
 CODE = re.compile(r"(?=[A-Za-z0-9-]*[0-9])[A-Za-z][A-Za-z0-9-]{0,19}")

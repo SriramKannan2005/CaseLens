@@ -5,7 +5,7 @@ from caselens.caseview import esc_lines
 from caselens.exhibits import SEAL_CHECKED
 from caselens.exhibitview import _mark, esc
 from caselens.homeview import INK, SOFT, TEAL
-from caselens.labwords import (covers, described, flags_beside, list_source, numbers, outcome, statement,
+from caselens.labwords import (covers, described, flags_beside, labels, list_source, numbers, outcome, statement,
                                steps_of, target_name, when)
 from caselens.localtime import local
 
@@ -145,7 +145,7 @@ def _version(version, label, review):
     state, versions = review.lab, review.lab.versions(version)
     lines = [f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}."
              f" Entry {version.sequence}. {lab.AS_TYPED}"]
-    lines += filter(None, [statement(version, review), covers(version)])
+    lines += filter(None, [labels(version, review), statement(version, review), covers(version)])
     if label != lab.UNRELEASED and not version.data.get("form"):
         lines.append(lab.NO_FORM_USED)
     lines += [step for _, step in steps_of(version, review)]
@@ -206,6 +206,11 @@ def _target(questioned, target, review):
             + _outcomes(questioned, target, review) + "</div>")
 
 
+def _discipline(questioned):
+    d = compare.DISCIPLINES[questioned.data["kind"]]
+    return d.name, d.label
+
+
 def comparisons_html(review):
     """Each questioned item, what was said about it, and what it was compared with, by codes only."""
     state, parts = review.lab, []
@@ -213,7 +218,7 @@ def comparisons_html(review):
         number = numbers([q.data["exhibit"]], _held(review))
         parts.append(
             f"<li><strong>{esc(number)}, {esc(q.data['item'])}</strong>"
-            f'<span class="cl-small">{esc(compare.DISCIPLINES[q.data["kind"]].name)}</span>'
+            f'<span class="cl-small">{esc(". ".join(filter(None, _discipline(q))))}</span>'
             + "".join(f'<div class="cl-typed">{esc_lines(e.data["text"])}</div>'
                       f'<span class="cl-small">{esc(described(e, review))}</span>'
                       for e in state.versions(q))

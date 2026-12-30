@@ -650,3 +650,10 @@ Decided for part 3b (your rules):
 - The order is shuffled once and kept, so the record shows what the examiner saw. The typed order is not
   kept anywhere.
 - Roles are neutral: complainant, witness, had lawful access, person asked for a sample, not stated.
+
+### Lab examination forms, row 5: faces (31 December 2026)
+- The same register, with its own outcomes and the label. The label stands beside the item, every outcome,
+  an exclusion included, and every result that covers one.
+- A face is compared only with references of faces, so one person can have a sample of each kind.
+- The text of a result is typed freely. CaseLens cannot stop an examiner from writing "identification"
+  there, but the label stands beside it.

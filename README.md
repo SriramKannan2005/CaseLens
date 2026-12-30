@@ -502,7 +502,7 @@ examination, review and release of results.
   It does not stop a release, but the reviewer cannot approve the result without a written reason.
 - **Flags on a form:** a failed control, an overdue calibration and a hash mismatch need an explanation. The explanation is
   a new entry and never clears the flag. Overdue calibration does not stop a release.
-- **Comparison register:** for questioned fingerprints. CaseLens compares nothing itself: no matching, no
+- **Comparison register:** for questioned fingerprints and faces. CaseLens compares nothing itself: no matching, no
   scores and no ranking. Persons are case codes, never names. The screen shows codes only; the role
   is in the report. A reference sample is an exhibit of its own, with an authority reference.
   - The questioned print is described before any reference is shown. Showing one is an entry. A later
@@ -514,7 +514,9 @@ examination, review and release of results.
     differ, both stay, it is flagged, and the reviewer must give a written reason to approve.
   - A result lists the exact entries it covers. On an exhibit with a questioned print, a release needs both
     outcomes for every candidate and every reference that was shown. Neither examiner can review.
-  - Labelled placeholders only: no real prints. Without a login this hides things on the screens only.
+  - For faces, "possible lead" takes the place of identification, and every outcome and result is labelled
+    "Investigative lead, not an identification".
+  - Labelled placeholders only: no real prints or faces. Without a login this hides things on the screens only.
 - **Review:** a second person approves one exact version of a result, or sends it back with a reason. The
   reviewer's name, and the name typed with the entry, must differ from everyone who was assigned to
   the exhibit, or who gave or typed its notes or results. Corrected entries count too, and a replaced

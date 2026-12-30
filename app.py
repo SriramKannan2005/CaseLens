@@ -1711,7 +1711,7 @@ def compare_fields(kind, key, state, known, holders, old=None):
         data["reason"] = need("reason", "Reason", typed("Reason" + (" *" if must else ""), f"{key}_reason",
                                                         start.get("reason", "")), must)
         if discipline and discipline.label:
-            st.caption(f"{discipline.label.capitalize()}.")
+            st.caption(f"{discipline.label}.")
     return data, needed
 
 
@@ -1720,7 +1720,7 @@ def show_comparisons(log, review, known, holders, name):
     st.subheader("Comparison register")
     st.caption(f"{compare.NO_ALGORITHM} Made-up records and labelled placeholders only: no real prints or"
                " faces.")
-    st.caption(f"Persons are case codes. The questioned print is described before any reference is shown."
+    st.caption(f"Persons are case codes. The questioned print or image is described before any reference is shown."
                f" {compare.HELP} {compare.SCREENS_ONLY}")
     if state and any(state.current(k) for k in (compare.REFERENCE, compare.QUESTIONED)):
         st.html(labview.comparisons_html(review))

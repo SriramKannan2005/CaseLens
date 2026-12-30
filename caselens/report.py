@@ -29,7 +29,7 @@ from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
 from caselens.exhibits import MISTAKE
 from caselens.importer import ANCHOR_DIR
-from caselens.labwords import (covers, described, flags_beside, list_source, outcome, statement, steps_of,
+from caselens.labwords import (covers, described, flags_beside, labels, list_source, outcome, statement, steps_of,
                                target_name, when)
 from caselens.localtime import UTC, local, span
 from caselens.parse import OWN_EXPERIMENT, safe
@@ -567,7 +567,8 @@ def _compared(review, version):
     if not listed:
         return ""
     last = state.last_release(version)
-    parts = [_p(f"{covers(version)} {compare.NO_ALGORITHM} {compare.SCREENS_ONLY}")]
+    parts = [_p(labels(version, review))] if labels(version, review) else []
+    parts += [_p(f"{covers(version)} {compare.NO_ALGORITHM} {compare.SCREENS_ONLY}")]
     for first in dict.fromkeys(e.data["questioned"] for e in listed):
         q = [e for e in state.versions(compare.item(state, first)) if e.sequence <= last]
         targets = {t.key: t for t in compare.targets(state, first)}

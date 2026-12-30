@@ -66,10 +66,10 @@ def register(desk, book, path, app_db, log, tmp_path):  # noqa: F811
             return desk(COMPARISON, timed(by, 11, questioned=self.item(), place=place, outcome=said,
                                           target=target or self.targets()[0], reason=reason), **options)
 
-        def ready(self, first="exclusion", second="exclusion", **options):
+        def ready(self, first="exclusion", second="exclusion", kind=FINGERPRINT, **options):
             self.person()
-            self.reference()
-            self.questioned()
+            self.reference(kind=kind)
+            self.questioned(kind=kind)
             self.show()
             self.outcome(FIRST, first, **options)
             return self.outcome(SECOND, second, **options)
@@ -465,3 +465,56 @@ def test_typed_text_stays_text(register, build):  # noqa: F811
     review = register.questioned("<script>x</script>\n  second line", item="<b>Mark")
     assert "<script>x" not in compare_view(review) and "<b>Mark" not in compare_view(review)
     assert "\n  second line" in compare_view(review)
+
+
+# Faces: a possible lead at most
+
+LEAD = "Investigative lead, not an identification"
+
+
+def test_a_face_has_a_lead_and_never_an_identification(register):
+    assert compare.DISCIPLINES["face"].outcomes == ("possible lead", "exclusion", "inconclusive",
+                                                    "not compared")
+    register.person()
+    register.reference(kind="face")
+    register.questioned(kind="face")
+    register.show()
+    with pytest.raises(ValueError, match="outcome"):
+        register.outcome(said="identification")
+
+
+@pytest.mark.parametrize("said", ["possible lead", "exclusion"])
+def test_the_label_stands_beside_every_face_outcome_and_result(register, build, said):  # noqa: F811
+    seen = html.unescape(compare_view(register.ready(said, said, kind="face")))
+    assert seen.count(LEAD) == 3  # the item and both outcomes
+    review = register.result()
+    assert LEAD in labview.results_html(review)
+    register.approve()
+    register.release()
+    text = section(build()[0])
+    assert text.count(LEAD) >= 3 and "Face comparison" in text and said.capitalize() in text
+
+
+def test_a_print_does_not_have_the_label_of_a_face(register):
+    review = register.ready()
+    register.result()
+    assert LEAD not in compare_view(review) + labview.results_html(review)
+
+
+def test_a_face_is_not_compared_with_the_print_of_a_person(register):
+    register.person()
+    register.reference(kind=FINGERPRINT)
+    register.questioned(kind="face")
+    assert register.targets() == []
+    register.reference(kind="face")
+    assert len(register.targets()) == 1
+
+
+def test_faces_follow_the_same_order_blinding_and_release(register):
+    register.ready("possible lead", "exclusion", kind="face")
+    assert compare.disagreements(register.lab(), register.covers())
+    register.candidates("AB-7")
+    register.result()
+    register.approve(reason="Made-up reason")
+    with pytest.raises(ValueError, match="no outcome of both examiners"):
+        register.release()
