@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+from caselens import contradictions as pairs
 from caselens.contradictions import NONE
 from caselens.exhibitview import AMBER, esc, flag_count, icon_rule
 from caselens.homeview import BLUE, GREEN, INK, SOFT, TEAL, VIOLET, pic, title
@@ -18,6 +19,7 @@ from caselens.parse import OWN_EXPERIMENT
 from caselens.report import ACTION as REPORT_ACTION
 from caselens.report import SPEED_ACTION
 from caselens.scene import NOT_MARKED
+from caselens.suggest import HEADING
 
 OVERVIEW, SCENE, EXHIBITS, EVIDENCE = "Overview", "Scene", "Exhibits", "Evidence"
 TIMELINE, CONFLICTS, SPEED = "Timeline", "Conflicts", "Speed check"
@@ -124,6 +126,19 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .cl-item > div {{ min-width: 0; }} .cl-item strong {{ display: block; overflow-wrap: anywhere; }}
 .cl-item .cl-small {{ display: block; color: {SOFT}; font-size: .85rem; overflow-wrap: anywhere; }}
 .cl-item .cl-state {{ font-size: .85rem; }}
+[class*="st-key-conflict_"] {{ border: 1px solid #C3D0D5; border-left: 6px solid {BLUE[0]}; border-radius: 6px;
+  padding: .7rem .9rem; gap: .5rem; }}
+.cl-conflict {{ color: {INK}; line-height: 1.4; }}
+.cl-conflict header {{ display: flex; gap: .7rem; align-items: baseline; flex-wrap: wrap; margin-bottom: .5rem; }}
+.cl-conflict header strong {{ font-size: 1.1rem; }}
+.cl-label {{ background: {BLUE[1]}; color: {BLUE[0]}; border: 1px solid {BLUE[0]}; border-radius: 3px;
+  padding: 0 .5rem; font-weight: 600; font-size: .85rem; }}
+.cl-pair {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .7rem; }}
+.cl-record {{ background: #F4F7F8; border-radius: 6px; padding: .5rem .75rem; overflow-wrap: anywhere; }}
+.cl-record strong {{ display: block; }}
+.cl-conflict .cl-small {{ color: {SOFT}; font-size: .85rem; display: block; }}
+.cl-conflict p {{ margin: .5rem 0 0; }} .cl-help {{ margin-top: .5rem; }}
+.cl-help ul {{ margin: .2rem 0 0 !important; padding-left: 1.2rem !important; }}
 .cl-chart {{ border: 1px solid #C3D0D5; border-radius: 6px; padding: .5rem .8rem .3rem; color: {INK};
   container-type: inline-size; }}
 .cl-lane {{ --lane: calc(100cqw - 8.5rem); display: grid; grid-template-columns: 8rem 1fr; gap: .5rem; border-top: 1px solid #DCE5E9;
@@ -357,3 +372,32 @@ def untimed_html(events):
     return grid_html(item_html("open", "timeline", f"{e.subject}, {e.location or 'unknown place'}",
                                [f"{e.source_file} line {e.source_line}", e.description],
                                "later", "Time not known") for e in events if not e.start_time)
+
+
+# What each label means, without saying which record is wrong or why.
+MEANING = {pairs.HARD: "Cannot both be correct", pairs.SOFT: "Fit for only some of the possible times",
+           pairs.GAP: "Could not be compared", NONE: "Consistent"}
+
+
+def _record_html(name, event, zone):
+    when = ("Time not known" if event.start_time is None else
+            f"{event.time_kind or 'kind not recorded'} {span(event.start_time, event.end_time, zone)}")
+    return (f'<div class="cl-record"><span class="cl-small">Record {name}</span>'
+            f"<strong>{esc(event.location or 'Unknown place')}</strong><div>{esc(when)}</div>"
+            f"<div>{esc(event.description)}</div>"
+            f'<span class="cl-small">{esc(event.source_file)} line {event.source_line}</span></div>')
+
+
+def conflict_html(finding, advice, zone):
+    """Two records side by side, in the order of their sources. Both are drawn alike."""
+    travel = "" if finding.travel is None else f" Travel time used: {finding.travel} s."
+    helps = ""
+    if advice:
+        helps = (f'<div class="cl-help"><strong>{esc(HEADING)}</strong><ul>' + "".join(
+            f'<li>{esc(s.what)} <span class="cl-small">Why: {esc(s.why)}</span></li>'
+            for s in advice) + "</ul></div>")
+    return (f'<div class="cl-conflict"><header><span class="cl-label">{finding.label}</span>'
+            f"<strong>{MEANING[finding.label]}</strong><span>Subject {esc(finding.a.subject)}</span>"
+            f'</header><div class="cl-pair">{_record_html("A", finding.a, zone)}'
+            f'{_record_html("B", finding.b, zone)}</div>'
+            f"<p><strong>Why:</strong> {esc(finding.rule)}{travel}</p>{helps}</div>")

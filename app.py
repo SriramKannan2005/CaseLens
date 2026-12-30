@@ -360,23 +360,39 @@ def show_records(review, zone):
 
 
 def show_conflicts(review):
-    if review.data_label == OWN_EXPERIMENT:
-        st.text(CLIP_ONLY)
+    st.html(caseview.head_html("open", "conflicts", "Conflicts",
+                               "Two records about one subject that do not fit together. It does"
+                               " not say which is wrong."))
+    if review.problems:
+        st.html(caseview.withheld_html())
         return
-    st.caption("HARD means the two records cannot both be correct. It does not say "
-               "which is wrong. Statement times are treated as exact, and a device "
-               "record places the device, not necessarily the person.")
+    if not review.imported:
+        st.html(caseview.empty_html("open", "conflicts", "There is nothing to compare yet.",
+                                    "Import evidence first. The Evidence step shows how."))
+        return
+    if review.data_label == OWN_EXPERIMENT:
+        st.html(caseview.empty_html("open", "speed", CLIP_ONLY, " Go to the speed check."))
+        return
     show_all = st.checkbox("Show consistent pairs too", key="show_all")
     order = {HARD: 0, SOFT: 1, GAP: 2, NONE: 3}
     shown = [f for f in sorted(review.findings, key=lambda f: order[f.label])
              if show_all or f.label != NONE]
     if not shown:
-        st.text("No conflicts or gaps among the compared pairs.")
-    if any(f.label in (GAP, SOFT) for f in shown):
-        st.caption(" ".join(CASE_NOTES))
-    for finding in shown:
-        advice = format_suggestions(suggest_pair(finding, review.offsets))
-        st.text(format_finding(finding, review.zone) + (f"\n\n{advice}" if advice else ""))
+        st.html(caseview.empty_html("done", "passed", "No conflicts or gaps among the compared"
+                                    " pairs.", "Tick the box above to see the pairs that fit."))
+    for n, finding in enumerate(shown):
+        advice = suggest_pair(finding, review.offsets)
+        with st.container(key=f"conflict_{n}"):
+            st.html(caseview.conflict_html(finding, advice, review.zone))
+            with st.expander("Details"):
+                words = format_suggestions(advice)
+                st.text(format_finding(finding, review.zone) + (f"\n\n{words}" if words else ""))
+    with st.expander("How pairs are compared"):
+        st.caption("HARD means the two records cannot both be correct. It does not say "
+                   "which is wrong. Statement times are treated as exact, and a device "
+                   "record places the device, not necessarily the person.")
+        if any(f.label in (GAP, SOFT) for f in shown):
+            st.caption(" ".join(CASE_NOTES))
 
 
 @st.cache_data(show_spinner=False, max_entries=2)
@@ -1356,12 +1372,7 @@ def show_case(conn, log, case_dir, review):
     with tabs[caseview.TIMELINE]:
         show_timeline(review)
     with tabs[caseview.CONFLICTS]:
-        if withheld:
-            st.text("Withheld until the checks pass.")
-        elif not review.imported:
-            st.text("There is nothing to compare until evidence is imported.")
-        else:
-            show_conflicts(review)
+        show_conflicts(review)
     with tabs[caseview.SPEED]:
         if withheld:
             st.text("Withheld until the checks pass.")

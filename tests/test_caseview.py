@@ -10,9 +10,10 @@ from caselens.caseview import (ATTENTION, CONFLICTS, CUSTODY, DONE, EVIDENCE, EX
                                NOT_STARTED, REPORT, SCENE, SPEED, STEPS, TIMELINE, UNUSED,
                                WAITING, WITHHELD, next_step, steps)
 from caselens.clock import Event
-from caselens.contradictions import GAP, HARD
+from caselens.contradictions import GAP, HARD, Finding
 from caselens.parse import OWN_EXPERIMENT, SIMULATED
 from caselens.review import Review
+from caselens.suggest import HEADING, Suggestion
 from test_home import drawn, home, new_case, press  # noqa: F401  (home is a fixture)
 from test_overview import scene_with
 
@@ -215,3 +216,29 @@ def test_the_chart_is_withheld_when_a_check_fails(home):  # noqa: F811
         file.write(b"\n")
     home.run()
     assert "cl-chart" not in drawn(home) and "Withheld until the checks pass" in drawn(home)
+
+
+def test_a_conflict_shows_both_records_alike_with_their_rows_and_the_reason():
+    a, b = record(line=6), record("<i>b.csv", 10, start=700, end=710)
+    found = Finding(HARD, a, b, 600, 86, 0, "Best gap 86 s is less than the travel time 600 s.")
+    drawing = caseview.conflict_html(found, [], "UTC")
+    assert "a.csv line 6" in drawing and "&lt;i&gt;b.csv line 10" in drawing
+    assert "Best gap 86 s" in drawing and "Cannot both be correct" in drawing
+    first, second = re.findall(r'<div class="cl-record">', drawing)
+    assert first == second and HEADING not in drawing
+    advice = caseview.conflict_html(found, [Suggestion("Measure <b>it</b>.", "It is missing.")], "UTC")
+    assert HEADING in advice and "Measure &lt;b&gt;it" in advice
+
+
+def test_conflict_words_name_nobody_as_wrong():
+    for words in caseview.MEANING.values():
+        for bad in ("guilt", "innocen", "lie", "liar", "false", "fault", "suspicious", "tamper"):
+            assert bad not in words.lower()
+
+
+def test_conflicts_are_cards_and_the_exact_wording_is_under_details(home):  # noqa: F811
+    press(home, "load_demo")
+    assert drawn(home).count('class="cl-conflict"') == 7
+    assert "HARD  subject P1" not in drawn(home)
+    home.checkbox(key="show_all").check().run()
+    assert drawn(home).count('class="cl-conflict"') > 7 and "Consistent" in drawn(home)
