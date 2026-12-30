@@ -130,7 +130,8 @@ started. Amber is used only for flags without an explanation. **Next step** open
 step after the one on screen.
 
 The overview shows events, sources, the number of HARD, SOFT and GAP pairs, exhibit flags,
-unmarked scene items, and whether the custody and file checks passed. If any integrity check
+unmarked scene items, and whether the files and custody log passed their checks, with the number
+of flags that still need explanation beside it. "Passed" covers only the files and the log. If any integrity check
 fails, every number and every finding is withheld. Reloading the page in the browser closes the
 case; open it again from the home screen.
 

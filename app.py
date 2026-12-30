@@ -276,7 +276,7 @@ def show_overview(review, case_id, case_dir):
     else:
         facts = cases.overview(review)
         *counts, unmarked, checked = facts
-        row = [*counts, cases.exhibit_fact(review), unmarked, checked]
+        row = [*counts, unmarked, cases.exhibit_fact(review), checked]
         for start in range(0, len(row), 4):
             for n, (column, fact) in enumerate(zip(st.columns(4), row[start:start + 4]), start):
                 look = TILES.get(fact.label, "open")

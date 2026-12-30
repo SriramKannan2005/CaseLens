@@ -51,6 +51,17 @@ def test_a_case_with_only_exhibits_has_a_report(build, demo, log):
                              "Limits"]
 
 
+def test_the_verdict_names_what_passed_and_the_flags_still_open(build, demo):
+    made, page = build()
+    waiting = sum(not e.explained(f) for e in demo for f in check(e))
+    verdict = re.search(r'<p class="verdict">(.*?)</p>',
+                        made.data.decode("utf-8").split("<h2>Summary</h2>")[1])[1]
+    assert waiting == 7
+    assert verdict == ("NO EVIDENCE IMPORTED. FILES AND CUSTODY LOG PASSED."
+                       " 7 FLAGS NEED EXPLANATION")
+    assert "ALL CHECKS" not in page.text
+
+
 def test_every_exhibit_is_there_with_every_entry_corrections_included(build, demo):
     _, page = build()
     for exhibit in demo:

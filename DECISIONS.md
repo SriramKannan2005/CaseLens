@@ -378,6 +378,7 @@ Decided for part 3b (your rules):
   changed file shows on the card at once. Three cards keep this to a fraction of a second.
 - A case whose evidence folder is not known is not called failed, because nothing was checked.
 - "Checks passed" means the custody and file checks. It says nothing about the findings.
+  (Replaced on 30 December 2026: the words are now "Files and log passed".)
 - Technical things are under "Advanced": case ids, folders, the exhibits demo, the knowledge base
   and the note about the separate demo database.
 - "Try the demo" makes one case with the records and the three exhibits (owner's decision). All
@@ -427,3 +428,10 @@ Decided for part 3b (your rules):
   incomplete.
 - Any failed check withholds the exhibits too, even when the exhibit files themselves are sound.
 - A case with only exhibits can have a report. It says NO EVIDENCE IMPORTED, not CHECKS FAILED.
+
+## What "passed" covers (30 December 2026)
+- The report said ALL CHECKS PASSED while exhibit flags were open. It now says FILES AND CUSTODY LOG
+  PASSED, followed by the number of flags that need explanation. The home cards, the case header,
+  the custody step and the overview say the same.
+- An explained flag is not in that number, but it stays in the report and in the total.
+- With no exhibits there is no flag count, because nothing was looked at.

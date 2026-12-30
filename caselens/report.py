@@ -20,7 +20,7 @@ from pathlib import Path
 import mysql.connector
 
 from caselens import custodychecks, scene
-from caselens.cases import exhibit_fact, overview
+from caselens.cases import exhibit_fact, open_flags, overview
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import DATA, load_settings
 from caselens.contradictions import GAP, HARD, NONE, SOFT, describe
@@ -45,6 +45,9 @@ REPORT_DIR = DATA / "reports"
 ACTION = "REPORT"
 SPEED_ACTION = re.compile(r"(?:OWN )?SPEED [A-Z]+ f(\d{1,9})-(\d{1,9})(?: \S+)?")
 NO_EVIDENCE = "NO EVIDENCE IMPORTED"
+PASSED = "FILES AND CUSTODY LOG PASSED"  # and nothing more: flags and findings can be open
+COVERS = ("Passed means that the files and the custody log match what was recorded. It does not say"
+          " that an entry is true, and it does not settle a flag, a conflict or a gap.")
 HASH_COVERS = ("The recorded SHA-256 covers this PDF file exactly as downloaded, not a printed or"
                " re-saved copy.")
 # Nothing is loaded and no script runs, whatever the page holds.
@@ -117,6 +120,7 @@ class Report:
     recorded: bool
     imported: bool
     built_at: datetime
+    verdict: str = ""  # what passed, in words; "" if a check failed
 
 
 def _speed_results(review, log, case_dir):
@@ -199,22 +203,30 @@ def _advice(suggestions):
     return _p(HEADING) + _bullets(f"{s.what} Why: {s.why}" for s in suggestions)
 
 
+def _verdict(review):
+    """What passed, with the number of flags that still need explanation beside it."""
+    beside = open_flags(review).upper()
+    return (("" if review.imported else f"{NO_EVIDENCE}. ") + PASSED
+            + (f". {beside}" if beside else ""))
+
+
 def _summary(review, speeds, problems):
     if problems:
         return '<p class="verdict failed">CHECKS FAILED</p>' + _p(
             "Findings, suggestions, speed results, clock offsets, the timeline, any scene"
             " record and any exhibits are left out, because they could rest on changed evidence.") + _bullets(problems)
     if not review.imported:
-        verdict = f'<p class="verdict">{NO_EVIDENCE}</p>' + _p(
-            "The custody log, any scene record and any exhibits were checked again for this report,"
-            " and passed."
-            " There is no evidence yet, so there is nothing to compare.")
+        verdict = _p(
+            "The custody log and the files of any scene record and any exhibits were checked again"
+            " for this report. There is no evidence yet, so there is nothing to compare.")
         name = ""
     else:
-        verdict = '<p class="verdict">ALL CHECKS PASSED</p>' + _p(
+        verdict = _p(
             "The custody log, every recorded file, the stored events, every recorded speed"
-            " result, any scene record and any exhibits were checked again for this report.")
+            " result, and the files of any scene record and any exhibits were checked again for"
+            " this report.")
         name = _p(f"Case name: {review.case.name}")
+    verdict = f'<p class="verdict">{_text(_verdict(review))}</p>' + verdict + _p(COVERS)
     # The last fact is the check result, which is stated above.
     rows = [(f"{f.label} pairs" if f.label in (HARD, SOFT, GAP) else f.label, f.value, f.note)
             for f in overview(review)[:-1]]
@@ -500,7 +512,8 @@ def build_report(conn, log, case_dir, actor):
             raise ValueError("the custody log changed while the report was built;"
                              " build the report again")
         log.append(actor, ACTION, None, digest)
-    return Report(data, digest, not problems, not log_damaged, review.imported, built_at)
+    return Report(data, digest, not problems, not log_damaged, review.imported, built_at,
+                  "" if problems else _verdict(review))
 
 
 def file_name(case_id, report):
@@ -533,8 +546,9 @@ def main(argv=None, settings=None, anchor_dir=ANCHOR_DIR, report_dir=REPORT_DIR)
     if not report.passed:
         print("CHECKS FAILED. The report has no findings.")
     else:
-        print("ALL CHECKS PASSED" if report.imported else
-              f"{NO_EVIDENCE}. The report holds only what was entered in CaseLens.")
+        print(report.verdict)
+        if not report.imported:
+            print("The report holds only what was entered in CaseLens.")
     print(f"saved to {path}\nSHA-256 {report.sha256}"
           + ("" if report.recorded else "\nNOT RECORDED: the custody log is damaged"))
     print(HASH_COVERS)

@@ -99,7 +99,7 @@ def test_a_passed_report_has_every_section_and_every_finding(app_db, log, import
     review = load_review(app_db, log, imported)
     assert made.passed and made.recorded
     assert page.headings == SECTIONS
-    assert "SIMULATED DATA" in page.text and "ALL CHECKS PASSED" in page.text
+    assert "SIMULATED DATA" in page.text and "FILES AND CUSTODY LOG PASSED" in page.text
     assert "NOT VERIFIED" not in page.text and "CHECKS FAILED" not in page.text
     for label in (HARD, SOFT, GAP):
         wanted = sum(f.label == label for f in review.findings)
@@ -196,7 +196,7 @@ def test_a_case_that_was_never_imported_has_no_report(app_db, log, folder):
 
 def failed(made, page):
     assert not made.passed and "CHECKS FAILED" in page.text
-    assert "ALL CHECKS PASSED" not in page.text
+    assert "FILES AND CUSTODY LOG PASSED" not in page.text
     assert page.headings == ["Summary", "Files", "Custody log", "Limits"]
     for hidden in (HARD, SOFT, GAP, "Could help settle", "km/h", "Library"):
         assert hidden not in page.text
@@ -246,7 +246,7 @@ def test_the_summary_comes_first_and_counts_what_follows(app_db, log, imported):
     made, page = build(app_db, log, imported)
     review = load_review(app_db, log, imported)
     top = made.data.decode("utf-8").split("<h2>Findings</h2>")[0]
-    assert "ALL CHECKS PASSED" in top and "Withheld" not in top
+    assert "FILES AND CUSTODY LOG PASSED" in top and "Withheld" not in top
     assert f"<td>Events</td><td>{len(review.events)}</td>" in top
     for label in (HARD, SOFT, GAP):
         count = sum(f.label == label for f in review.findings)
@@ -374,7 +374,8 @@ def test_the_command_saves_exactly_the_recorded_bytes(
     assert len(saved) == 1 and saved[0].name.startswith(f"caselens-report-{case_id}-")
     assert saved[0].suffix == ".pdf"
     assert hashlib.sha256(saved[0].read_bytes()).hexdigest() == log.entries()[-1].file_hash
-    assert str(saved[0]) in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert str(saved[0]) in said and "FILES AND CUSTODY LOG PASSED" in said
     (imported / "travel_times.csv").write_bytes(b"x")
     assert report.main(args, on_test_db, log.anchor_path.parent, out) == 1
     assert "CHECKS FAILED" in capsys.readouterr().out

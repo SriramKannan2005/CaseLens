@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from caselens import answers
+from caselens import answers, cases
 from caselens import contradictions as pairs
 from caselens.contradictions import NONE
-from caselens.exhibitview import AMBER, esc, flag_count, icon_rule
+from caselens.exhibitview import AMBER, esc, icon_rule
 from caselens.homeview import BLUE, GREEN, INK, SOFT, TEAL, VIOLET, pic, title
 from caselens.homeview import ICONS as HOME_ICONS
 from caselens.knowledge import CURRENT
@@ -226,7 +226,7 @@ def steps(review):
         else:
             put(SCENE, DONE, "All items marked")
         held = review.exhibits.exhibits if review.exhibits else []
-        waiting = sum(flag_count(e)[1] for e in held)
+        waiting = cases.flags_waiting(review)
         if not held:
             put(EXHIBITS, NOT_STARTED, "Not started")
         elif waiting:
@@ -259,7 +259,7 @@ def steps(review):
         put(REPORT, ATTENTION, "Case changed since")
     else:
         put(REPORT, DONE, "Built")
-    put(CUSTODY, *((DONE, "Checks passed") if review.custody else (WAITING, "Nothing recorded")))
+    put(CUSTODY, *((DONE, cases.PASSED) if review.custody else (WAITING, "Nothing recorded")))
     return [made[name] for name in STEPS]
 
 
@@ -275,12 +275,12 @@ def status(review, made):
     if review.problems:
         return "failed", "Checks failed"
     if any(s.state == EXPLAIN for s in made):
-        return "explain", "Needs explanation"
+        return "explain", f"{cases.PASSED}, {cases.open_flags(review)}"
     if review.empty:
         return "later", "Not started"
     waiting = sum(s.state in (ATTENTION, NOT_STARTED) for s in made)
     if waiting:
-        return "later", f"Checks passed, {_count(waiting, 'step')} open"
+        return "later", f"{cases.PASSED}, {_count(waiting, 'step')} open"
     return "passed", "Every step is done"
 
 
