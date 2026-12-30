@@ -612,3 +612,13 @@ Decided for part 3b (your rules):
   hidden this. The product code is unchanged.
 - The event rows were not removed. No CaseLens user has the right to, and a test checks exactly that.
   They do not slow the screens, because events are only read by case id.
+
+### Lab examination forms, row 3: forms in the report (31 December 2026)
+- Only the form of a released version is shown, every field with its source, and "not recorded" where
+  nothing was entered. Explanations of its flags are shown as they stood at the last release or
+  withdrawal. Later ones are counted, not shown, because nobody approved them for release.
+- The rerun line names controls only, as the owner asked. It is one line for each earlier version since
+  the last released one. An earlier version replaced because of a hash mismatch is named on the screen,
+  but not in the report.
+- The screen now also names a replaced version whose control was not recorded, so that it says no less
+  than the report.

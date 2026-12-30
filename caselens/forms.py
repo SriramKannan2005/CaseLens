@@ -184,11 +184,9 @@ def mismatches(form):
     return found
 
 
-def failed(form):
-    """The failed controls and hash mismatches of a form, in words."""
-    if not form:
-        return []
-    return [f"{f['label']}: {o}" for f, o in _controls(form, FAILED)] + [*mismatches(form).values()]
+def held_back(form):
+    """The controls that stop a release, and the hash mismatches of a form, in words."""
+    return blocking(form) + [*mismatches(form).values()] if form else []
 
 
 def flags(form, examined):

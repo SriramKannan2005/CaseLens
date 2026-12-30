@@ -390,13 +390,105 @@ def test_an_explanation_names_a_flag_that_is_there(typed, path):  # noqa: F811
 
 # The report
 
-def test_the_report_has_no_form_values_before_a_release_and_says_so_after(typed, path, build):  # noqa: F811
-    typed(dna(kit="Secret kit", positive=outcome("not applicable", "Secret reason")))
+def reported(build):
+    return html.unescape(section(build()[0]))
+
+
+def test_the_report_has_the_form_only_after_a_release(typed, path, build):  # noqa: F811
+    typed(dna(kit="Made-up kit", method="Line one", positive=outcome("not applicable", "Told why")))
     approved(path)
-    assert "Secret" not in whole(build()[0])
+    assert "Made-up kit" not in whole(build()[0]) and "Told why" not in whole(build()[0])
     path.release()
-    made = build()[0]
-    assert "examination form, which this report does not show yet" in section(made)
+    text = reported(build)
+    for words in ("DNA examination form, version", "Made-up kit", "not applicable. Reason: Told why",
+                  forms.NOT_RECORDED, forms.CONTROL_RULE, "Needed fields that are not"):
+        assert words in text, words
+    form = path.now().data["form"]
+    for label, _, source in forms.lines(form):
+        assert label in text and source in text
+
+
+def test_typed_form_values_stay_text_and_keep_their_lines_in_the_report(typed, path, build):  # noqa: F811
+    typed(dna(observations="One <b>\n\ttwo", kit="<i>kit"))
+    approved(path)
+    path.release()
+    page = whole(build()[0])
+    assert "One &lt;b&gt;\n\ttwo" in page and "&lt;i&gt;kit" in page and "<i>" not in page
+
+
+def test_a_form_flag_and_its_explanation_are_in_the_report(typed, path, build):  # noqa: F811
+    typed(digital(hashes="mismatch"))
+    path.accept()
+    path.enter(EXPLANATION, explanation(path, "hashes", "Said before the release"))
+    path.review(reason="Reviewer's own reason")
+    path.release()
+    path.enter(EXPLANATION, explanation(path, "hashes", "Secret later words"))
+    text = reported(build)
+    assert "Source and image hash: mismatch. EXPLANATION RECORDED" in text
+    assert "Said before the release" in text and "Reviewer's own reason" in text
+    assert forms.HASH_RULE in text and "Secret" not in text
+    assert "1 explanation entered after the release is not shown" in text
+
+
+def test_a_flag_without_an_explanation_says_so_in_the_report(typed, path, build):  # noqa: F811
+    typed(dna(calibration_due="2026-12-07"))
+    approved(path)
+    path.release()
+    assert "before the examination on 2026-12-08. NEEDS EXPLANATION" in reported(build)
+
+
+@pytest.mark.parametrize("control", ["failed", "not recorded"])
+def test_a_released_rerun_names_the_earlier_version_and_its_control(typed, path, build, control):  # noqa: F811
+    typed(dna(positive=outcome(control), kit="Secret kit"), text="Secret first text")
+    first = path.now().sequence
+    typed(dna(), corrects=first, why="Secret why")
+    approved(path)
+    assert "replaced" not in reported(build)
+    review = path.release()
+    text = reported(build)
+    line = (f"Version 1 (entry {first}) was replaced and never released. Positive control: {control}."
+            " Its results are not shown.")
+    assert text.count(line) == 1 and "Secret" not in whole(build()[0])
+    assert f"Positive control: {control}" in html.unescape(labview.results_html(review))
+
+
+def test_a_newer_rerun_that_is_not_released_is_not_in_the_report(typed, path, build):  # noqa: F811
+    typed(dna())
+    approved(path)
+    path.release()
+    typed(dna(positive=outcome("failed")), corrects=path.now().sequence, why="Secret why")
+    text = reported(build)
+    assert "failed" not in text.replace(forms.CONTROL_RULE, "") and "Version 2" not in text
+
+
+def test_a_rerun_names_every_earlier_version_once(typed, path, build):  # noqa: F811
+    typed(dna(blank=outcome("failed")))
+    typed(dna(negative=outcome("failed")), corrects=path.now().sequence, why="x")
+    typed(dna(), corrects=path.now().sequence, why="x")
+    approved(path)
+    path.release()
+    typed(dna(), corrects=path.now().sequence, why="x")
+    path.review(hour=14)
+    path.release(hour=15)
+    text = reported(build)
+    assert text.count("Version 1 (entry") == 1 and text.count("Version 2 (entry") == 1
+
+
+def test_a_released_result_without_a_form_says_so(typed, path, build):  # noqa: F811
+    words = "No examination form was used"
+    page = labview.results_html(typed(None))
+    assert words not in page  # nothing is released yet
+    approved(path)
+    review = path.release()
+    assert labview.results_html(review).count(words) == 1 and reported(build).count(words) == 1
+
+
+def test_a_released_result_with_a_form_does_not_say_that_none_was_used(typed, path, build):  # noqa: F811
+    typed(FINGERPRINT)
+    approved(path)
+    review = path.release()
+    assert "No examination form" not in labview.results_html(review) + reported(build)
+    assert "based on a draft standard" in reported(build)
 
 
 # Exhibits

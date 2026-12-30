@@ -124,12 +124,13 @@ def _form(version, review):
 
 
 def _replaced(result, review):
-    """Versions never released that had a failed control or a hash mismatch. A rerun does not hide them."""
+    """Versions never released that had a control that failed or was not recorded, or a hash mismatch.
+    A rerun does not hide them."""
     versions = review.lab.versions(result)
     shown = [v for v, _ in review.lab.shown(result)]
     return [f"Version {i} (entry {v.sequence}) was replaced and never released: "
             + "; ".join(failed) + ". It stays in the history." for i, v in enumerate(versions, 1)
-            if v not in shown and (failed := forms.failed(v.data.get("form")))]
+            if v not in shown and (failed := forms.held_back(v.data.get("form")))]
 
 
 def fields_html(form):
@@ -144,6 +145,8 @@ def _version(version, label, review):
     lines = [f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}."
              f" Entry {version.sequence}. {lab.AS_TYPED}"]
     lines += filter(None, [statement(version, review)])
+    if label != lab.UNRELEASED and not version.data.get("form"):
+        lines.append(lab.NO_FORM_USED)
     lines += [step for _, step in steps_of(version, review)]
     if state.release_of(version) or version is not versions[-1]:
         pass

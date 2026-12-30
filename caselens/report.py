@@ -19,7 +19,7 @@ from pathlib import Path
 
 import mysql.connector
 
-from caselens import custodychecks, lab, scene
+from caselens import custodychecks, forms, lab, scene
 from caselens.cases import diary_missing, exhibit_fact, open_flags, overview, unconfirmed
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import DATA, load_settings
@@ -45,8 +45,6 @@ ROOT = Path(__file__).resolve().parent.parent
 REPORT_DIR = DATA / "reports"
 ACTION = "REPORT"
 NOT_RELEASED = "results not released"
-FORM_LATER = ("This result has an examination form, which this report does not show yet. It is on the"
-              " Lab screen.")
 SPEED_ACTION = re.compile(r"(?:OWN )?SPEED [A-Z]+ f(\d{1,9})-(\d{1,9})(?: \S+)?")
 NO_EVIDENCE = "NO EVIDENCE IMPORTED"
 PASSED = "FILES AND CUSTODY LOG PASSED"  # and nothing more: flags and findings can be open
@@ -65,6 +63,7 @@ TIMELINE, CUSTODY = (28, 10, 8, 10, 18, 10, 16), (5, 13, 10, 20, 14, 19, 19)
 UNVERIFIED = (11, 5, 12, 10, 17, 13, 16, 16)
 LISTS, ITEMS = (8, 20, 14, 22, 36), (28, 14, 13, 18, 17, 10)
 HISTORY, REGISTER = (6, 13, 13, 18, 10, 14, 14, 12), (30, 14, 56)
+FORM = (26, 40, 34)
 MARKS, PHOTOS = (7, 13, 11, 21, 12, 12, 12, 12), (7, 13, 11, 10, 18, 11, 17, 13)
 
 # Black and white only: meaning is carried by words and borders, never by colour.
@@ -78,6 +77,7 @@ table.data { margin: .5em 0 1em; font-size: 8pt; line-height: 1.35; }
 table.data th, table.data td { border: 1px solid #000; padding: .3em .45em;
   text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 table.data th { border-bottom-width: 2px; }
+table.data td.lines { white-space: pre-wrap; }
 table.data td.hash { font: 7.5pt/1.35 Consolas, monospace; }
 table.page > thead > tr > th { text-align: left; font-weight: normal; padding: 0 0 1em; }
 table.page > tbody > tr > td { padding: 0; }
@@ -175,6 +175,15 @@ def _text(value):
     return escape(safe(value))
 
 
+class Lines(str):
+    """Typed text that keeps its lines, spaces and tabs in a table."""
+
+
+def _lines(text):
+    """Hidden characters show as codes, but not lines and tabs."""
+    return "\n".join("\t".join(map(_text, line.split("\t"))) for line in text.split("\n"))
+
+
 def _p(value):
     return f"<p>{_text(value)}</p>"
 
@@ -189,6 +198,8 @@ def _lead(value):
 
 
 def _cell(value):
+    if isinstance(value, Lines):
+        return f'<td class="lines">{_lines(value)}</td>'
     kind = ' class="hash"' if HASH.fullmatch(str(value)) else ""
     return f"<td{kind}>{_text(value)}</td>"
 
@@ -513,8 +524,38 @@ def _released(review):
 
 def _typed(text):
     """Kept with its lines, spaces and tabs. Hidden characters show as codes."""
-    return '<div class="typed">' + "\n".join(
-        "\t".join(map(_text, line.split("\t"))) for line in text.split("\n")) + "</div>"
+    return f'<div class="typed">{_lines(text)}</div>'
+
+
+def _form(review, version, last):
+    """The form of a released version, with what was said about its flags before the release."""
+    form = version.data.get("form")
+    if not form:
+        return _p(lab.NO_FORM_USED)
+    parts = [_lead(f"{forms.title(form)}. {lab.AS_TYPED}"),
+             _table(("field", "recorded", "source of the field"),
+                    [(label, value if HASH.fullmatch(value) else Lines(value), source)
+                     for label, value, source in forms.lines(form)], FORM)]
+    for name, text in lab.form_flags(version).items():
+        given, later = review.lab.explained_until(version, name, last)
+        parts.append(f"<p>{_text(text)}. <strong>"
+                     f"{'EXPLANATION RECORDED' if given else 'NEEDS EXPLANATION'}</strong></p>")
+        parts += [_p(f"Explanation by {lab.named(e.data['by'], review.exhibits)}, {when(e)}:"
+                     f" {e.data['text']}. Entry {e.sequence}. The flag stays.") for e in given]
+        if later:
+            parts.append(_p(f"{_count(later, 'explanation', 'explanations')} entered after the release"
+                            f" {'is' if later == 1 else 'are'} not shown."))
+    notes = [f"{n}." for n in forms.unchecked(form, lab.examined_on(version))]
+    if left := forms.missing(form):
+        notes.append(f"Needed fields that are not recorded: {', '.join(left)}.")
+    return "".join(parts + [_p(n) for n in notes + forms.rules(form["definition"])])
+
+
+def _reruns(review, version):
+    """One line for each earlier version that this one stands in for, without its results."""
+    return "".join(_p(f"Version {number} (entry {v.sequence}) was replaced and never released."
+                      f" {'; '.join(controls)}. Its results are not shown.")
+                   for number, v, controls in review.lab.replaced(version))
 
 
 def _lab_result(review, result, beside):
@@ -523,14 +564,12 @@ def _lab_result(review, result, beside):
     for version, label in state.shown(result):
         if label == lab.UNRELEASED:
             continue
-        # What was entered after its last release or withdrawal is not released.
-        last = max(e.sequence for v, out, back in state.releases(result) if v is version
-                   for e in (out, back) if e)
+        last = state.last_step(version)
         number = state.versions(result).index(version) + 1
         parts.append(
             f"<p><strong>Version {number}: {_text(label)}</strong></p>"
             + _typed(version.data["text"])
-            + (_p(FORM_LATER) if version.data.get("form") else "")
+            + _form(review, version, last) + _reruns(review, version)
             + _p(f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}. Entry"
                  f" {version.sequence}. {lab.AS_TYPED}")
             + (_p(said) if (said := statement(version, review)) else "")

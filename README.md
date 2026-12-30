@@ -528,7 +528,11 @@ examination, review and release of results.
   released result are the open flags on its exhibit and "Identity is not verified".
 - **Notes** have no release of their own. A release takes the notes on that exhibit with it, as they
   stood then. A later note waits for the next release.
-- **The examination form is not in the report yet.** The report says so beside the result.
+- **Examination forms** of released versions are shown in full, with the source of each field, the flags
+  and what was said about them before the release. An explanation entered later is only counted. If a
+  released version replaced one with a control that failed or was not recorded, one line names that
+  version and the control, without its results. A released result with no form says "No examination form
+  was used", here and on the screen.
 
 ### Backing up the files
 

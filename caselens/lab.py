@@ -50,6 +50,7 @@ NEW_REVIEW = "it was withdrawn, so it needs a new review"
 NOT_SECOND = "the approval is not by a second person"
 NO_FORM = ("the exhibit is marked for DNA examination and this result has no examination form, so its"
            " controls are not recorded")
+NO_FORM_USED = "No examination form was used."
 DNA = "dna"
 NOT_DNA = "This is not a DNA result"
 NOT_SAID = ("the exhibit is marked for DNA examination and this version has another form, without the"
@@ -159,6 +160,33 @@ class State:
         return [e for e in self.current(EXPLANATION)
                 if e.data["result"] == version.sequence and e.data["flag"] == flag]
 
+    def explained_until(self, version, flag, last):
+        """(what was said about a flag as it stood at entry last, how many were entered since)."""
+        about = [e for e in self.entries if e.kind == EXPLANATION and e.data
+                 and e.data["result"] == version.sequence and e.data["flag"] == flag]
+        then = [e for e in about if e.sequence <= last
+                and not ((newer := self.corrected_by(e)) and newer.sequence <= last)]
+        return then, sum(e.sequence > last for e in about)
+
+    def replaced(self, version):
+        """(number, version, its controls) for the versions this one stands in for.
+
+        Those are the ones before it, back to the last released one, that had a control that failed
+        or was not recorded. They were never released, or the control rule would have stopped them.
+        """
+        found = []
+        for number, v in enumerate(self.versions(version), 1):
+            if v is version:
+                break
+            if self.releases_of(v):
+                found = []
+            elif v.data.get("form") and (held := forms.blocking(v.data["form"])):
+                found.append((number, v, held))
+        return found
+
+    def releases_of(self, version):
+        return [r for r in self.current(RELEASE) if r.data["result"] == version.sequence]
+
     def _withdrawn_by(self, release):
         return next((e for e in self.current(WITHDRAWAL)
                      if e.data["release"] == release.sequence), None)
@@ -243,6 +271,11 @@ class State:
             elif v is versions[-1]:
                 found.append((v, UNRELEASED))
         return found
+
+    def last_step(self, version):
+        """The entry of its last release or withdrawal. What was entered since is not released."""
+        return max(e.sequence for v, out, back in self.releases(version) if v is version
+                   for e in (out, back) if e)
 
     def locked(self, entry, data):
         """Whether an entry can no longer be corrected in this way. data None: taken back."""
