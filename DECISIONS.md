@@ -751,6 +751,8 @@ Written before the code. The owner approved the module without a separate review
   image model, under the facts of the same video. The facts must have been read first.
 - "Experimental, not measured on video" stands before any score, and in the title of the closed section.
   The error rates for images are not repeated there, because they do not hold for video frames.
+- In the browser check, plain grey frames made by a test, which nobody had changed, scored up to 1.00 and
+  above the strict setting. So each row says if a frame is not like a photograph, and the page tells of it.
 - Each frame has its own row. There is no highest, average or count, because that would be a summary.
 - The scores are in the custody log as a check of their own, so they are never mixed with the facts. No
   flag, step summary or report reads them, and a test compares all three before and after.

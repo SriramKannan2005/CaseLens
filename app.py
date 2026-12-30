@@ -1887,8 +1887,9 @@ def show_added(log, review):
         return
     files = filechecks.Files(log)
     saved = st.session_state.pop("file_saved", None)
+    place = st.empty()  # kept, so that nothing below it moves and no open form closes
     if saved:
-        st.success(saved)
+        place.success(saved)
     st.caption(filesview.LIMITS)
     name = typed("Your name, recorded with each entry *", "file_by")
     held = {f.id: f for f in review.added.files} if review.added else {}

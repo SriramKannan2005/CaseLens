@@ -88,7 +88,7 @@ def frame_scores_html(check):
     rows = [(f"Frame {frame}, {at(seconds)}", *rest)
             for frame, seconds, *rest in videoscores.rows(result)]
     return (f"<h3>{esc(videoscores.LABEL)}</h3>" + _small(videoscores.MEANING)
-            + _table(("Frame", "Score", "Strict setting", "Loose setting"), rows)
+            + _table(("Frame", "Score", "Strict setting", "Loose setting", "Like a photograph"), rows)
             + _small(videoscores.SETTINGS, videoscores.SAMPLED.format(videoscores.FRAMES),
                      f"Model SHA-256 {result['model_sha256']}. ForensiX commit {result['forensix']}."
                      f" {_by(check)}."))

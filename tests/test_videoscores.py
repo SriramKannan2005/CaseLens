@@ -43,6 +43,15 @@ def test_the_scores_are_marked_experimental_with_no_summary(case, scored):  # no
     assert not any(w in page.lower() for w in ("average", "highest", "passed", "failed", "forged", "fake"))
 
 
+def test_a_frame_that_is_not_like_a_photograph_says_so_beside_its_score(case, monkeypatch):  # noqa: F811
+    grey = {**FOUND, "score": 0.99, "above_strict": True, "unlike_photograph": "it has no camera grain"}
+    monkeypatch.setattr(forensix, "run", lambda task, files: [grey] + [FOUND] * (len(files) - 1))
+    file = case.facts(case.add(CLIP))
+    result = videoscores.check(case.files.data(file), file.latest(FACTS).data["result"])
+    first, second = videoscores.rows(result)[:2]
+    assert first[-1] == "no: it has no camera grain" and second[-1] == "not ruled out"
+
+
 def test_a_frame_that_could_not_be_scored_is_named(case, monkeypatch):  # noqa: F811
     monkeypatch.setattr(forensix, "run", lambda task, files: [{"error": "x"}] + [FOUND] * (len(files) - 1))
     file = case.facts(case.add(CLIP))
