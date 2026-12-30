@@ -145,6 +145,13 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .st-key-speed_result {{ border: 1px solid #C3D0D5; border-left: 6px solid {BLUE[0]}; border-radius: 6px;
   padding: .7rem .9rem; gap: .3rem; }}
 .st-key-speed_result h3 {{ padding: 0; color: {INK}; font-family: inherit; font-size: 1.3rem; font-weight: 700; }}
+.cl-entries {{ list-style: none; margin: 0 !important; padding: 0 !important; color: {INK};
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); gap: .5rem; }}
+.cl-entries li {{ display: flex; gap: .7rem; align-items: center; margin: 0 !important; border: 1px solid #C3D0D5;
+  border-radius: 6px; padding: .4rem .7rem; }}
+.cl-entries .cl-count {{ background: {BLUE[1]}; color: {BLUE[0]}; border-radius: 6px; padding: .3rem .5rem;
+  font-weight: 700; min-width: 2.4rem; text-align: center; }}
+.cl-entries strong {{ display: block; }} .cl-entries .cl-small {{ color: {SOFT}; font-size: .85rem; }}
 .cl-chart {{ border: 1px solid #C3D0D5; border-radius: 6px; padding: .5rem .8rem .3rem; color: {INK};
   container-type: inline-size; }}
 .cl-lane {{ --lane: calc(100cqw - 8.5rem); display: grid; grid-template-columns: 8rem 1fr; gap: .5rem; border-top: 1px solid #DCE5E9;
@@ -417,3 +424,42 @@ def facts_html(facts):
     return ('<div class="cl-facts">' + "".join(
         f'<div><span class="cl-small">{esc(name)}</span><strong>{esc(value)}</strong></div>'
         for name, value in facts) + "</div>")
+
+
+# Custody log actions in plain words. A speed entry's result is not repeated here, and an
+# action that is not listed is shown as recorded.
+WORDS = {"INGEST": "Evidence file recorded", "IMPORT_COMPLETE": "Import finished",
+         "IMPORT_FAILED": "Import stopped before it finished",
+         "TAMPER_DETECTED": "A file did not match its recorded hash",
+         "REPORT": "Report built", "RECOVERED": "A save that was cut off was finished",
+         "ENTRY_NOT_SAVED": "A save was cut off and its entry is not in the log",
+         "EXHIBIT_ADD": "Exhibit added", "EXHIBIT_CORRECT": "Exhibit entry corrected",
+         "EXHIBIT_EVENT": "Exhibit custody event recorded",
+         "EXHIBIT_LIMIT": "Exhibit time limit set",
+         "EXHIBIT_HOLDER": "Person or place registered",
+         "EXHIBIT_RETIRE": "Registered name retired or replaced",
+         "EXHIBIT_EXPLAIN": "Explanation recorded",
+         "SCENE_LIST": "Scene checklist recorded", "SCENE_MARK": "Scene item marked",
+         "SCENE_PHOTO": "Staged photo recorded", "SCENE_PHOTO_WITHDRAW": "Staged photo withdrawn",
+         "KB_APPROVE": "Document approved", "KB_ANSWER": "Answer recorded",
+         "KB_EVALUATION": "Test questions run", "KB_ITEM_ADD": "Checklist item added",
+         "KB_ITEM_CONFIRM": "Checklist item confirmed",
+         "KB_ITEM_WITHDRAW": "Checklist item withdrawn"}
+LATEST = 9
+
+
+def action_words(action):
+    first = action.split(" ", 1)[0]
+    if REPORT_ACTION != action and SPEED_ACTION.fullmatch(action):
+        return "Speed check recorded"
+    return WORDS.get(first, action)
+
+
+def entries_html(entries, zone):
+    """The latest entries, newest first."""
+    rows = "".join(
+        f'<li><span class="cl-count">{e.sequence}</span><div><strong>'
+        f"{esc(action_words(e.action))}</strong>"
+        f'<span class="cl-small">{esc(local(e.timestamp, zone))} by {esc(e.actor)}</span></div></li>'
+        for e in reversed(entries[-LATEST:]))
+    return f'<ol class="cl-entries">{rows}</ol>'

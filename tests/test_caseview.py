@@ -272,3 +272,27 @@ def test_the_report_step_says_what_to_do_before_there_is_one(home):  # noqa: F81
     new_case(home, f"test-{uuid.uuid4().hex}")
     assert "There is nothing to report yet." in drawn(home)
     assert "build_report" not in labels(home)
+
+
+def test_custody_entries_are_in_plain_words_without_the_speed_result():
+    assert caseview.action_words("INGEST") == "Evidence file recorded"
+    assert caseview.action_words("SPEED CONTRADICTED f3-9 20-30kmh") == "Speed check recorded"
+    assert caseview.action_words("OWN SPEED UNDETERMINED f0-0") == "Speed check recorded"
+    assert caseview.action_words("SOMETHING_NEW 4") == "SOMETHING_NEW 4"
+
+
+def test_every_action_the_demo_records_has_plain_words(home):  # noqa: F811
+    press(home, "load_demo")
+    table = next(t.value for t in home.dataframe if "entry hash" in t.value.columns)
+    for action in table["action"]:
+        assert caseview.action_words(action) != action, action
+    assert drawn(home).count('class="cl-count"') == caseview.LATEST
+
+
+def test_the_custody_log_is_marked_not_verified_after_a_failed_check(home):  # noqa: F811
+    press(home, "load_demo")
+    with open(f"{home.session_state['case'][1]}/cctv_log.csv", "ab") as file:
+        file.write(b"\n")
+    home.run()
+    assert "NOT VERIFIED" in drawn(home) and "cl-count" not in drawn(home)
+    assert any("entry hash" in t.value.columns for t in home.dataframe)

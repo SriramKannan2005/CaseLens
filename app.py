@@ -538,7 +538,10 @@ def show_report(conn, log, case_dir, review):
 
 
 def show_custody(review):
-    show_entries(review.custody, review.zone)
+    st.html(caseview.head_html("open", "custody", "Custody log",
+                               "Every change to this case, in order. Entries are only ever"
+                               " added."))
+    show_entries(review.custody, review.zone, bool(review.problems))
 
 
 def settle(log):
@@ -553,17 +556,34 @@ def settle(log):
             st.warning(interruption(entry))
 
 
-def show_entries(entries, zone):
-    st.caption("Append-only and hash-chained: tamper-evident, not tamper-proof.")
+def show_entries(entries, zone, failed=False):
+    """failed: the checks failed, so the entries are only listed as they were read."""
+    if not entries:
+        st.html(caseview.empty_html("open", "custody", "No entries yet.",
+                                    "The first thing you record or import appears here."))
+        return
     for entry in entries:
         if about := interruption(entry):
             st.text(f"Entry {entry.sequence}: {about}")
-    st.dataframe([{
-        "#": e.sequence, f"time ({zone})": local(e.timestamp, zone),
-        "actor": safe(e.actor),
-        "action": safe(e.action), "file": safe(e.file_path or ""),
-        "file hash": e.file_hash or "", "entry hash": e.entry_hash}
-        for e in entries], hide_index=True)
+    if failed:
+        st.html(caseview.empty_html("held", "failed", "NOT VERIFIED",
+                                    "The checks failed, so these entries cannot be relied on."
+                                    " They are listed below as they were read."))
+    else:
+        st.html(caseview.facts_html([
+            ("Entries", len(entries)), ("First", local(entries[0].timestamp, zone)),
+            ("Latest", local(entries[-1].timestamp, zone)), ("Times shown in", zone)]))
+        st.caption(f"The latest {caseview.LATEST}, newest first" if len(entries) > caseview.LATEST
+                   else "Newest first")
+        st.html(caseview.entries_html(entries, zone))
+    with st.expander("Details: every entry with its hashes", expanded=failed):
+        st.caption("Append-only and hash-chained: tamper-evident, not tamper-proof.")
+        st.dataframe([{
+            "#": e.sequence, f"time ({zone})": local(e.timestamp, zone),
+            "actor": safe(e.actor),
+            "action": safe(e.action), "file": safe(e.file_path or ""),
+            "file hash": e.file_hash or "", "entry hash": e.entry_hash}
+            for e in entries], hide_index=True)
 
 
 @st.cache_data(show_spinner=False, max_entries=5)
