@@ -7,9 +7,11 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from caselens import (answers, cases, config, exhibitdemo, exhibits, homeview, importer,
-                      knowledge, ollama, scene)
+from caselens import (answers, cases, config, custodychecks, exhibitdemo, exhibits, homeview,
+                      importer, knowledge, ollama, scene)
 from caselens.custody import CustodyLog
+from caselens.db import connect
+from caselens.review import load_review
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -72,6 +74,36 @@ def test_the_demo_is_really_generated_and_imported_under_a_new_id_each_time(
     press(home, "load_demo")
     assert len(set(calls)) == 2
     assert sorted(p.name for p in (tmp_path / "demo").iterdir()) == sorted(calls)
+
+
+def test_the_demo_holds_records_and_exhibits_from_the_same_day(app_db, settings, home):
+    conn = connect(settings, settings.test_database)
+    try:
+        case_id, folder, _ = cases.load_demo(app_db, conn, "analyst")
+        found = load_review(app_db, CustodyLog(conn, case_id, importer.ANCHOR_DIR), folder)
+        alone = load_review(app_db, CustodyLog(conn, exhibitdemo.load_exhibit_demo(app_db, conn),
+                                               importer.ANCHOR_DIR), "")
+    finally:
+        conn.close()
+    assert not found.problems and found.data_label == "SIMULATED DATA"
+    assert {"HARD", "SOFT", "GAP"} <= {f.label for f in found.findings}
+    assert [e.number for e in found.exhibits.exhibits] == ["EX-1", "EX-2", "EX-3"]
+    kinds = [[[f.kind for f in custodychecks.check(e)] for e in r.exhibits.exhibits]
+             for r in (found, alone)]
+    assert kinds[0] == kinds[1] and kinds[0][0] == [] and kinds[0][2]
+    records = {e.start_time.date() for e in found.events if e.start_time}
+    collected = {e.events[0].at.date() for e in found.exhibits.exhibits}
+    assert collected == records
+
+
+def test_a_demo_cut_short_opens_what_was_imported_and_says_so(home, monkeypatch):
+    def full(*args, **kwargs):
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(exhibitdemo, "add_exhibits", full)
+    press(home, "load_demo")
+    assert "not every exhibit was entered" in shown(home) and "the disk is full" in shown(home)
+    assert "Nothing was imported" not in shown(home) and "HARD  subject P1" in shown(home)
 
 
 def test_the_demo_works_with_ollama_switched_off(home, monkeypatch):
@@ -210,7 +242,8 @@ def test_recent_cases_are_cards_with_a_status_checked_now(home, only, app_db, se
     assert "flag" not in drawn(home) and "3 exhibits" not in drawn(home)
 
 
-def test_a_recent_case_opens_from_its_card(home, only):
+def test_a_recent_case_opens_from_its_card(home, only, monkeypatch):
+    monkeypatch.setattr(exhibitdemo, "add_exhibits", lambda *a, **k: None)  # so nothing is flagged
     press(home, "load_demo")
     case_id = home.session_state["case"][0]
     press(home, "close_case")

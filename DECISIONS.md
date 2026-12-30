@@ -380,3 +380,5 @@ Decided for part 3b (your rules):
 - "Checks passed" means the custody and file checks. It says nothing about the findings.
 - Technical things are under "Advanced": case ids, folders, the exhibits demo, the knowledge base
   and the note about the separate demo database.
+- "Try the demo" makes one case with the records and the three exhibits (owner's decision). All
+  exhibit times move by 28 days, to the day of the records, so every gap and flag stays the same.

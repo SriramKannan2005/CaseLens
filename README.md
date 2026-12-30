@@ -108,7 +108,8 @@ tunnel or proxy on this computer that passes the page on. It sends no usage stat
 The home screen has three ways in:
 
 - **Try the demo** generates the simulated case (seed 1) in `data/demo`, imports it with
-  the same import code as any other case, under a new case id, and opens it. Every press
+  the same import code as any other case, under a new case id, enters three made-up exhibits
+  through the same custody code as the exhibits screen, and opens it. Every press
   makes a new case, and cases cannot be deleted in CaseLens. It does not need Ollama.
 - **Open a case** lists every case, latest first, and finds one by part of its name. The three
   latest are also shown as cards. A card's status comes from the same checks as the case page,

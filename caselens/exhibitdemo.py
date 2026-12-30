@@ -5,7 +5,7 @@ worked out from the entries. Nobody and nothing in it is real.
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from caselens import importer
 from caselens.custody import CustodyLog
@@ -50,17 +50,26 @@ TOOL_MARK = ("EX-3", dict(type="tool mark", description="Cast of a pry mark on t
 def load_exhibit_demo(conn, log_conn, actor=ACTOR):
     """Enter the made-up exhibits under a new case id, and return that id."""
     case_id = f"exhibits-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
-    log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
+    add_exhibits(conn, CustodyLog(log_conn, case_id, importer.ANCHOR_DIR), "", actor)
+    return case_id
+
+
+def add_exhibits(conn, log, case_dir, actor=ACTOR, days_later=0):
+    """Enter the made-up exhibits in a case. days_later moves all their times equally."""
     book = Exhibits(log)
+
+    def moved(at):
+        return f"{datetime.fromisoformat(at) + timedelta(days=days_later):%Y-%m-%d %H:%M}"
 
     def latest():
         return book.read().exhibits[-1]
 
     for name, kind in HOLDERS:
-        book.register(load_review(conn, log, ""), name, kind, actor, simulated=True)
+        book.register(load_review(conn, log, case_dir), name, kind, actor, simulated=True)
     for number, details, limits, events in (PHONE, SWAB, TOOL_MARK):
-        book.add(load_review(conn, log, ""), {
-            "number": number, "collected_by": COLLECTOR, "zone": "Asia/Kolkata", **details},
+        book.add(load_review(conn, log, case_dir), {
+            "number": number, "collected_by": COLLECTOR, "zone": "Asia/Kolkata", **details,
+            "collected": moved(details["collected"])},
             actor, simulated=True)
         for of, hours in limits.items():
             book.set_limit(latest().id, hours, actor, "Made-up limit for this demo",
@@ -69,17 +78,16 @@ def load_exhibit_demo(conn, log_conn, actor=ACTOR):
             more = more[0] if more else ""
             carried = kind == HANDED_OVER
             book.record(latest().id, dict(
-                kind=kind, at=at, giver=giver, receiver=receiver, seal=seal,
+                kind=kind, at=moved(at), giver=giver, receiver=receiver, seal=seal,
                 reason="" if carried else more, carrier=more if carried else "",
                 at_lab=receiver == LAB), actor, latest().seen)
         if number == "EX-1":
             wrong = next(e for e in latest().current() if e.seal == "S-1010")
             book.record(latest().id, dict(
-                kind=RECEIVED, at="2026-12-07 12:30", giver=COLLECTOR, receiver=STORE,
+                kind=RECEIVED, at=moved("2026-12-07 12:30"), giver=COLLECTOR, receiver=STORE,
                 seal="S-1001", reason="", at_lab=False), actor, latest().seen,
                 corrects=wrong.sequence, why="Seal number misread; the label says S-1001")
         if number == "EX-2":
             book.explain(latest().id, check(latest())[0], "Made-up explanation for this demo: the"
                          " store desk was closed, and the bag stayed in a locked car", actor,
                          latest().seen)
-    return case_id

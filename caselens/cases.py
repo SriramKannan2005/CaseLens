@@ -9,11 +9,13 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from caselens import importer
+import mysql.connector
+
+from caselens import exhibitdemo, importer
 from caselens.checklist import NOT_NOTHING
 from caselens.config import DATA
 from caselens.contradictions import GAP, HARD, SOFT
-from caselens.custody import KNOWLEDGE_LOG, CustodyLog
+from caselens.custody import KNOWLEDGE_LOG, CustodyLog, TamperError
 from caselens.custodychecks import check
 from caselens.generate import generate_case
 from caselens.parse import OWN_EXPERIMENT
@@ -21,15 +23,32 @@ from caselens.scene import NOT_MARKED
 
 DEMOS = DATA / "demo"
 DEMO_SEED = 1  # the same made-up case each time, under a new case id
+EXHIBIT_DAYS = 28  # moves the exhibits from 7 December to 4 January, the day of the records
+
+
+class DemoIncomplete(Exception):
+    """The records were imported, but not every exhibit was entered."""
+
+    def __init__(self, case_id, folder, result, reason):
+        super().__init__(str(reason))
+        self.made = case_id, folder, result
 
 
 def load_demo(conn, log_conn, actor):
-    """Generate the simulated case and import it. Return its id, folder and import result."""
+    """Generate the simulated case, import it, then enter three made-up exhibits.
+
+    Return its id, folder and import result.
+    """
     case_id = f"demo-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
     folder = DEMOS / case_id
     generate_case(folder, DEMO_SEED)
     log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
-    return case_id, folder, importer.import_case(conn, log, folder, actor)
+    result = importer.import_case(conn, log, folder, actor)
+    try:
+        exhibitdemo.add_exhibits(conn, log, folder, days_later=EXHIBIT_DAYS)
+    except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
+        raise DemoIncomplete(case_id, folder, result, error) from error
+    return case_id, folder, result
 
 
 def known_cases(conn):

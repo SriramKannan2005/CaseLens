@@ -198,15 +198,20 @@ def show_home(conn, log_conn):
                 words, button = st.columns([5, 3], vertical_alignment="center")
                 words.html(homeview.panel_html(
                     "open", "play", "See it work on a made-up case",
-                    "Camera, gate and phone records, statements and a vehicle video.",
+                    "Camera, gate and phone records, a vehicle video and three exhibits.",
                     "it is made, checked and opened for you in a few seconds."))
                 if button.button("Try the demo", key="load_demo", type="primary",
                                  width="stretch"):
-                    made = importing(cases.load_demo, conn, log_conn, "analyst")
-                    if made:
-                        case_id, folder, result = made
-                        open_case(case_id, folder)
-                        note("success", f"Imported {result.events} events.")
+                    try:
+                        made = importing(cases.load_demo, conn, log_conn, "analyst")
+                        if made:
+                            open_case(*made[:2])
+                            note("success", f"Imported {made[2].events} events and entered"
+                                            " three exhibits.")
+                    except cases.DemoIncomplete as error:
+                        open_case(*error.made[:2])
+                        note("error", "The records were imported, but not every exhibit was"
+                                      " entered.", str(error))
                     st.rerun()
             to_open, to_start = st.columns(2, gap="small")
             with to_open.container(key="home_open", height="stretch"):
