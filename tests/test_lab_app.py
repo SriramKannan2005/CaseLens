@@ -144,7 +144,7 @@ def test_from_a_result_to_a_release_and_a_correction(home):  # noqa: F811
     part(home.selectbox, "lab_release", "result").select_index(0)
     fill("lab_release", "Reviewer R", 11)
     press(home, "lab_release_save")
-    assert "Result released" in shown(home) and shown(home).count("Version 1: released") == 2
+    assert "Result released" in shown(home) and shown(home).count("Version 1: released") == 3
 
     # Only the result itself is offered for a correction, not its approval or release.
     which = part(home.selectbox, "lab_which", "")
@@ -176,4 +176,6 @@ def test_a_release_is_withdrawn_on_the_screen(home):  # noqa: F811
     assert "Release withdrawn" in text and "Version 1: withdrawn" in text
     assert "Reason: Example reason" in text and "it needs a new review" in text
     keys = [b.key for b in home.button]
-    assert "lab_review_save" in keys and "lab_withdraw_save" not in keys
+    assert "lab_review_save" in keys
+    left = part(home.selectbox, "lab_withdraw", "result").options  # the other two of the demo
+    assert len(left) == 2 and not any("EX-1," in o for o in left)

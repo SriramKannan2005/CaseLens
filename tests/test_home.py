@@ -89,12 +89,13 @@ def test_the_demo_holds_records_and_exhibits_from_the_same_day(app_db, settings,
         conn.close()
     assert not found.problems and found.data_label == "SIMULATED DATA"
     assert {"HARD", "SOFT", "GAP"} <= {f.label for f in found.findings}
-    assert [e.number for e in found.exhibits.exhibits] == ["EX-1", "EX-2", "EX-3", "EX-4"]
+    assert [e.number for e in found.exhibits.exhibits] == [f"EX-{n}" for n in range(1, 9)]
     kinds = [[[f.kind for f in custodychecks.check(e)] for e in r.exhibits.exhibits]
              for r in (found, alone)]
     assert kinds[0] == kinds[1] and kinds[0][0] == [] and kinds[0][2]
     records = {e.start_time.date() for e in found.events if e.start_time}
-    collected = {e.events[0].at.date() for e in found.exhibits.exhibits}
+    collected = {e.events[0].at.date() for e in found.exhibits.exhibits  # the rest was made in the lab later
+                 if e.place != "Example laboratory"}
     assert collected == records
 
 
@@ -234,7 +235,7 @@ def test_recent_cases_are_cards_with_a_status_checked_now(home, only, app_db, se
     case_id = exhibitdemo.load_exhibit_demo(app_db, app_db)
     only(case_id)
     home.run()
-    assert "4 exhibits" in drawn(home) and (
+    assert "8 exhibits" in drawn(home) and (
         "Files and log passed, 9 flags need explanation" in drawn(home))
     assert "SIMULATED" in drawn(home)
     record = next(p for p in (tmp_path / "exhibits" / case_id).rglob("*") if p.is_file())

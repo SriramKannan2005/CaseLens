@@ -88,7 +88,8 @@ def test_every_flag_is_there_with_its_entries_and_its_question(build, demo):
     explained = [f for e in demo for f in check(e) if e.explained(f)]
     assert len(explained) == 1
     assert sum(w == "EXPLANATION RECORDED" for w in page.words) == 1
-    assert sum(w == "NEEDS EXPLANATION" for w in page.words) == len(flags) - 1
+    assert sum(w == "NEEDS EXPLANATION" for w in page.words) == len(flags) - 1 + 1
+    assert page.text.count("the two outcomes differ.") == 1  # the one that is not a custody flag
     assert "tamper" not in part(build()[0]).lower()
 
 
@@ -159,7 +160,7 @@ def test_the_summary_counts_exhibits_and_flags(build, demo):
     made, _ = build()
     top = made.data.decode("utf-8").split("<h2>Exhibits</h2>")[0]
     flags = [f for e in demo for f in check(e)]
-    assert "<td>Exhibits</td><td>4</td>" in top
+    assert "<td>Exhibits</td><td>8</td>" in top
     assert f"<td>Exhibit flags</td><td>{len(flags)}</td>" in top
     assert "1 with an explanation recorded" in top
 
@@ -199,7 +200,8 @@ def test_the_tables_fit_the_page_and_every_time_names_its_zone(build, demo):
     made, page = build()
     for group in re.findall(r"<colgroup>(.*?)</colgroup>", made.data.decode("utf-8")):
         assert sum(map(int, re.findall(r'width="(\d+)%"', group))) == 100
-    timed = [w for w in page.words if re.search(r"\d\d:\d\d", w)]
+    # Not the number of a standard, such as ISO/IEC 17025:2017.
+    timed = [w for w in page.words if re.search(r"(?<!\d)\d\d:\d\d(?!\d)", w)]
     assert timed and all("UTC" in w or "Asia/Kolkata" in w for w in timed)
 
 

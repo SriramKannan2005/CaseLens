@@ -167,16 +167,24 @@ def test_a_case_without_a_lab_record_has_no_lab_section(book, build):  # noqa: F
     assert "Lab workflow" not in build()[1].headings
 
 
-def test_the_demo_shows_its_one_released_example(build, demo):  # noqa: F811
+def test_the_demo_shows_its_released_examples(build, demo):  # noqa: F811
     made, page = build()
     text = section(made)
-    assert text.count(TEXT) == 1 and text.count(NOT_RELEASED) == 3
-    assert "the phone was opened" in text and "the swab box was opened" not in whole(made)
-    assert "15 entries" in page.text and "Results released: 1" in page.text
+    assert text.count(TEXT) == 3 and text.count(NOT_RELEASED) == 5
+    assert "the phone was opened" in text and "the swab box was opened" in text  # both with a result
+    assert "39 entries" in page.text and "Results released: 3" in page.text
+    # A result with no form, a rerun after a failed control, and two examiners who differ.
+    assert text.count(lab.NO_FORM_USED) == 1
+    assert "was replaced and never released. Positive control: failed. Its results are not shown." in text
+    assert "Example run 2" in text and "Example run 1" not in text
+    assert "Identification" in text and "Inconclusive" in text and "Candidate AB-7" in text
+    # The face comparison waits for the second examiner, so nothing of it is told.
+    assert "ossible lead" not in whole(made) and "Face 1" not in whole(made)
+    assert "1 comparison record on this exhibit is not released" in text
 
 
 def test_the_real_pdf_holds_the_released_result(app_db, log, demo, tmp_path):  # noqa: F811
     pages = [p["text"] for p in read_pages(report.build_report(app_db, log, tmp_path, "a").data)]
     words = " ".join(" ".join(pages).split())
     assert TEXT in words and "Identity is not verified" in words
-    assert "the swab box was opened" not in words
+    assert "Positive control: failed. Its results are not shown." in words and "Face 1" not in words

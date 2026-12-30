@@ -1,6 +1,8 @@
-"""A made-up case with four exhibits: one with a clean record, three with planted gaps.
-It also has made-up questions to the lab, two submissions, the desk's decisions
-and one released example text in place of a result.
+"""A made-up case. Four exhibits have a custody history: one a clean one, three with planted gaps.
+Four more were made in the lab, for the comparison register. The lab record has made-up questions,
+submissions and decisions, a DNA run that failed and was repeated, a fingerprint comparison in which
+the two examiners differ, and a face comparison that waits for the second examiner. Every result is
+an example text, and there is no print or face, only placeholders.
 
 Everything is entered through the same code as on the screen, so every flag is
 worked out from the entries. Nobody and nothing in it is real.
@@ -9,7 +11,7 @@ worked out from the entries. Nobody and nothing in it is real.
 import uuid
 from datetime import datetime, timedelta
 
-from caselens import importer, lab
+from caselens import compare, forms, importer, lab
 from caselens.custody import CustodyLog
 from caselens.custodychecks import check
 from caselens.exhibits import (HANDED_OVER, HELD, LAB_LIMIT, OPENED, PERSON, PLACE, RECEIVED, RESEALED,
@@ -18,9 +20,10 @@ from caselens.review import load_review
 
 COLLECTOR, STORE, DRIVER, LAB = "Officer A", "Store desk", "Driver D", "Lab desk"
 CLERK, ANALYST = "Clerk S", "Analyst L"  # they confirm for the store and the lab
-REVIEWER = "Reviewer R"  # the second person for the result
+REVIEWER = "Reviewer R"  # the second person for the results
+SECOND = "Examiner M"  # the second examiner
 HOLDERS = ((COLLECTOR, PERSON), (DRIVER, PERSON), (CLERK, PERSON), (ANALYST, PERSON),
-           (REVIEWER, PERSON), (STORE, PLACE), (LAB, PLACE))
+           (REVIEWER, PERSON), (SECOND, PERSON), (STORE, PLACE), (LAB, PLACE))
 ACTOR = "simulated demo"
 
 # number, details, limits in hours, then events: time, kind, from, to, seal[, reason or carrier
@@ -93,7 +96,77 @@ WORK = (  # kind, exhibit, time, text
     (lab.RESULT, "EX-1", "2026-12-08 16:00", EXAMPLE),
     (lab.ASSIGNMENT, "EX-4", "2026-12-10 09:30", None),
     (lab.NOTE, "EX-4", "2026-12-10 11:00", "Example note for the demo: the swab box was opened."))
+# Made in the lab, so nobody handed them over: number, type, description, when, taken from
+IN_THE_LAB = (
+    ("EX-5", "print lift", "Lift of a print on the back of the phone", "2026-12-08 11:30", "EX-1"),
+    ("EX-6", "reference sample", "Placeholder for the reference prints of P-1", "2026-12-08 12:30", None),
+    ("EX-7", "other", "Placeholder for a face in a picture on the phone", "2026-12-08 13:00", "EX-1"),
+    ("EX-8", "reference sample", "Placeholder for a reference picture of P-2", "2026-12-08 13:30", None))
+PERSONS = (("P-1", "had lawful access"), ("P-2", "witness"))
+FAILED_RUN = {"method": "Example method", "sample": "Example swab", "extraction": "Example batch 1",
+              "kit": "Example kit", "run": "Example run 1", "profile": "Example text, no real profile",
+              "blank": {"outcome": forms.PASSED, "reason": ""},
+              "positive": {"outcome": forms.FAILED, "reason": ""},
+              "negative": {"outcome": forms.PASSED, "reason": ""}}
+RERUN = {**FAILED_RUN, "run": "Example run 2", "positive": {"outcome": forms.PASSED, "reason": ""}}
+LIFT = {"surface": "Example: glass", "development": "Example: powder", "recovered": "Example: one print",
+        "suitability": "Example: suitable for comparison"}
 REVIEWED, RELEASED = "2026-12-09 10:00", "2026-12-09 11:00"
+
+
+def _examinations(enter, ids):
+    """The forms and the comparison register. enter: makes one lab entry and returns its number."""
+    def result(number, by, at, form, covers=(), **correction):
+        return enter(lab.RESULT, {"exhibit": ids[number], "by": by, "at": at, "text": EXAMPLE,
+                                  "form": form, "covers": list(covers)}, by, **correction)
+
+    def out(version, reviewed, released, reason=""):
+        about = {"result": version, "by": REVIEWER}
+        enter(lab.REVIEW, {**about, "at": reviewed, "choice": lab.APPROVED, "reason": reason}, REVIEWER)
+        enter(lab.RELEASE, {**about, "at": released}, REVIEWER)
+
+    failed = result("EX-4", ANALYST, "2026-12-10 12:00", {"id": "dna", "values": FAILED_RUN})
+    enter(lab.EXPLANATION, {"result": failed, "flag": "positive", "by": ANALYST, "at": "2026-12-10 12:20",
+                            "text": "Example: the positive control was left out of the tray"}, ANALYST)
+    again = result("EX-4", ANALYST, "2026-12-11 12:00", {"id": "dna", "values": RERUN}, corrects=failed,
+                   why="Example: run again because the positive control failed")
+    out(again, "2026-12-11 14:00", "2026-12-11 15:00")
+
+    for code, role in PERSONS:
+        enter(compare.PERSON, {"code": code, "role": role})
+    enter(lab.DECISION, {"exhibit": ids["EX-5"], "choice": lab.ACCEPTED, "by": ANALYST,
+                         "at": "2026-12-08 11:40", "reason": ""})
+    prints = enter(compare.REFERENCE, {"kind": "fingerprint", "exhibit": ids["EX-6"], "person": "P-1",
+                                       "authority": "Made-up order 3"})
+    faces = enter(compare.REFERENCE, {"kind": "face", "exhibit": ids["EX-8"], "person": "P-2",
+                                      "authority": "Made-up order 4"})
+
+    def questioned(kind, number, item, at, text):
+        return enter(compare.QUESTIONED, {"kind": kind, "exhibit": ids[number], "item": item, "by": ANALYST,
+                                          "at": at, "text": text}, ANALYST)
+
+    mark = questioned("fingerprint", "EX-5", "Mark A", "2026-12-08 14:00",
+                      "Example text: a placeholder stands for the print.")
+    listed = enter(compare.CANDIDATES, {
+        "questioned": mark, "by": ANALYST, "at": "2026-12-08 14:10", "source": "Made-up print system",
+        "held": "Made-up registry", "candidates": "AB-7"}, ANALYST)
+    face = questioned("face", "EX-7", "Face 1", "2026-12-08 16:30",
+                      "Example text: a placeholder stands for the face.")
+
+    def compared(of, target, at, *said):
+        enter(compare.SHOWN, {"questioned": of, "target": target, "by": ANALYST, "at": at}, ANALYST)
+        return [enter(compare.COMPARISON, {
+            "questioned": of, "target": target, "place": place, "outcome": outcome, "by": by, "at": at,
+            "reason": reason}, by) for (place, by), (outcome, reason) in zip(
+                ((compare.FIRST, ANALYST), (compare.SECOND, SECOND)), said)]
+
+    covers = compared(mark, f"R{prints}", "2026-12-08 14:30", ("identification", ""),
+                      (compare.INCONCLUSIVE, "Example: too few clear features"))
+    covers += compared(mark, f"C{listed}:AB-7", "2026-12-08 15:00", ("exclusion", ""), ("exclusion", ""))
+    compared(face, f"R{faces}", "2026-12-08 17:00", ("possible lead", ""))  # the second one is missing
+    out(result("EX-5", ANALYST, "2026-12-09 09:00", {"id": "fingerprint", "values": LIFT}, covers=covers),
+        "2026-12-09 12:00", "2026-12-09 12:30",
+        "Example: the two examiners differ, and the result says so")
 
 
 def load_exhibit_demo(conn, log_conn, actor=ACTOR):
@@ -121,30 +194,39 @@ def add_exhibits(conn, log, case_dir, actor=ACTOR, days_later=0):
             "collected": moved(details["collected"])},
             actor, simulated=True)
         for of, hours in limits.items():
-            book.set_limit(latest().id, hours, actor, "Made-up limit for this demo",
-                           latest().seen, of)
+            now = latest()
+            book.set_limit(now.id, hours, actor, "Made-up limit for this demo", now.seen, of)
         if number in DNA:
-            book.mark_dna(latest().id, True, "Made-up request for this demo", actor, latest().seen)
+            now = latest()
+            book.mark_dna(now.id, True, "Made-up request for this demo", actor, now.seen)
         for at, kind, giver, receiver, seal, *more in events:
             more, permission = (*more, "", "")[:2]
-            carried = kind == HANDED_OVER
-            book.record(latest().id, dict(
+            carried, now = kind == HANDED_OVER, latest()
+            book.record(now.id, dict(
                 kind=kind, at=moved(at), giver=giver, receiver=receiver, seal=seal,
                 reason="" if carried else more, carrier=more if carried else "",
-                at_lab=receiver == LAB, permission=permission), actor, latest().seen)
+                at_lab=receiver == LAB, permission=permission), actor, now.seen)
         for which, by, at in CONFIRMED.get(number, ()):
-            book.confirm(latest().id, latest().handovers()[which].sequence, by, moved(at), actor,
-                         latest().seen)
+            now = latest()
+            book.confirm(now.id, now.handovers()[which].sequence, by, moved(at), actor, now.seen)
         if number == "EX-1":
-            wrong = next(e for e in latest().current() if e.seal == "S-1010")
-            book.record(latest().id, dict(
+            now = latest()
+            wrong = next(e for e in now.current() if e.seal == "S-1010")
+            book.record(now.id, dict(
                 kind=RECEIVED, at=moved("2026-12-07 12:30"), giver=COLLECTOR, receiver=STORE,
-                seal="S-1001", reason="", at_lab=False), actor, latest().seen,
+                seal="S-1001", reason="", at_lab=False), actor, now.seen,
                 corrects=wrong.sequence, why="Seal number misread; the label says S-1001")
         if number == "EX-2":
-            book.explain(latest().id, check(latest())[0], "Made-up explanation for this demo: the"
-                         " store desk was closed, and the bag stayed in a locked car", actor,
-                         latest().seen)
+            now = latest()
+            book.explain(now.id, check(now)[0], "Made-up explanation for this demo: the"
+                         " store desk was closed, and the bag stayed in a locked car", actor, now.seen)
+    for number, kind, description, at, parent in IN_THE_LAB:
+        book.add(load_review(conn, log, case_dir), {
+            "number": number, "type": kind, "description": description, "place": "Example laboratory",
+            "collected": moved(at), "collected_by": ANALYST, "packaging": "Example folder",
+            "seal": f"S-{number[-1]}001", "zone": "Asia/Kolkata",
+            "taken_from": next((e.id for e in book.read().exhibits if e.number == parent), None)},
+            actor, simulated=True)
     add_lab(conn, log, case_dir, actor, moved)
 
 
@@ -152,11 +234,12 @@ def add_lab(conn, log, case_dir, actor, moved):
     """Enter the made-up lab record. moved: gives a time as this case has it."""
     desk, review, seen = lab.Lab(log), load_review(conn, log, case_dir), 0
 
-    def enter(kind, data, actor=actor):
+    def enter(kind, data, actor=actor, **correction):
         nonlocal seen
         if "at" in data:
             data = {**data, "at": moved(data["at"]), "zone": "Asia/Kolkata"}
-        seen = desk.record(review, kind, data, actor, seen, True)  # checks the log again
+        seen = desk.record(review, kind, data, actor, seen, True, **correction)  # checks the log again
+        return seen
 
     ids = {e.number: e.id for e in Exhibits(log).read().exhibits}
     for text, about in QUESTIONS:
@@ -176,3 +259,4 @@ def add_lab(conn, log, case_dir, actor, moved):
     about = {"result": result, "by": REVIEWER}
     enter(lab.REVIEW, {**about, "at": REVIEWED, "choice": lab.APPROVED, "reason": ""}, REVIEWER)
     enter(lab.RELEASE, {**about, "at": RELEASED}, REVIEWER)
+    _examinations(enter, ids)

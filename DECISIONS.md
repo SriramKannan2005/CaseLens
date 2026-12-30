@@ -657,3 +657,15 @@ Decided for part 3b (your rules):
 - A face is compared only with references of faces, so one person can have a sample of each kind.
 - The text of a result is typed freely. CaseLens cannot stop an examiner from writing "identification"
   there, but the label stands beside it.
+
+### Lab examination forms, row 6: the demo case (31 December 2026)
+- Both demos now have eight exhibits. Four are made in the lab for the examples, with a short custody
+  record, so the custody flags of the first four are as before: 10 flags, 9 without an explanation.
+- EX-4 shows a DNA form whose control failed, its explanation, and the released rerun. EX-5 shows a
+  fingerprint comparison in which the examiners disagree, released with the reviewer's written reason.
+  The face comparison waits for the second examiner. EX-1 keeps its result without a form.
+- Every result reads "Example text for the demo, not a real result". Prints and faces are descriptions
+  of labelled placeholders. No picture is stored.
+- The history had no plain words for a recorded explanation of a lab flag. It has them now.
+- Making the exhibits takes about 13 seconds on the owner's laptop, where four took 9. Every entry checks the
+  whole record again, and that is not skipped for the demo.
