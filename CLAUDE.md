@@ -17,7 +17,7 @@ Then, in this order, one at a time, each planned and approved before building:
 Step 1: exhibits (phone, blood swab, tool mark, other), their custody events in the existing hash-chained log, rule-based custody checks, an Exhibits screen, and a simulated demo. No lab results and no AI yet. Later steps need approval first.
 Then, in stages (approved 30 December 2026), each stopping for the owner's review:
 1. Fixes: recovery after a stop while saving, retiring or replacing a registered name, a backup command, a separate demo database (built).
-2. Exhibit screen: cards, a visual custody chain, flags in plain words, clearer forms. Screen code only. Wait for the owner to say continue.
+2. Exhibit screen: cards, a visual custody chain, flags in plain words, clearer forms. Screen code only (built, waiting for the owner's review).
 3. Rest of the screen: home, case page with steps, the same design everywhere. Wait for approval of stage 2.
 4. Plan only: ForensiX (D:\forensix_ai, read-only) for images and documents, a video module, and a report with exhibits.
 Features freeze on 6 January 2027. Paused, do not continue without being asked: feature 5 and further work on the PDF report. The report does not include exhibits yet.
@@ -39,6 +39,7 @@ Proposed only, do not build: LLM answers about case evidence, 3D scene, guide ag
 - Claim no legal or standards compliance.
 - Every event has a time range or is explicitly marked unknown (start_time and end_time both NULL, treated as GAP; never invent a range), plus source file, source line and module.
 - After a stop between the two saves of a custody entry, only the exact entry in the pending file may be accepted, and the log records it. Anything else fails the check; there is no "accept anyway".
+- Amber means "needs explanation" and nothing else, and never stands alone without words. Typed text in custom HTML is always escaped.
 - Two registered holders are never merged. A name is replaced only by one that nobody else has or had.
 - Demo mode never falls back to the main database, and shares no folder with it.
 - Custody log is append-only and hash-chained. Call it tamper-evident, not tamper-proof.

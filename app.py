@@ -5,14 +5,15 @@ Markdown, so it cannot change how the page looks.
 """
 
 import hashlib
+import re
 from zoneinfo import ZoneInfo
 
 import mysql.connector
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
-from caselens import (answers, cases, config, custodychecks, exhibitdemo, exhibits, importer,
-                      knowledge, ollama, scene)
+from caselens import (answers, cases, config, custodychecks, exhibitdemo, exhibits,
+                      exhibitview, importer, knowledge, ollama, scene)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -37,12 +38,12 @@ div:has(> .st-key-data_label), .st-key-data_label {
   position: sticky; top: 3.75rem; z-index: 90;
 }
 .st-key-data_label [data-testid="stAlertContainer"] {
-  color: #16252C; background: #F7D775; border-radius: 0; padding-left: 2.5rem;
+  color: #16252C; background: #DCE5E9; border-radius: 0; padding-left: 2.5rem;
   border-left: 0; position: relative;
 }
 .st-key-data_label [data-testid="stAlertContainer"]::before {
   content: ""; position: absolute; inset: 0 auto 0 0; width: 1.5rem;
-  background: repeating-linear-gradient(135deg, #16252C 0 8px, #F7D775 8px 16px);
+  background: repeating-linear-gradient(135deg, #16252C 0 8px, #FFFFFF 8px 16px);
 }
 .st-key-overview {
   background: #EDF2F4; border-left: 4px solid #1F5A6B; padding: 1rem 1.25rem;
@@ -50,7 +51,7 @@ div:has(> .st-key-data_label), .st-key-data_label {
 [data-testid="stCaptionContainer"] { color: #44575F; opacity: 1; }
 [data-testid="stCaptionContainer"] p { color: #44575F; }
 .st-key-data_label p { color: #16252C; }
-</style>"""
+""" + exhibitview.STYLE + "</style>"
 CLIP_ONLY = "This case holds only a speed clip, so there are no events."
 
 
@@ -73,7 +74,8 @@ def open_case(case_id, case_dir):
 
 
 def close_case():
-    for key in ("case", "speed", "report"):
+    for key in ("case", "speed", "report", "exhibit_open", "explaining", "field_errors",
+                "form_error", "exhibit_saved"):
         st.session_state.pop(key, None)
 
 
@@ -617,8 +619,72 @@ def show_scene(log, review):
             show_table(table)
 
 
-def exhibit_name(exhibit):
-    return safe(f"{exhibit.number}: {exhibit.type}, {exhibit.description}")
+def as_text(value):
+    """Typed text for a place that reads Markdown, such as a button."""
+    return re.sub(r"([^\w\s])", r"\\\1", safe(value))
+
+
+def group(title):
+    box = st.container(border=True)
+    box.markdown(f"**{title}**")
+    return box
+
+
+def beside(key, value):
+    """The error about a field, until the field is changed.
+
+    Its place is kept when there is none. Otherwise everything below would move, and the
+    browser would close the open form.
+    """
+    place = st.empty()
+    wrong = st.session_state.get("field_errors", {}).get(key)
+    if wrong and wrong[0] == value:
+        place.html(exhibitview.error_html(wrong[1]))
+    return value
+
+
+def save(form, done, needed, book, action, *args):
+    """Run a change to an exhibit. Say what was saved, or put each error beside its field.
+
+    needed: (field, its key, its label, its value, whether it must be filled in)
+    """
+    keys = {field: (key, label, value) for field, key, label, value, _ in needed}
+    wrong = {key: (value, "Give a date and time, or say that it is not known." if field == "at"
+                   else "Tick this to confirm." if field == "simulated"
+                   else "Fill in this field.")
+             for field, key, _, value, must in needed
+             if must and (value in ("", False) or isinstance(value, str) and not value.strip())}
+    names = [label for _, key, label, _, _ in needed if key in wrong]
+    message = f"Fill in: {', '.join(names)}." if names else ""
+    if not wrong:
+        try:
+            action(*args)
+        except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
+            message = str(error)
+            field = exhibitview.field_of(message)
+            if field in keys:
+                key, _, value = keys[field]
+                wrong[key] = (value, message)
+        else:
+            number = len(book.log.inspect()[0])
+            text = f"{done}. Saved as custody log entry {number}."
+            st.session_state["exhibit_saved"] = text
+            st.session_state["form_error"] = None
+            st.session_state["field_errors"] = {}
+            if done == "Exhibit added":
+                st.session_state["exhibit_open"] = number
+            st.rerun()
+    st.session_state["field_errors"] = wrong
+    st.session_state["form_error"] = (form, message)
+    st.rerun()
+
+
+def form_end(form, not_done):
+    """Under a form's button: why it was refused."""
+    last = st.session_state.get("form_error")
+    if last and last[0] == form:
+        st.error(f"{not_done}. Nothing was saved.")
+        st.text(safe(last[1]))
 
 
 def typed_time(key, label, zone, start=None, known=True):
@@ -628,81 +694,114 @@ def typed_time(key, label, zone, start=None, known=True):
         return None
     if start:
         start = start.astimezone(ZoneInfo(zone)).replace(tzinfo=None)
-    value = st.datetime_input(f"{label} ({zone})", start, key=f"{key}_at", step=60,
+    value = st.datetime_input(f"{label} ({zone}) *", start, key=f"{key}_at", step=60,
                               format="YYYY-MM-DD")
-    return value.strftime(exhibits.TIME) if value else ""
+    return beside(f"{key}_at", value.strftime(exhibits.TIME) if value else "")
+
+
+def typed(label, key, start="", **options):
+    return beside(key, st.text_input(label, start, key=key, **options))
+
+
+def ticked(label, key):
+    return beside(key, st.checkbox(f"{label} *", key=key))
 
 
 def pick(label, options, key, start=None):
     options = list(options)
-    return st.selectbox(label, options, options.index(start) if start else None, key=key)
+    return beside(key, st.selectbox(label, options, options.index(start) if start else None,
+                                    key=key) or "")
 
 
 def pick_holder(label, holders, key, start=None, kinds=(exhibits.PERSON, exhibits.PLACE)):
     """A registered name, or "". An older typed name that is not registered is not offered."""
     names = [h.name for h in holders if h.kind in kinds]
     start = next((n for n in names if start and exhibits.same_name(n, start)), None)
-    return pick(label, names, key, start) or ""
+    return pick(label, names, key, start)
 
 
 def exhibit_fields(key, holders, old=None):
-    """The details of an exhibit, which are also its collected event."""
+    """The details of an exhibit, which are also its collected event, and what save() needs."""
     start = old.details if old else {}
-    left, right = st.columns(2, gap="large")
-    with left:
-        number = st.text_input("Exhibit number", start.get("number", ""), key=f"{key}_number")
-        kind = pick("Type", exhibits.TYPES, f"{key}_type", start.get("type"))
-        description = st.text_input("Description", start.get("description", ""),
-                                    key=f"{key}_description")
-        packaging = st.text_input("Packaging", start.get("packaging", ""), key=f"{key}_packaging")
-        seal = st.text_input("Seal number (leave empty if not sealed yet)", start.get("seal", ""),
-                             key=f"{key}_seal")
-    with right:
-        place = st.text_input("Where it was collected", start.get("place", ""), key=f"{key}_place")
-        by = pick_holder("Collected by", holders, f"{key}_collected_by",
+    first = next(e for e in old.current() if e.kind == exhibits.COLLECTED) if old else None
+    left, middle, right = st.columns(3)
+    with left, group("What it is"):
+        number = typed("Exhibit number *", f"{key}_number", start.get("number", ""))
+        kind = pick("Type *", exhibits.TYPES, f"{key}_type", start.get("type"))
+        description = typed("Description *", f"{key}_description", start.get("description", ""))
+    with middle, group("Collection"):
+        place = typed("Where it was collected *", f"{key}_place", start.get("place", ""))
+        by = pick_holder("Collected by *", holders, f"{key}_collected_by",
                          start.get("collected_by"), (exhibits.PERSON,))
         zone = old.zone if old else st.selectbox(
             "Time zone for this exhibit's times", exhibits.ZONES, key=f"{key}_zone")
-        first = next(e for e in old.current() if e.kind == exhibits.COLLECTED) if old else None
         at = typed_time(key, "Time collected", zone, first and first.at,
                         not (first and first.at is None))
+    with right, group("Packaging and seal"):
+        packaging = typed("Packaging *", f"{key}_packaging", start.get("packaging", ""))
+        seal = typed("Seal number", f"{key}_seal", start.get("seal", ""),
+                     help="Leave it empty if the exhibit was not sealed yet.")
+    needed = [("number", f"{key}_number", "Exhibit number", number, True),
+              ("type", f"{key}_type", "Type", kind, True),
+              ("description", f"{key}_description", "Description", description, True),
+              ("place", f"{key}_place", "Where it was collected", place, True),
+              ("collected_by", f"{key}_collected_by", "Collected by", by, True),
+              ("at", f"{key}_at", "Time collected", at, True),
+              ("packaging", f"{key}_packaging", "Packaging", packaging, True),
+              ("seal", f"{key}_seal", "Seal number", seal, False)]
     return dict(number=number, type=kind, description=description, place=place, collected=at,
-                collected_by=by, packaging=packaging, seal=seal, zone=zone)
+                collected_by=by, packaging=packaging, seal=seal, zone=zone), needed
 
 
 def event_fields(key, zone, holders, old=None):
-    """The fields of one event. old: the event being corrected."""
+    """The fields of one event, and what save() needs. old: the event being corrected."""
     kinds = exhibits.KINDS + ((exhibits.MISTAKE,) if old else ())
-    kind = pick("Event", kinds, f"{key}_kind", old and old.kind)
-    if kind is None or kind == exhibits.MISTAKE:
-        return dict(kind=kind) if kind else None
-    left, right = st.columns(2, gap="large")
-    with left:
+    kind = pick("Event *", kinds, f"{key}_kind", old and old.kind)
+    if not kind or kind == exhibits.MISTAKE:
+        return dict(kind=kind) if kind else None, []
+    moves = kind in exhibits.TRANSFERS
+    left, middle, right = st.columns(3)
+    with left, group("When"):
         at = typed_time(key, "Time of the event", zone, old and old.at,
                         not (old and old.at is None))
-        moves = kind in exhibits.TRANSFERS
-        giver = pick_holder("From" if moves else "Who had it", holders, f"{key}_giver",
+        at_lab = kind == exhibits.RECEIVED and st.checkbox(
+            "This is the arrival at the lab", bool(old and old.at_lab), key=f"{key}_lab")
+    with middle, group("Who"):
+        giver = pick_holder("From *" if moves else "Who had it *", holders, f"{key}_giver",
                             old and old.giver)
-        receiver = pick_holder("To", holders, f"{key}_receiver",
+        receiver = pick_holder("To *", holders, f"{key}_receiver",
                                old and old.receiver) if moves else ""
         carrier = ""
         if kind == exhibits.HANDED_OVER:
             people = [h.name for h in holders if h.kind == exhibits.PERSON]
             before = old.carrier if old else ""
-            carrier = st.selectbox(
+            carrier = beside(f"{key}_carrier", st.selectbox(
                 "Carrier, if somebody else takes it there", ["", *people],
                 people.index(before) + 1 if before in people else 0, key=f"{key}_carrier",
-                format_func=lambda n: n or "No carrier named")
-    with right:
-        seal = st.text_input("Seal number (leave empty if none was recorded)",
-                             old.seal if old else "", key=f"{key}_seal")
-        reason = st.text_input(
-            "Reason" + ("" if kind in exhibits.NEED_REASON else " (optional)"),
-            old.reason if old else "", key=f"{key}_reason")
-        at_lab = kind == exhibits.RECEIVED and st.checkbox(
-            "This is the arrival at the lab", bool(old and old.at_lab), key=f"{key}_lab")
+                format_func=lambda n: n or "No carrier named"))
+    with right, group("Seal and reason"):
+        seal = typed("Seal number", f"{key}_seal", old.seal if old else "",
+                     help="Leave it empty if none was recorded. That is then flagged.")
+        must = kind in exhibits.NEED_REASON
+        reason = typed("Reason" + (" *" if must else ""), f"{key}_reason",
+                       old.reason if old else "")
+    needed = [("at", f"{key}_at", "Time of the event", at, True),
+              ("giver", f"{key}_giver", "From" if moves else "Who had it", giver, True),
+              ("receiver", f"{key}_receiver", "To", receiver, moves),
+              ("carrier", f"{key}_carrier", "Carrier", carrier, False),
+              ("seal", f"{key}_seal", "Seal number", seal, False),
+              ("reason", f"{key}_reason", "Reason", reason, must)]
     return dict(kind=kind, at=at, giver=giver, receiver=receiver, seal=seal, reason=reason,
-                at_lab=at_lab, carrier=carrier)
+                at_lab=at_lab, carrier=carrier), needed
+
+
+def remember(key, value):
+    """For a button: set before the page is drawn, so it is drawn once and not twice."""
+    st.session_state[key] = value
+
+
+def by_whom(name):
+    return ("by", "exhibit_by", "Your name", name, True)
 
 
 def show_flags(book, exhibit, name):
@@ -715,28 +814,21 @@ def show_flags(book, exhibit, name):
         st.caption(custodychecks.MEANING)
     for number, flag in enumerate(flags):
         with st.container(border=True):
-            given = exhibit.explained(flag)
-            # The kind is one of a few fixed names. The rest can hold typed text.
-            st.markdown(f"**{flag.kind}**" + (" (explanation recorded)" if given else ""))
-            st.text(safe(flag.text) + "\nPlease explain: " + safe(flag.ask))
-            st.caption("From custody log "
-                       + ("entry " if len(flag.events) == 1 else "entries ")
-                       + ", ".join(map(str, flag.events)))
-            for e in given:
-                st.text(f"Explanation by {safe(e.actor)}, {local(e.entered)} UTC"
-                        f" (entry {e.sequence}):\n{safe(e.text)}")
-            if given:
-                st.caption("In that person's own words, not checked. The flag stays.")
-            with st.expander("Record an explanation"):
-                # New keys after each entry, so nothing is carried over into the next one.
-                text = st.text_input("Explanation",
-                                     key=f"explain_{exhibit.id}_{exhibit.seen}_{number}_text")
-                if st.button("Record this explanation", key=f"explain_{number}"):
-                    attempt("recorded", book.explain, exhibit.id, flag, text, name, exhibit.seen)
-    notes = custodychecks.transit_notes(exhibit)
-    if notes:
-        st.subheader("In transit with a named carrier")
-        st.text(safe("\n".join(notes)))
+            st.html(exhibitview.flag_html(exhibit, flag, number + 1))
+            this = (exhibit.id, exhibit.seen, number)  # closed again after each entry
+            if st.session_state.get("explaining") != this:
+                st.button("Record an explanation", key=f"explain_open_{number}",
+                          on_click=remember, args=("explaining", this))
+                continue
+            key = f"explain_{exhibit.id}_{exhibit.seen}_{number}_text"
+            text = beside(key, st.text_area(
+                "Explanation *", key=key, help="It is kept with your name and the time. The flag"
+                                               " stays, and still counts."))
+            if st.button("Save this explanation", key=f"explain_{number}", type="primary"):
+                save(key, "Explanation recorded", [("text", key, "Explanation", text, True),
+                                                   by_whom(name)],
+                     book, book.explain, exhibit.id, flag, text, name, exhibit.seen)
+            form_end(key, "Not recorded")
     st.caption(custodychecks.late_note(exhibit))
 
 
@@ -746,8 +838,8 @@ def name_of(event, who):
     return safe(first if first == now else f"{first} (now {now})")
 
 
-def show_history(exhibit):
-    st.subheader("History")
+def show_details(exhibit, entries):
+    """Every entry with its hashes. entries: the custody log by entry number."""
     zone = exhibit.zone
     counted = {e.sequence for e in exhibit.current()}
 
@@ -773,26 +865,39 @@ def show_history(exhibit):
                  + ", ".join(map(str, e.events)))
         if not any(e in exhibit.explained(f) for f in flags):
             about += "; the record has changed since, and that flag is no longer shown"
-        rows.append({**dict.fromkeys(rows[0], ""), "entry": e.sequence, "event": "explanation", "reason": safe(e.text),
-                     "correction": about, "entered by": safe(e.actor),
+        rows.append({**dict.fromkeys(rows[0], ""), "entry": e.sequence, "event": "explanation",
+                     "reason": safe(e.text), "correction": about, "entered by": safe(e.actor),
                      "entered (UTC)": local(e.entered)})
-    st.dataframe(sorted(rows, key=lambda r: r["entry"]), hide_index=True, column_config={"reason": st.column_config.TextColumn(width="medium"),
-                       "correction": st.column_config.TextColumn(width="medium")})
+    for row in rows:
+        entry = entries[row["entry"]]
+        row.update({"file SHA-256": entry.file_hash, "entry SHA-256": entry.entry_hash})
+    st.dataframe(sorted(rows, key=lambda r: r["entry"]), hide_index=True, column_config={
+        "reason": st.column_config.TextColumn(width="medium"),
+        "correction": st.column_config.TextColumn(width="medium")})
     st.caption("In the order entered. Nothing is ever edited or removed. The checks use the times"
                " and leave out entries that were corrected.")
 
 
-def show_exhibit(book, exhibit, holders, name):
-    st.text(f"Collected: {safe(exhibit.place)}\nPackaging: {safe(exhibit.packaging)}\n"
-            f"Has it now, going by the record: {safe(custodychecks.holder_now(exhibit))}")
-    show_flags(book, exhibit, name)
-    show_history(exhibit)
+def show_exhibit(book, exhibit, holders, name, entries):
+    st.header(as_text(exhibit.number))
+    st.html(exhibitview.facts_html(exhibit))
+    chain, flags = st.columns([3, 2], gap="large")
+    with chain:
+        st.subheader("Custody chain")
+        st.html(exhibitview.chain_html(exhibit))
+        st.caption("Drawn from the entries that count now. A dashed box is time or a handover that"
+                   " the record does not account for.")
+    with flags:
+        show_flags(book, exhibit, name)
     # New keys after each entry, so nothing is carried over into the next one.
     key = f"{exhibit.id}_{exhibit.seen}"
     with st.expander("Record an event"):
-        event = event_fields(f"event_{key}", exhibit.zone, holders)
-        if event and st.button("Record this event", key="exhibit_record"):
-            attempt("recorded", book.record, exhibit.id, event, name, exhibit.seen)
+        event, needed = event_fields(f"event_{key}", exhibit.zone, holders)
+        if event:
+            if st.button("Record this event", key="exhibit_record", type="primary"):
+                save(f"event_{key}", "Event recorded", [*needed, by_whom(name)], book,
+                     book.record, exhibit.id, event, name, exhibit.seen)
+            form_end(f"event_{key}", "Not recorded")
     with st.expander("Correct an entry"):
         st.caption("The first entry stays. The correction is a new one that replaces it in the"
                    " checks.")
@@ -800,17 +905,22 @@ def show_exhibit(book, exhibit, holders, name):
         chosen = st.selectbox("Entry to correct", list(current), index=None, key="correct_which",
                               format_func=lambda n: f"entry {n}: {current[n].kind}")
         if chosen:
-            old = current[chosen]
+            old, form = current[chosen], f"fix_{key}_{chosen}"
             first = old.kind == exhibits.COLLECTED
-            fields = (exhibit_fields(f"fix_{key}_{chosen}", holders, exhibit) if first
-                      else event_fields(f"fix_{key}_{chosen}", exhibit.zone, holders, old))
-            why = st.text_input("Why this is corrected", key=f"correct_why_{key}_{chosen}")
-            if st.button("Record this correction", key="exhibit_correct"):
+            fields, needed = (exhibit_fields(form, holders, exhibit) if first
+                              else event_fields(form, exhibit.zone, holders, old))
+            why_key = f"correct_why_{key}_{chosen}"
+            why = typed("Why this is corrected *", why_key)
+            needed += [("why", why_key, "Why this is corrected", why, True), by_whom(name)]
+            if fields and st.button("Record this correction", key="exhibit_correct",
+                                    type="primary"):
                 if first:
-                    attempt("recorded", book.correct, exhibit.id, fields, name, why, exhibit.seen)
+                    save(form, "Correction recorded", needed, book, book.correct, exhibit.id,
+                         fields, name, why, exhibit.seen)
                 else:
-                    attempt("recorded", book.record, exhibit.id, fields, name, exhibit.seen,
-                            chosen, why)
+                    save(form, "Correction recorded", needed, book, book.record, exhibit.id,
+                         fields, name, exhibit.seen, chosen, why)
+            form_end(form, "Not recorded")
     with st.expander("Set a limit"):
         of = st.radio("Limit for", (exhibits.LAB_LIMIT, exhibits.TRANSIT_LIMIT), key="limit_of",
                       format_func={
@@ -818,11 +928,17 @@ def show_exhibit(book, exhibit, holders, name):
                           exhibits.TRANSIT_LIMIT: "Transit: from handover to receipt, when a"
                                                   " carrier is named"}.get)
         st.caption("CaseLens does not suggest a limit. Leave the hours empty to stop checking.")
-        hours = st.number_input("Limit in hours", 0.0, None, None, key=f"limit_hours_{of}_{key}")
-        reason = st.text_input("Reason for this limit", key=f"limit_reason_{of}_{key}")
-        if st.button("Record this limit", key="exhibit_limit"):
-            attempt("recorded", book.set_limit, exhibit.id, hours, name, reason, exhibit.seen,
-                    of)
+        form, why_key = f"limit_hours_{of}_{key}", f"limit_reason_{of}_{key}"
+        hours = beside(form, st.number_input("Limit in hours", 0.0, None, None, key=form))
+        reason = typed("Reason for this limit *", why_key)
+        if st.button("Record this limit", key="exhibit_limit", type="primary"):
+            save(form, "Limit recorded", [
+                ("hours", form, "Limit in hours", hours, False),
+                ("reason", why_key, "Reason for this limit", reason, True), by_whom(name)],
+                book, book.set_limit, exhibit.id, hours, name, reason, exhibit.seen, of)
+        form_end(form, "Not recorded")
+    with st.expander("Details: every entry, with its hashes"):
+        show_details(exhibit, entries)
 
 
 def show_register(book, review, holders, name):
@@ -832,12 +948,18 @@ def show_register(book, review, holders, name):
                          hide_index=True)
         st.caption("Who can hold an exhibit in this case. Made-up names only.")
         key = f"holder_{len(holders)}"
-        new = st.text_input("Name", key=f"{key}_name")
-        kind = st.radio("Kind", (exhibits.PERSON, exhibits.PLACE), index=None, key=f"{key}_kind",
-                        horizontal=True)
-        simulated = st.checkbox("This name is made up", key=f"{key}_simulated")
-        if st.button("Register", key="holder_add"):
-            attempt("registered", book.register, review, new, kind, name, simulated)
+        new = typed("Name *", f"{key}_name")
+        kind = beside(f"{key}_kind", st.radio(
+            "Kind *", (exhibits.PERSON, exhibits.PLACE), index=None, key=f"{key}_kind",
+            horizontal=True) or "")
+        simulated = ticked("This name is made up", f"{key}_simulated")
+        if st.button("Register", key="holder_add", type="primary"):
+            save(key, "Name registered", [
+                ("name", f"{key}_name", "Name", new, True),
+                ("kind", f"{key}_kind", "Kind", kind, True),
+                ("simulated", f"{key}_simulated", "This name is made up", simulated, True),
+                by_whom(name)], book, book.register, review, new, kind, name, simulated)
+        form_end(key, "Not registered")
     if holders:
         show_retire(book, review.exhibits, name)
 
@@ -849,18 +971,44 @@ def show_retire(book, state, name):
                    " entry uses. This does not make two registered holders one.")
         # New keys after each one, so nothing is carried over into the next.
         key = f"retire_{len(state.retired)}"
-        old = pick("Name to retire", [h.name for h in state.holders], f"{key}_name")
-        new = st.text_input("New name", key=f"{key}_replacement")
-        why = st.text_input("Why this name is retired", key=f"{key}_why")
-        simulated = st.checkbox("The new name is made up", key=f"{key}_simulated")
-        if st.button("Retire this name", key="holder_retire"):
-            attempt("retired", book.retire, old or "", new, name, why, simulated)
+        old = pick("Name to retire *", [h.name for h in state.holders], f"{key}_name")
+        new = typed("New name", f"{key}_replacement")
+        why = typed("Why this name is retired *", f"{key}_why")
+        simulated = beside(f"{key}_simulated", st.checkbox("The new name is made up",
+                                                           key=f"{key}_simulated"))
+        if st.button("Retire this name", key="holder_retire", type="primary"):
+            save(key, "Name retired", [
+                ("old", f"{key}_name", "Name to retire", old, True),
+                ("replacement", f"{key}_replacement", "New name", new, False),
+                ("why", f"{key}_why", "Why this name is retired", why, True),
+                ("simulated", f"{key}_simulated", "The new name is made up", simulated,
+                 bool(new.strip())),
+                by_whom(name)], book, book.retire, old, new, name, why, simulated)
+        form_end(key, "Not retired")
         if state.retired:
             st.dataframe([{
                 "entry": r.sequence, "retired name": safe(r.name),
                 "replaced with": safe(r.replacement), "why": safe(r.why),
                 "entered by": safe(r.actor), "entered (UTC)": local(r.entered)}
                 for r in state.retired], hide_index=True)
+
+
+def show_cards(known):
+    """One card per exhibit. Return the one that is open."""
+    opened = st.session_state.get("exhibit_open")
+    if opened not in known:
+        opened = next(iter(known))
+    cards = list(known.values())
+    for start in range(0, len(cards), 3):
+        for column, exhibit in zip(st.columns(3), cards[start:start + 3]):
+            with column.container(border=True):
+                st.html(exhibitview.card_html(exhibit))
+                here = exhibit.id == opened
+                number = as_text(exhibit.number)
+                st.button(f"{number} is shown below" if here else f"Open {number}",
+                          key=f"card_{exhibit.id}", disabled=here,
+                          on_click=remember, args=("exhibit_open", exhibit.id))
+    return known[opened]
 
 
 def show_exhibits(log, review):
@@ -873,32 +1021,34 @@ def show_exhibits(log, review):
     book = exhibits.Exhibits(log)
     known = {e.id: e for e in review.exhibits.exhibits} if review.exhibits else {}
     holders = review.exhibits.holders if review.exhibits else []
+    saved = st.session_state.pop("exhibit_saved", None)
+    place = st.empty()  # kept, so that nothing below it moves
+    if saved:
+        place.success(saved)  # fixed words and a number
+        st.toast(saved)  # also in view from further down the page
     st.caption("Simulated exhibits only. Entries are what somebody typed. Nobody's identity is"
-               " checked.")
-    name = st.text_input("Your name, recorded with each entry", key="exhibit_by")
+               " checked. Fields marked * are needed.")
+    name = typed("Your name, recorded with each entry *", "exhibit_by")
     if known:
-        st.dataframe([{
-            "exhibit": safe(e.number), "type": e.type, "description": safe(e.description),
-            "has it now, going by the record": safe(custodychecks.holder_now(e)),
-            "entries": len(e.events), "flags": len(custodychecks.check(e))}
-            for e in known.values()], hide_index=True)
-        chosen = st.selectbox("Exhibit", list(known), key="exhibit",
-                              format_func=lambda n: exhibit_name(known[n]))
-        show_exhibit(book, known[chosen], holders, name)
+        show_exhibit(book, show_cards(known), holders, name,
+                     {e.sequence: e for e in review.custody})
     elif holders:
         st.write("No exhibits yet. Add the first one here.")
     else:
         st.write("No exhibits yet. Register who can hold them first, starting with the person who"
                  " collected the first one.")
+    if any(h.kind == exhibits.PERSON for h in holders):
+        with st.expander("Add an exhibit", expanded=not known):
+            key = f"add_{len(known)}"
+            details, needed = exhibit_fields(key, holders)
+            simulated = ticked("This is a made-up, simulated exhibit", f"{key}_simulated")
+            if st.button("Add this exhibit", key="exhibit_add", type="primary"):
+                save(key, "Exhibit added", [
+                    *needed, ("simulated", f"{key}_simulated", "This is a made-up exhibit",
+                              simulated, True), by_whom(name)],
+                    book, book.add, review, details, name, simulated)
+            form_end(key, "Not added")
     show_register(book, review, holders, name)
-    if not any(h.kind == exhibits.PERSON for h in holders):
-        return
-    with st.expander("Add an exhibit", expanded=not known):
-        key = f"add_{len(known)}"
-        details = exhibit_fields(key, holders)
-        simulated = st.checkbox("This is a made-up, simulated exhibit", key=f"{key}_simulated")
-        if st.button("Add this exhibit", key="exhibit_add"):
-            attempt("added", book.add, review, details, name, simulated)
 
 
 def row_name(row):

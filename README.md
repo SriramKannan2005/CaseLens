@@ -391,6 +391,13 @@ An exhibit can be a phone, a blood swab, a tool mark or anything else. Open a ca
 case id, and choose **Exhibits**. **Load exhibits demo** on the home screen makes a simulated case
 with three exhibits: a phone with a complete record, and a blood swab and a tool mark with gaps.
 
+- **On the screen:** one card per exhibit shows its type, number, who has it now and how many flags it
+  has. **Open** shows its custody chain: a line from holder to holder with each seal number. A named
+  carrier is a double line. Time the record does not account for is a break, with its length.
+- **Flags** say what is missing, why it matters and what to do. Amber, with a filled triangle and the
+  words "Needs explanation", means only that. It is not a judgement.
+- **Forms** mark needed fields with \*. An error is shown beside its field, and each saved entry is
+  confirmed with its number. The hashes are under **Details**.
 - **Registered people and places:** collected by, from, to and carrier are picked from a list you
   register in each case, so one holder is always written the same way. Made-up names only. Your own
   name, recorded with each entry, is typed.

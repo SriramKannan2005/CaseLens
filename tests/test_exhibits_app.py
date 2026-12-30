@@ -1,6 +1,7 @@
 """The Exhibits screen, run without a browser, against the test database."""
 
 import dataclasses
+import html
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -37,7 +38,16 @@ def shown(screen):
         e.value for kind in (screen.text, screen.warning, screen.error, screen.info,
                              screen.success, screen.caption, screen.subheader,
                              screen.markdown)
-        for e in kind])
+        for e in kind] + [html.unescape(h.proto.body) for h in screen.get("html")
+                          if not h.proto.body.startswith("<style")])
+
+
+def open_exhibit(screen, place):
+    """Press the button under the card in that place."""
+    cards = [b for b in screen.button if (b.key or "").startswith("card_")]
+    cards[place].click().run()
+    assert not screen.exception
+    return screen
 
 
 def press(screen, key):
@@ -91,18 +101,19 @@ def test_the_demo_shows_clean_and_flagged_exhibits_labelled_simulated(home, monk
     text = shown(home)
     assert "EX-1" in text and "blood swab" in text and "tool mark" in text
     assert "No flags" in text and "corrected by entry" in text  # the phone is shown first
-    assert "Driver D named as carrier" in text and "within the limit of 2 h" in text
+    assert "3 flags" in text and "5 flags" in text  # on the other cards
+    assert "Carried by Driver D" in text and "within the limit of 2 h" in text
     assert "No evidence imported" in text and "Checks failed" not in text
     metrics = {m.label: m.value for m in home.metric}
     assert int(metrics["Exhibit flags"]) >= 6
-    ids = home.selectbox(key="exhibit").options
-    home.selectbox(key="exhibit").select_index(1).run()
+    cards = [b.label for b in home.button if (b.key or "").startswith("card_")]
+    open_exhibit(home, 1)
     assert custodychecks.HOLDER in shown(home) and "3 h 15 min" in shown(home)
     assert custodychecks.TRANSIT in shown(home)
     assert custodychecks.LATE in shown(home) and "The limit set for this exhibit is 24 h" in shown(home)
-    home.selectbox(key="exhibit").select_index(2).run()
+    open_exhibit(home, 2)
     text = shown(home)
-    assert len(ids) == 3 and not home.exception
+    assert len(cards) == 3 and not home.exception
     for kind in (custodychecks.SEAL, custodychecks.RECEIPT, custodychecks.ORDER):
         assert kind in text
     assert "not checked" in text and "tampering" not in text.lower()
@@ -135,14 +146,14 @@ def test_an_exhibit_is_added_and_an_event_recorded_flagged_and_corrected(home):
     widget(home.text_input, "event_seal").set_value("S-2")
     press(home, "exhibit_record")
     text = shown(home)
-    assert not home.error and custodychecks.SEAL in text and "Please explain" in text
+    assert not home.error and custodychecks.SEAL in text and "What to do" in text
     assert "2026-12-07 11:00" in text
     assert widget(home.selectbox, "event_kind").value is None  # empty for the next one
     home.selectbox(key="correct_which").select_index(1).run()
     assert widget(home.selectbox, "fix_giver").value == "Officer A"
     widget(home.text_input, "fix_seal").set_value("S-1")
     press(home, "exhibit_correct")
-    assert "Not recorded" in shown(home) and "why this is corrected" in shown(home)
+    assert "Not recorded" in shown(home) and "Why this is corrected" in shown(home)
     widget(home.text_input, "correct_why").set_value("Misread")
     press(home, "exhibit_correct")
     assert "No flags" in shown(home) and "corrected by entry" in shown(home)
@@ -209,24 +220,27 @@ def test_a_trip_without_a_carrier_is_flagged(home):
 def test_an_explanation_is_recorded_and_the_flag_stays(home):
     add(new_case(home))
     record_trip(home, "")
-    assert "explanation recorded" not in shown(home)
-    widget(home.text_input, "explain_text").set_value("In the *locked* car")
+    assert "Explanation recorded" not in shown(home)
+    press(home, "explain_open_0")
+    widget(home.text_area, "explain_text").set_value("In the *locked* car")
     press(home, "explain_0")
     text = shown(home)
-    assert not home.error and custodychecks.HOLDER in text and "explanation recorded" in text
+    assert not home.error and custodychecks.HOLDER in text and "Explanation recorded" in text
     history = next(t.value for t in home.dataframe if "carrier" in t.value.columns)
     assert not history.isna().any().any()  # no "None" in the explanation's row
     assert "In the *locked* car" in text and "not checked" in text
-    assert "EXHIBIT_EXPLAIN" in text and "by Asha" in text
+    assert "EXHIBIT_EXPLAIN" in text and "Explanation by Asha" in text
     assert {m.label: m.value for m in home.metric}["Exhibit flags"] == "1"
-    assert widget(home.text_input, "explain_text").value == ""  # empty for another one
+    press(home, "explain_open_0")
+    assert widget(home.text_area, "explain_text").value == ""  # empty for another one
 
 
 def test_the_demo_has_flags_with_and_without_an_explanation(home):
     press(home, "load_exhibit_demo")
-    home.selectbox(key="exhibit").select_index(1).run()
-    marks = [m.value for m in home.markdown if m.value.startswith("**")]
-    assert sum("explanation recorded" in m for m in marks) == 1 < len(marks)
+    open_exhibit(home, 1)
+    flags = [h.proto.body for h in home.get("html") if 'class="cl-flag' in h.proto.body]
+    assert sum("Explanation recorded" in f for f in flags) == 1 < len(flags)
+    assert sum("cl-open" in f for f in flags) == len(flags) - 1
     assert "Made-up explanation" in shown(home)
 
 
@@ -245,7 +259,7 @@ def test_names_are_picked_from_the_register_which_starts_empty(home):
 
 def test_an_exhibit_that_is_not_confirmed_as_simulated_is_refused(home):
     add(new_case(home), simulated=False)
-    assert "simulated" in shown(home) and "EXHIBIT_ADD" not in shown(home)
+    assert "Tick this" in beside(home, "add_0_simulated") and "EXHIBIT_ADD" not in shown(home)
 
 
 def test_a_changed_file_withholds_the_exhibits_and_their_flags(home, tmp_path):
@@ -254,7 +268,7 @@ def test_a_changed_file_withholds_the_exhibits_and_their_flags(home, tmp_path):
     home.run()
     text = shown(home)
     assert not home.exception and "Checks failed" in text
-    assert "S-1001" not in text and custodychecks.HOLDER not in text
+    assert "S-1001" not in text and custodychecks.HOLDER not in text and "cl-" not in text
     assert {m.label: m.value for m in home.metric}["Exhibit flags"] == "Withheld"
     assert "exhibit_add" not in [b.key for b in home.button]
 
@@ -286,4 +300,117 @@ def test_a_name_in_use_is_not_retired_on_the_screen_without_a_replacement(home):
     widget(screen.selectbox, "retire_name").set_value("Officer A").run()
     widget(screen.text_input, "retire_why").set_value("Typing slip")
     text = shown(press(screen, "holder_retire"))
-    assert "Not retired." in text and "is used in entry" in text
+    assert "Not retired" in text and "is used in entry" in text
+
+
+# Fields, errors and confirmations
+
+def beside(screen, key):
+    """The message drawn directly under the widget whose key starts like this."""
+    def walk(block):
+        for child in block.children.values():
+            if hasattr(child, "children"):
+                yield from walk(child)
+            else:
+                yield child
+    last = None
+    for element in walk(screen.main):
+        if element.type == "html" and "cl-error" in element.proto.body and last and (
+                last.startswith(key)):
+            return html.unescape(element.proto.body)
+        last = getattr(element, "key", None) or last
+    return ""
+
+
+def test_missing_fields_are_marked_and_named_beside_the_field(home):
+    add(new_case(home))
+    before = shown(home).count("EXHIBIT_ADD")
+    press(home, "exhibit_add")
+    assert "Fill in" in beside(home, "add_1_number")
+    assert "Give a date and time" in beside(home, "add_1_at")
+    assert "Fill in" in beside(home, "add_1_place")
+    assert beside(home, "add_1_seal") == ""  # it may be left empty
+    text = shown(home)
+    assert "Not added" in text and "Exhibit number" in text and text.count("EXHIBIT_ADD") == before
+    labels = {w.key.rsplit("_", 1)[-1]: w.label for w in home.text_input
+              if w.key.startswith("add_1_")}
+    assert labels["number"].endswith("*") and not labels["seal"].endswith("*")
+
+
+def test_messages_do_not_move_what_is_below_them(home):
+    """If they did, the browser would close the open form and hide its errors."""
+    add(new_case(home))
+    home.run()
+
+    def places():
+        def walk(block, path=()):
+            for place, child in block.children.items():
+                if hasattr(child, "children"):
+                    if child.type == "expander":
+                        yield child.label, (*path, place)
+                    yield from walk(child, (*path, place))
+        return dict(walk(home.main))
+    before = places()
+    home.text_input(key="exhibit_by").set_value("")
+    press(home, "exhibit_add")
+    assert beside(home, "exhibit_by") and beside(home, "add_1_number")
+    assert places() == before
+
+
+def test_an_error_goes_away_once_its_field_is_filled_in(home):
+    add(new_case(home))
+    press(home, "exhibit_add")
+    home.text_input(key="add_1_number").set_value("EX-2").run()
+    assert beside(home, "add_1_number") == "" and beside(home, "add_1_place")
+
+
+def test_a_refusal_is_shown_beside_the_field_it_is_about(home):
+    add(new_case(home))
+    for field, value in (("number", "ex-1"), ("description", "d"), ("place", "p"),
+                         ("packaging", "b")):
+        home.text_input(key=f"add_1_{field}").set_value(value)
+    home.selectbox(key="add_1_type").set_value("phone")
+    home.selectbox(key="add_1_collected_by").set_value("Officer A")
+    home.datetime_input(key="add_1_at").set_value(datetime(2026, 12, 7, 10, 5))
+    home.checkbox(key="add_1_simulated").check()
+    press(home, "exhibit_add")
+    assert "already used" in beside(home, "add_1_number")
+
+
+def test_your_name_is_asked_for_beside_its_field(home):
+    add(new_case(home))
+    home.text_input(key="exhibit_by").set_value("")
+    widget(home.selectbox, "event_kind").set_value("seal checked").run()
+    press(home, "exhibit_record")
+    assert "Fill in" in beside(home, "exhibit_by")
+    assert "Your name" in shown(home)
+
+
+def test_a_saved_entry_is_confirmed_with_its_number(home):
+    add(new_case(home))
+    confirmed = [s.value for s in home.success]
+    assert any("Exhibit added" in s and "entry 4" in s for s in confirmed)
+    home.run()
+    assert not home.success  # said once
+
+
+def test_a_new_exhibit_is_opened_after_it_is_added(home):
+    add(add(new_case(home)), "EX-2")
+    opened = [b for b in home.button if (b.key or "").startswith("card_") and b.disabled]
+    assert len(opened) == 1 and "EX" in opened[0].label
+    assert opened[0].key == [b.key for b in home.button if (b.key or "").startswith("card_")][1]
+
+
+def test_a_typed_number_is_not_read_as_formatting_on_a_button(home):
+    add(new_case(home), "**X** :red[a]")
+    label, = [b.label for b in home.button if (b.key or "").startswith("card_")]
+    assert "\\*\\*X" in label and ":red[" not in label
+
+
+def test_hashes_are_only_under_details(home):
+    press(home, "load_exhibit_demo")
+    table = next(t.value for t in home.dataframe if "carrier" in t.value.columns)
+    assert {"file SHA-256", "entry SHA-256"} <= set(table.columns)
+    assert all(len(v) == 64 for v in table["entry SHA-256"])
+    details, = [e for e in home.expander if e.label.startswith("Details")]
+    assert any("carrier" in d.value.columns for d in details.dataframe)

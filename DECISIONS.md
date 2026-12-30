@@ -333,7 +333,14 @@ Decided for part 3b (your rules):
 - The exhibits demo is entered through the same code as on the screen, so its flags are worked out,
   not written. Its 24 h and 48 h limits are made up and say so. A test checks that it covers every
   check and that one exhibit has no flags.
-- Flags have no colour, for the same reason as HARD, SOFT and GAP.
+- Amber means "needs explanation" and nothing else (owner's decision, 30 December 2026). It always has
+  words and a triangle with it. A flag with an explanation is grey. HARD, SOFT and GAP still have no
+  colour. The data label used to be yellow and is now grey with black and white stripes, so that amber
+  has one meaning.
+- The custody chain takes its breaks and trips from the custody checks, so that the drawing cannot say
+  something else than the flags. A test compares the two on 1,500 random records.
+- The chain, cards and flags are HTML made in one module, which escapes all typed text. Icons are drawn
+  by the style, because Streamlit removes SVG from HTML.
 - A backup (owner's decision, 30 December 2026) is a plain folder with a list of hashes, so it can be
   read without CaseLens. It is refused inside the project, where it would be lost with the originals.
 - The backup check also reads the custody logs, because a copy of a file that was already changed
