@@ -125,6 +125,14 @@ def open_flags(review):
     return "1 flag needs explanation" if waiting == 1 else f"{waiting} flags need explanation"
 
 
+def unconfirmed(review):
+    """(handovers without a receiver confirmation, all handovers), or None if there are none."""
+    if review.problems or not review.exhibits:
+        return None
+    all_ = [e.confirmation(h) for e in review.exhibits.exhibits for h in e.handovers()]
+    return (all_.count(None), len(all_)) if all_ else None
+
+
 def exhibit_fact(review):
     label = "Exhibit flags"
     if review.problems:

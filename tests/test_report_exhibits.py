@@ -58,7 +58,8 @@ def test_the_verdict_names_what_passed_and_the_flags_still_open(build, demo):
                         made.data.decode("utf-8").split("<h2>Summary</h2>")[1])[1]
     assert waiting == 7
     assert verdict == ("NO EVIDENCE IMPORTED. FILES AND CUSTODY LOG PASSED."
-                       " 7 FLAGS NEED EXPLANATION")
+                       " 7 FLAGS NEED EXPLANATION."
+                       " 7 OF 7 HANDOVERS WITHOUT RECEIVER CONFIRMATION")
     assert "ALL CHECKS" not in page.text
 
 

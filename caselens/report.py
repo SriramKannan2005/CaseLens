@@ -20,7 +20,7 @@ from pathlib import Path
 import mysql.connector
 
 from caselens import custodychecks, scene
-from caselens.cases import exhibit_fact, open_flags, overview
+from caselens.cases import exhibit_fact, open_flags, overview, unconfirmed
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import DATA, load_settings
 from caselens.contradictions import GAP, HARD, NONE, SOFT, describe
@@ -206,6 +206,8 @@ def _advice(suggestions):
 def _verdict(review):
     """What passed, with the number of flags that still need explanation beside it."""
     beside = open_flags(review).upper()
+    if counted := unconfirmed(review):
+        beside += f". {counted[0]} OF {counted[1]} HANDOVERS WITHOUT RECEIVER CONFIRMATION"
     return (("" if review.imported else f"{NO_EVIDENCE}. ") + PASSED
             + (f". {beside}" if beside else ""))
 
@@ -361,7 +363,10 @@ def _exhibit_counts(review):
     explained = sum(bool(e.explained(f)) for e in held for f in custodychecks.check(e))
     return [("Exhibits", len(held), ", ".join(e.number for e in held)),
             (fact.label, fact.value,
-             f"{fact.note} {explained} with an explanation recorded. An explained flag stays.")]
+             f"{fact.note} {explained} with an explanation recorded. An explained flag stays.")] + (
+        [("Handovers without receiver confirmation", f"{counted[0]} of {counted[1]}",
+          "Shown for information. A missing confirmation is not a flag.")]
+        if (counted := unconfirmed(review)) else [])
 
 
 def _entries(numbers):
@@ -384,6 +389,27 @@ def _flag(exhibit, number, flag):
             + _p(f"From custody log {_entries(flag.events)}.") + said + "</div>")
 
 
+def _confirmations(exhibit):
+    """Each handover that counts, then every confirmation that was corrected or left behind."""
+    handovers = exhibit.handovers()
+    counting = [exhibit.confirmation(e) for e in handovers]
+    lines = []
+    for e, c in zip(handovers, counting):
+        line = f"Handover to {e.receiver}, entry {e.sequence}. {custodychecks.confirmed(exhibit, e)}"
+        if c and c.corrects:
+            line += f", corrects entry {c.corrects}: {c.why}"
+        lines.append(line)
+    for c in exhibit.confirmations:
+        if c not in counting:
+            when = (f"{local(c.at, exhibit.zone).removesuffix(':00')} {exhibit.zone}" if c.at
+                    else "time not known")
+            what = f"confirmation by {c.name}, {when}" if c.by else (
+                f"takes back the confirmation in entry {c.corrects}: {c.why}")
+            lines.append(f"Does not count now: entry {c.sequence}, about handover entry"
+                         f" {c.handover}, {what}")
+    return _lead(f"{custodychecks.CONFIRMATION}") + _bullets(lines) if lines else ""
+
+
 def _exhibit(exhibit):
     def when(event):
         if event.at is None:
@@ -403,6 +429,7 @@ def _exhibit(exhibit):
                       "" if e.kind == MISTAKE else e.seal or "not recorded",
                       e.reason, exhibit.standing(e),
                       f"{local(e.entered)} {UTC} by {e.actor}") for e in exhibit.events], HISTORY),
+             _confirmations(exhibit),
              _bullets([custodychecks.late_note(exhibit), *custodychecks.transit_notes(exhibit)])]
     if flags:
         parts += [_flag(exhibit, n, f) for n, f in enumerate(flags, start=1)]

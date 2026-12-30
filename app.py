@@ -944,6 +944,24 @@ def form_end(form, not_done):
         st.text(safe(last[1]))
 
 
+def confirm_fields(key, exhibit, event, holders):
+    """Who confirmed a handover, and when: (name, time, why), and what save() needs."""
+    before = exhibit.confirmation(event)
+    people = [h.name for h in holders if h.kind == exhibits.PERSON]
+    own = [n for n in people if exhibits.same_name(n, event.receiver)]
+    who = pick("Confirmed by *", (own or people) + ([TAKE_BACK] if before else []),
+               f"{key}_by")
+    needed = [("by_receiver", f"{key}_by", "Confirmed by", who, True)]
+    at, why = None, ""
+    if who != TAKE_BACK:
+        at = typed_time(key, "Time of the confirmation", exhibit.zone)
+        needed.append(("at", f"{key}_at", "Time of the confirmation", at, True))
+    if before:
+        why = typed("Why this is corrected *", f"{key}_why")
+        needed.append(("why", f"{key}_why", "Why this is corrected", why, True))
+    return ("" if who == TAKE_BACK else who, at, why), needed
+
+
 def typed_time(key, label, zone, start=None, known=True):
     """The time as text, None if it is said to be not known, or "" if nothing was given."""
     unknown = st.checkbox("The time is not known", not known, key=f"{key}_unknown")
@@ -954,6 +972,9 @@ def typed_time(key, label, zone, start=None, known=True):
     value = st.datetime_input(f"{label} ({zone}) *", start, key=f"{key}_at", step=60,
                               format="YYYY-MM-DD")
     return beside(f"{key}_at", value.strftime(exhibits.TIME) if value else "")
+
+
+TAKE_BACK = "Nobody: the confirmation was entered in error"
 
 
 def typed(label, key, start="", **options):
@@ -1108,6 +1129,14 @@ def show_details(exhibit, entries):
         rows.append({**dict.fromkeys(rows[0], ""), "entry": e.sequence, "event": "explanation",
                      "reason": safe(e.text), "correction": about, "entered by": safe(e.actor),
                      "entered (UTC)": local(e.entered)})
+    for c in exhibit.confirmations:
+        about = f"about handover entry {c.handover}" + (
+            f"; corrects entry {c.corrects}: {c.why}" if c.corrects else "")
+        rows.append({**dict.fromkeys(rows[0], ""), "entry": c.sequence,
+                     "event": "receiver confirmation" if c.by else "confirmation taken back",
+                     f"time ({zone})": local(c.at, zone).removesuffix(":00") if c.by else "",
+                     "from": safe(c.name), "correction": safe(about), "entered by": safe(c.actor),
+                     "entered (UTC)": local(c.entered)})
     for row in rows:
         entry = entries[row["entry"]]
         row.update({"file SHA-256": entry.file_hash, "entry SHA-256": entry.entry_hash})
@@ -1138,6 +1167,20 @@ def show_exhibit(book, exhibit, holders, name, entries):
                 save(f"event_{key}", "Event recorded", [*needed, by_whom(name)], book,
                      book.record, exhibit.id, event, name, exhibit.seen)
             form_end(f"event_{key}", "Not recorded")
+    handovers = {e.sequence: e for e in exhibit.handovers()}
+    if handovers:
+        with st.expander("Confirm a handover"):
+            st.caption(custodychecks.CONFIRMATION)
+            chosen = st.selectbox("Handover", list(handovers), index=None, key="confirm_which",
+                                  format_func=lambda n: f"entry {n}: from {safe(handovers[n].giver)}"
+                                                        f" to {safe(handovers[n].receiver)}")
+            if chosen:
+                form = f"confirm_{key}_{chosen}"
+                given, needed = confirm_fields(form, exhibit, handovers[chosen], holders)
+                if st.button("Record this confirmation", key="exhibit_confirm", type="primary"):
+                    save(form, "Confirmation recorded", [*needed, by_whom(name)], book,
+                         book.confirm, exhibit.id, chosen, *given[:2], name, exhibit.seen, given[2])
+                form_end(form, "Not recorded")
     with st.expander("Correct an entry"):
         st.caption("The first entry stays. The correction is a new one that replaces it in the"
                    " checks.")

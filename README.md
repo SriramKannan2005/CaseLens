@@ -427,6 +427,11 @@ with three exhibits: a phone with a complete record, and a blood swab and a tool
   disposed. A time can be recorded as not known. A seal number can be left empty, and is flagged.
 - **Carrier:** a handover can name a registered person who takes the exhibit from one holder to the
   other. If one hands it to the other directly, leave it empty.
+- **Receiver confirmation:** **Confirm a handover** records who confirmed that it arrived, and when. If
+  the receiver is a person, only that person is offered. For a place, pick the person who confirmed
+  for it. It is a typed name and not proof of who confirmed. Without one, the screen and the report
+  say "not recorded". That is not a flag, and a confirmation never clears one or stands in for a
+  receipt. The report summary counts the handovers without one, beside the flags.
 - **Every entry is in the case's custody log**, with its details in `data/exhibits`, which Git
   ignores. If one of those files is changed or lost, the case's checks fail, so back it up.
 - **Corrections are new entries** that name the one they replace. The history shows both.

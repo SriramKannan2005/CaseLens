@@ -29,7 +29,7 @@ EXHIBITS = DATA / "exhibits"
 ADD, CORRECT = EXHIBIT_PREFIX + "ADD", EXHIBIT_PREFIX + "CORRECT"
 EVENT, LIMIT = EXHIBIT_PREFIX + "EVENT", EXHIBIT_PREFIX + "LIMIT"
 HOLDER, EXPLAIN = EXHIBIT_PREFIX + "HOLDER", EXHIBIT_PREFIX + "EXPLAIN"
-RETIRE = EXHIBIT_PREFIX + "RETIRE"
+RETIRE, CONFIRM = EXHIBIT_PREFIX + "RETIRE", EXHIBIT_PREFIX + "CONFIRM"
 PERSON, PLACE = "person", "place"
 LAB_LIMIT, TRANSIT_LIMIT = "lab", "transit"
 TYPES = ("phone", "blood swab", "tool mark", "other")
@@ -106,6 +106,24 @@ class Explanation:
     entered: datetime
 
 
+@dataclass(frozen=True)
+class Confirmation:
+    """Who confirmed that a handover arrived. No check reads it, so it cannot clear a flag."""
+    sequence: int  # its custody log entry
+    handover: int  # the entry it is about
+    by: str  # "" if it only takes back the one before
+    at: datetime | None  # None: recorded as not known
+    actor: str
+    entered: datetime
+    corrects: int | None = None
+    why: str = ""
+    first_by: str = ""  # as entered, where that name was replaced later
+
+    @property
+    def name(self):
+        return f"{self.first_by} (now {self.by})" if self.first_by not in ("", self.by) else self.by
+
+
 @dataclass
 class Exhibit:
     id: int  # the custody log entry that added it
@@ -114,6 +132,7 @@ class Exhibit:
     limit_hours: float | None = None  # from collection to the lab
     transit_hours: float | None = None  # with a named carrier, from handover to receipt
     explanations: list = field(default_factory=list)
+    confirmations: list = field(default_factory=list)  # every one, in the order entered
     seen: int = 0  # its latest entry, so a change made elsewhere is noticed
 
     def __getattr__(self, name):
@@ -134,6 +153,15 @@ class Exhibit:
             parts.append("counts now")
         return "; ".join(parts)
 
+    def confirmation(self, handover):
+        """The one that counts for this handover entry, or None."""
+        last = next((c for c in reversed(self.confirmations)
+                     if c.handover == handover.sequence), None)
+        return last if last and last.by else None
+
+    def handovers(self):
+        return [e for e in self.current() if e.kind == HANDED_OVER]
+
     def explained(self, flag):
         """The explanations of this flag. If what the flag says has changed, there are none."""
         return [e for e in self.explanations
@@ -144,6 +172,8 @@ class Exhibit:
         self.events = [e.renamed(old, new) for e in self.events]
         if same_name(self.details["collected_by"], old):
             self.details = {**self.details, "collected_by": new}
+        self.confirmations = [replace(c, by=new, first_by=c.first_by or c.by)
+                              if same_name(c.by, old) else c for c in self.confirmations]
         # The flag says the same as before, so its explanation still answers it.
         word = re.compile(rf"(?<!\w){re.escape(old)}(?!\w)")
         self.explanations = [replace(e, flag_text=word.sub(lambda _: new, e.flag_text))
@@ -252,6 +282,11 @@ def read_exhibits(entries, folder):
             exhibit.explanations.append(Explanation(
                 entry.sequence, record["kind"], tuple(record["events"]), record["flag_text"],
                 record["text"], entry.actor, entry.timestamp))
+        elif entry.action == CONFIRM:
+            exhibit.confirmations.append(Confirmation(
+                entry.sequence, record["handover"], record["by"],
+                _time(record["at"], exhibit.zone), entry.actor, entry.timestamp,
+                record["corrects"], record["why"]))
         elif entry.action != ADD:
             raise ValueError("unknown exhibit entry")
         exhibit.seen = entry.sequence
@@ -373,6 +408,8 @@ class Exhibits(CaseRecord):
                                      " another holder")
             used = sorted(e.sequence for x in state.exhibits for e in x.current()
                           if any(same_name(getattr(e, f), name) for f in WHO))
+            used += sorted(c.sequence for x in state.exhibits for e in x.handovers()
+                           if (c := x.confirmation(e)) and same_name(c.by, name))
             if used and not replacement:
                 raise ValueError(
                     f"{name} is used in entry {', '.join(map(str, used))}. Give the right spelling as"
@@ -447,6 +484,30 @@ class Exhibits(CaseRecord):
             self._keep(EVENT, "events", actor, {
                 "exhibit": exhibit_id, **event, "corrects": corrects,
                 "why": why if corrects is not None else ""})
+
+    def confirm(self, exhibit_id, handover, by, at, actor, seen, why=""):
+        """Record who confirmed that a handover arrived. It is a typed name, not proof.
+
+        handover: its entry. A second one corrects the first, and by="" only takes it back.
+        """
+        actor = plain(actor, "your name", MAX_NAME)
+        at = _checked_time(at, "time of the confirmation") if by else None
+        with self._alone():
+            state, exhibit = self._open(exhibit_id, seen)
+            event = next((e for e in exhibit.handovers() if e.sequence == handover), None)
+            if event is None:
+                raise ValueError("choose a handover that counts now")
+            before = exhibit.confirmation(event)
+            if by or not before:
+                by = state.registered(by, "who confirmed it", (PERSON,))
+                if any(h.kind == PERSON and same_name(h.name, event.receiver)
+                       for h in state.holders) and not same_name(by, event.receiver):
+                    raise ValueError(f"who confirmed it: {event.receiver} is the receiver, so only"
+                                     f" {event.receiver} can confirm")
+            self._keep(CONFIRM, "confirmations", actor, {
+                "exhibit": exhibit_id, "handover": handover, "by": by, "at": at,
+                "corrects": before.sequence if before else None,
+                "why": plain(why, "why this is corrected", MAX_TEXT) if before else ""})
 
     def explain(self, exhibit_id, flag, text, actor, seen):
         """Record an explanation of a flag. The flag stays."""

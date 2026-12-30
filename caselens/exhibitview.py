@@ -63,6 +63,7 @@ MESSAGES = (
     ("where it was collected", "place"), ("time collected", "at"), ("time of the event", "at"),
     ("who collected it", "collected_by"), ("the packaging", "packaging"),
     ("the seal number", "seal"), ("from (who had it)", "giver"), ("to (who took it)", "receiver"),
+    ("who confirmed it", "by_receiver"), ("time of the confirmation", "at"),
     ("the carrier", "carrier"), ("the reason", "reason"), ("why this", "why"),
     ("the limit must", "hours"), ("the explanation", "text"), ("the new name", "replacement"),
     ("the name to retire", "old"), ("the name", "name"), ("your name", "by"),
@@ -272,6 +273,8 @@ def chain_html(exhibit):
             e = row.event
             when = (local(e.at, exhibit.zone).removesuffix(":00") if e.at else "Time not known")
             reason = f'<div class="cl-soft">{esc(e.reason)}</div>' if e.reason else ""
+            if e.kind == HANDED_OVER:
+                reason += f'<div class="cl-soft">{esc(checks.confirmed(exhibit, e))}</div>'
             parts.append(f'<li>{esc(row.text)} {_seal(e)} {about(row)}<div class="cl-soft">'
                          f'{esc(when)}, entry {e.sequence}</div>{reason}</li>')
     return f'<ol class="cl-chain">{"".join(parts)}</ol>'

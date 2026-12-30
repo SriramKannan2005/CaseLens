@@ -25,6 +25,8 @@ CHECKS = (HOLDER, TRANSIT, SEAL, RECEIPT, ORDER, LATE, UNTIMED)
 MEANING = ("A flag means that the record is incomplete or does not agree with itself. It does not"
            " say why, and it says nothing about any person.")
 NOT_RECORDED = "not recorded"
+CONFIRMATION = ("A receiver confirmation is a typed name and a time. It is not proof of who confirmed,"
+                " and a missing one is not a flag.")
 
 
 @dataclass(frozen=True)
@@ -334,6 +336,16 @@ def transit_notes(exhibit):
                 line += f"This is within the limit of {limit:g} h set for this exhibit."
         notes.append(line)
     return notes
+
+
+def confirmed(exhibit, handover):
+    """Who confirmed a handover, in words. A missing one is shown, and is not a flag."""
+    found = exhibit.confirmation(handover)
+    if found is None:
+        return f"Receiver confirmation: {NOT_RECORDED}"
+    when = (f"{local(found.at, exhibit.zone).removesuffix(':00')} {exhibit.zone}" if found.at
+            else "time not known")
+    return f"Receiver confirmation: {found.name}, {when} (entry {found.sequence})"
 
 
 def late_note(exhibit):

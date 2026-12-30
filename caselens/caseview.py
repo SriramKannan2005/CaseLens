@@ -451,6 +451,7 @@ WORDS = {"INGEST": "Evidence file recorded", "IMPORT_COMPLETE": "Import finished
          "EXHIBIT_HOLDER": "Person or place registered",
          "EXHIBIT_RETIRE": "Registered name retired or replaced",
          "EXHIBIT_EXPLAIN": "Explanation recorded",
+         "EXHIBIT_CONFIRM": "Receiver confirmation recorded",
          "SCENE_LIST": "Scene checklist recorded", "SCENE_MARK": "Scene item marked",
          "SCENE_PHOTO": "Staged photo recorded", "SCENE_PHOTO_WITHDRAW": "Staged photo withdrawn",
          "KB_APPROVE": "Document approved", "KB_ANSWER": "Answer recorded",
