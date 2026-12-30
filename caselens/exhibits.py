@@ -66,6 +66,11 @@ class Event:
     def entered_as(self, who):
         return dict(self.first_names).get(who, getattr(self, who))
 
+    def name_of(self, who):
+        """The name as it was entered, and the one it was replaced with, if any."""
+        first, now = self.entered_as(who), getattr(self, who)
+        return first if first == now else f"{first} (now {now})"
+
     def renamed(self, old, new):
         fields = [f for f in WHO if same_name(getattr(self, f), old)]
         first = {**{f: getattr(self, f) for f in fields}, **dict(self.first_names)}
@@ -118,6 +123,16 @@ class Exhibit:
 
     def corrected_by(self, event):
         return next((e for e in self.events if e.corrects == event.sequence), None)
+
+    def standing(self, event):
+        """What an event corrects, or is corrected by. "" for one that was never corrected."""
+        newer = self.corrected_by(event)
+        parts = [f"corrects entry {event.corrects}: {event.why}"] if event.corrects else []
+        if newer:
+            parts.append(f"corrected by entry {newer.sequence}")
+        elif parts and event.kind != MISTAKE:
+            parts.append("counts now")
+        return "; ".join(parts)
 
     def explained(self, flag):
         """The explanations of this flag. If what the flag says has changed, there are none."""

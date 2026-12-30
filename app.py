@@ -488,14 +488,11 @@ def show_report(conn, log, case_dir, review):
     st.html(caseview.head_html("open", "report", "Report",
                                "A PDF of this case. You see it here first, then you can download"
                                " it."))
-    if not (review.imported or review.scene or review.problems):
+    if not (review.imported or review.scene or review.exhibits or review.problems):
         st.html(caseview.empty_html(
             "open", "report", "There is nothing to report yet.",
-            "Record the scene or import evidence first. The steps above lead there."))
+            "Record the scene, add an exhibit or import evidence first. The steps above lead there."))
         return
-    if review.exhibits:
-        st.caption("The report does not include exhibits yet. Only their entries in the custody"
-                   " log are listed in it.")
     if review.problems:
         st.caption("The checks failed, so a report built now says so and has no findings.")
     if st.button("Build report", key="build_report", type="primary"):
@@ -1092,32 +1089,15 @@ def show_flags(book, exhibit, name):
     st.caption(custodychecks.late_note(exhibit))
 
 
-def name_of(event, who):
-    """The name as it was entered, and the one it was replaced with, if any."""
-    first, now = event.entered_as(who), getattr(event, who)
-    return safe(first if first == now else f"{first} (now {now})")
-
-
 def show_details(exhibit, entries):
     """Every entry with its hashes. entries: the custody log by entry number."""
     zone = exhibit.zone
-    counted = {e.sequence for e in exhibit.current()}
-
-    def standing(event):
-        newer = exhibit.corrected_by(event)
-        parts = [f"corrects entry {event.corrects}: {event.why}"] if event.corrects else []
-        if newer:
-            parts.append(f"corrected by entry {newer.sequence}")
-        elif event.sequence in counted and parts:
-            parts.append("counts now")
-        return "; ".join(parts)
-
     rows = [{
         "entry": e.sequence, "event": e.kind + (" at the lab" if e.at_lab else ""),
         f"time ({zone})": local(e.at, zone).removesuffix(":00"),  # typed to the minute
-        "from": name_of(e, "giver"), "to": name_of(e, "receiver"),
-        "carrier": name_of(e, "carrier"), "seal": safe(e.seal),
-        "reason": safe(e.reason), "correction": safe(standing(e)), "entered by": safe(e.actor),
+        "from": safe(e.name_of("giver")), "to": safe(e.name_of("receiver")),
+        "carrier": safe(e.name_of("carrier")), "seal": safe(e.seal),
+        "reason": safe(e.reason), "correction": safe(exhibit.standing(e)), "entered by": safe(e.actor),
         "entered (UTC)": local(e.entered)} for e in exhibit.events]
     flags = custodychecks.check(exhibit)
     for e in exhibit.explanations:

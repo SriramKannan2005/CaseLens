@@ -403,3 +403,27 @@ Decided for part 3b (your rules):
   entry in the short list does not repeat its result.
 - On the scene screen green is only for "collected". "Not found" and "not applicable" are plain.
 - The note that a checklist may be incomplete stays in view, outside "Details".
+
+## Stage 4: order and conditions (30 December 2026, owner's decisions)
+- Order: the report with exhibits, image checks through ForensiX, video facts, picture checks on
+  video, their results in the report, then documents if there is time.
+- Image checks wait until the owner confirms that the team agrees. ForensiX runs from a copy in
+  `D:\forensix_run`, outside Git and without `.env` or keys. The original is never changed.
+- CaseLens may open an image and read its metadata only if it was added as an exhibit for analysis.
+  Location data is never shown or stored. Scene photos are still never opened.
+- Image scores are shown with both measured settings and their limits. They are never a pass or
+  fail, and never part of a flag.
+- The owner may film ordinary clips for the video module: no people, number plates, documents or
+  screens. They are labelled OWN EXPERIMENT DATA and reported separately.
+
+## Exhibits in the report (30 December 2026)
+- The report shows every custody entry of an exhibit, corrected ones included, in the order entered.
+  The flags come from the same checks as on the screen, run again on the entries that count.
+- A flag says NEEDS EXPLANATION or EXPLANATION RECORDED in words, because the report has no colour.
+  An explained flag keeps its number, wording and question.
+- An explanation of a flag that has changed since is still listed, and the report says that the
+  flag is no longer shown.
+- "No flags" is followed by what that does not mean: the entries can agree and still be untrue or
+  incomplete.
+- Any failed check withholds the exhibits too, even when the exhibit files themselves are sound.
+- A case with only exhibits can have a report. It says NO EVIDENCE IMPORTED, not CHECKS FAILED.

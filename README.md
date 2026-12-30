@@ -478,7 +478,6 @@ Limits:
 - Nobody's identity is checked. "Lab desk" and "Lab reception" are two holders if both are
   registered. Entries made before there was a register keep their typed names.
 - Without a carrier, any time between a handover and its receipt is flagged, even one minute.
-- The PDF report does not include exhibits yet, only their entries in the custody log.
 
 ## Report
 
@@ -493,9 +492,9 @@ the viewer has no download button of its own, and it gives exactly the bytes you
 command saves the PDF in `data/reports`, which Git ignores.
 
 The report starts with a summary. After it come the findings with their source file and line
-and suggestions, every recorded speed result, the timeline, the scene record with every item
-left unmarked, clock offsets, files and hashes, the custody log and the limits. It is A4 and
-black and white. The data label and the software's commit id are at the top of each page, and
+and suggestions, every recorded speed result, the timeline, the exhibits, the scene record
+with every item left unmarked, clock offsets, files and hashes, the custody log and the limits.
+It is A4 and black and white. The data label and the software's commit id are at the top of each page, and
 each page is numbered.
 
 - **Microsoft Edge or Google Chrome must be installed.** CaseLens looks in their usual Windows
@@ -504,7 +503,11 @@ each page is numbered.
 - Every page of the PDF is read back before it is used. If one does not show the data label
   (and `CHECKS FAILED`, when a check failed), the PDF is refused.
 - **If any check fails**, the report has no findings, suggestions, speed results, offsets,
-  timeline or scene record, and every custody log entry is marked `NOT VERIFIED`.
+  timeline, exhibits or scene record, and every custody log entry is marked `NOT VERIFIED`.
+- **Exhibits:** each one is listed with every custody entry, corrections included, the time in
+  transit, and every flag with its question. A flag reads `NEEDS EXPLANATION` or `EXPLANATION
+  RECORDED`, and an explained flag stays. The flags are worked out again by the same checks as on
+  the screen. A case with only exhibits can have a report too.
 - Each recorded speed result is worked out again. If one does not match its log entry,
   that is a failed check. The file, the log or the software version may differ; the
   report does not say which.
@@ -673,7 +676,10 @@ and what they do and do not show.
 
 ## Proposed only, not built
 
-Paused: similar simulated past cases, and exhibits in the PDF report.
+Paused: similar simulated past cases.
+
+Planned, not built: image checks through a separate copy of ForensiX, a video module, and their
+results in the report.
 
 LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic
 tracking, CARLA, optional modules.

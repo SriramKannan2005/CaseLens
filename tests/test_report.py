@@ -24,8 +24,8 @@ from caselens.review import load_review
 from caselens.speed import action_text, check_speed, check_timed_speed
 from ownclip import UNEVEN, write_own_case
 
-SECTIONS = ["Summary", "Findings", "Speed results", "Timeline", "Scene record", "Clock offsets",
-            "Files", "Custody log", "Limits"]
+SECTIONS = ["Summary", "Findings", "Speed results", "Timeline", "Exhibits", "Scene record",
+            "Clock offsets", "Files", "Custody log", "Limits"]
 
 
 class Page(HTMLParser):

@@ -283,7 +283,7 @@ def test_exhibits_and_imported_evidence_share_a_case(home, tmp_path):
     press(home, "import")
     text = shown(home)
     assert not home.error and "HARD  subject P1" in text and "Black *phone*" in text
-    assert "does not include exhibits" in text
+    assert "does not include exhibits" not in text
 
 
 def test_a_mistyped_name_is_replaced_on_the_screen_and_the_history_shows_both(home):

@@ -19,15 +19,24 @@ Then, in stages (approved 30 December 2026), each stopping for the owner's revie
 1. Fixes: recovery after a stop while saving, retiring or replacing a registered name, a backup command, a separate demo database (built).
 2. Exhibit screen: cards, a visual custody chain, flags in plain words, clearer forms. Screen code only (built, approved 30 December 2026).
 3. Rest of the screen: home, case page with steps, the same design everywhere. Three steps, each stopping for the owner's review: home (built, approved 30 December 2026), case page and the other screens (built, approved together 30 December 2026).
-4. Plan only: ForensiX (D:\forensix_ai, read-only) for images and documents, a video module, and a report with exhibits.
-Features freeze on 6 January 2027. Paused, do not continue without being asked: feature 5 and further work on the PDF report. The report does not include exhibits yet.
+4. Approved 30 December 2026, in this order, each stopping for the owner's review:
+   a. Report with exhibits, flags and explanations (built).
+   b. Image checks through ForensiX. Do not start until the owner confirms that the team agrees. D:\forensix_ai stays read-only. It runs from a copy in D:\forensix_run, outside Git, without .env or keys, as a separate process in its own Python environment. Detection only: no cloud calls. CaseLens must work without it.
+   c. Video: container facts, repeated or missing frames, time jumps, bookmarks, frame extraction logged in custody.
+   d. Picture checks on video, only if the owner's clips are ready by 4 January. Each check is first measured on untouched clips and on clips with planted faults. An unreliable one is "experimental" and stays out of flags and summaries.
+   e. Results of b, c and d in the report.
+   f. Document checks, only if there is time.
+   Cut: an LLM video summary, C2PA, automatic scene changes, checking every frame.
+Features freeze on 6 January 2027. Paused, do not continue without being asked: feature 5.
 The screen redesign: home screen with a demo case, overview, steps, timeline chart, conflict cards. Streamlit only, no new packages, and no change to analysis, custody or checking logic. The demo works without Ollama. The data label stays in view on every screen, failed checks withhold findings everywhere, and no wording or colour suggests who is at fault.
 Proposed only, do not build: LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic tracking, CARLA, optional modules.
 
 ## Rules
 - Never output guilt or innocence.
-- Simulated data only, labelled on screen, with one exception: speed clips the owner records, marked `"data_origin": "own experiment"` in case.json. Label those "OWN EXPERIMENT DATA", never "SIMULATED". Refuse any other data. Never invent results.
+- Simulated data only, labelled on screen, with one exception, clips the owner films: speed clips, marked `"data_origin": "own experiment"` in case.json, and ordinary clips for the video module, with no people, number plates, documents or screens. Label both "OWN EXPERIMENT DATA", never "SIMULATED". Refuse any other data. Never invent results.
 - Scenes are simulated only. Staged photos of a made-up scene are allowed, labelled STAGED: no real people, plates, documents or personal data. Keep and hash the exact bytes; never open a photo or read, show or log its metadata.
+- Image exhibits: only an image the owner adds as an exhibit for analysis may be opened and its metadata read. Never show or store location data. Scene photos keep the rule above.
+- Image scores are shown with both measured settings (strict and loose) and their limits, never as a pass or fail, and never in a flag.
 - A scene may start under a new case id before any import. Until evidence is imported, say "no evidence imported", not "checks failed". A real failed check withholds the scene record too.
 - Exhibits are simulated only. Custody events are never edited: a correction is a new event that names the one it corrects, and both stay visible. A time that is not known is recorded as not known, never guessed.
 - Holders and carriers are picked from people and places registered in the case, with made-up names. Transit is not flagged only if a carrier is named, the named recipient gives the receipt, the seal matches and it is within the transit limit the user set. With no limit, show the time without a flag. Without a carrier, keep the flag.

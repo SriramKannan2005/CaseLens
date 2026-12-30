@@ -251,8 +251,8 @@ def steps(review):
     else:
         put(SPEED, UNUSED, "No speed claim")
     built = [n for n, e in enumerate(review.custody) if e.action == REPORT_ACTION]
-    if not (review.imported or review.scene):
-        put(REPORT, WAITING, "Needs evidence")
+    if not (review.imported or review.scene or review.exhibits):
+        put(REPORT, WAITING, "Nothing to report")
     elif not built:
         put(REPORT, NOT_STARTED, "Not built yet")
     elif built[-1] < len(review.custody) - 1:
