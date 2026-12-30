@@ -157,6 +157,7 @@ def test_a_new_document_version_hides_its_items_until_the_list_is_updated(book):
     screen.run()
     assert "checklist has changed" in shown(screen)
     assert screen.selectbox(key="scene_row").options == []
+    assert "No item on this list can be marked now" in shown(screen)
     screen.button(key="scene_update").click().run()
     assert not screen.exception and "checklist has changed" not in shown(screen)
     assert "no longer on the list" in shown(screen)

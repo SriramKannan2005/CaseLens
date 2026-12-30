@@ -783,12 +783,22 @@ def pick_devices(key, start):
                                   key=f"{key}_count_{kind}") for kind in kinds}
 
 
+def made_up(review, things):
+    """The word is never used for an own experiment, which is not simulated."""
+    return "" if review.data_label == OWN_EXPERIMENT else f" Simulated {things} only."
+
+
 def show_scene(log, review):
+    st.html(caseview.head_html("scene", "scene", "Scene",
+                               "What to look for at the scene, and what was done about each"
+                               " item." + made_up(review, "scenes")))
     if review.problems and not review.empty:
-        st.text("Withheld until the checks pass.")
+        st.html(caseview.withheld_html())
         return
     if review.data_label == OWN_EXPERIMENT:
-        st.text("An own experiment holds only a speed clip, so it has no scene record.")
+        st.html(caseview.empty_html(
+            "scene", "scene", "This case has no scene record.",
+            "An own experiment holds only a speed clip. Go to the speed check."))
         return
     try:
         checklist = Checklist(knowledge_base(log.conn), answers.KEPT_ANSWERS).read()
@@ -803,42 +813,54 @@ def show_scene(log, review):
             st.text("\n".join(safe(p) for p in checklist.problems))
     book, state = scene.Scene(log), review.scene
     if state is None:
-        st.subheader("Start a scene record")
-        st.caption("Simulated scenes only. Evidence can be imported into the same case id later.")
-        name = st.text_input("Officer (your name)", key="scene_by")
-        case_type = st.selectbox("Case type", CASE_TYPES, index=None, key="scene_case_type")
-        devices = pick_devices("scene", {})
-        simulated = st.checkbox("This is a made-up, simulated scene", key="scene_simulated")
-        if st.button("Start and record the list of items", key="scene_start"):
-            attempt("started", book.start, review, case_type, devices, name, simulated, items)
+        with st.container(key="scene_form"):
+            st.subheader("Start a scene record")
+            st.caption("Evidence can be imported into the same case later.")
+            left, right = st.columns(2)
+            name = left.text_input("Officer (your name)", key="scene_by")
+            case_type = right.selectbox("Case type", CASE_TYPES, index=None, key="scene_case_type")
+            devices = pick_devices("scene", {})
+            simulated = st.checkbox("This is a made-up, simulated scene", key="scene_simulated")
+            if st.button("Start and record the list of items", key="scene_start", type="primary"):
+                attempt("started", book.start, review, case_type, devices, name, simulated, items)
         return
+    latest = state.lists[-1]
+    st.html(caseview.facts_html([
+        ("Case type", latest.case_type),
+        ("Devices", ", ".join(f"{kind} {n}" for kind, n in latest.devices.items()) or "none"),
+        ("Started by", state.lists[0].actor)], "scene"))
     st.text(scene.count_unmarked(state))
     st.caption(f"{INCOMPLETE} {scene.ENTRY_TIMES}")
-    if not state.rows:
-        st.text(f"{NONE_VERIFIED}. {NOT_NOTHING}")
     if scene.outdated(state, items):
         st.warning("The checklist has changed since this list was recorded. Items that are no"
                    " longer verified as listed cannot be marked. Update the list below.")
-    show_table(scene.item_table(state))
+    if state.rows:
+        st.html(caseview.scene_html(state.rows))
+    else:
+        st.html(caseview.empty_html(
+            "scene", "scene", f"{NONE_VERIFIED}.",
+            f"{NOT_NOTHING} Confirm items in the knowledge base, then update the list here."))
     name = st.text_input("Officer (your name)", key="scene_by")
-    show_mark(book, state, items, name)
-    show_photos(book, state, name)
-    st.subheader("Update the list")
-    latest = state.lists[-1]
-    st.caption("This records the list again with the items verified now. Devices can be added,"
-               " not removed. Earlier marks stay.")
-    case_type = st.selectbox("Case type", CASE_TYPES, CASE_TYPES.index(latest.case_type),
-                             key=f"scene_new_type_{latest.sequence}")
-    devices = pick_devices(f"scene_new_{latest.sequence}", latest.devices)
-    if st.button("Update and record the list", key="scene_update"):
-        attempt("updated", book.update, case_type, devices, name, items)
-    st.subheader("Record")
-    for title, table in (("Lists", scene.list_table(state)),
-                         ("Every mark, corrections included", scene.mark_table(state)),
-                         ("Photos (staged)", scene.photo_table(state))):
-        if table[1]:
-            st.caption(title)
-            show_table(table)
+    with st.container(key="scene_mark_form"):
+        show_mark(book, state, items, name)
+    with st.expander("Add or withdraw a staged photo"):
+        show_photos(book, state, name)
+    with st.expander("Update the list"):
+        st.caption("This records the list again with the items verified now. Devices can be added,"
+                   " not removed. Earlier marks stay.")
+        case_type = st.selectbox("Case type", CASE_TYPES, CASE_TYPES.index(latest.case_type),
+                                 key=f"scene_new_type_{latest.sequence}")
+        devices = pick_devices(f"scene_new_{latest.sequence}", latest.devices)
+        if st.button("Update and record the list", key="scene_update"):
+            attempt("updated", book.update, case_type, devices, name, items)
+    with st.expander("Details: every entry, corrections included"):
+        for title, table in (("Items", scene.item_table(state)),
+                             ("Lists", scene.list_table(state)),
+                             ("Every mark, corrections included", scene.mark_table(state)),
+                             ("Photos (staged)", scene.photo_table(state))):
+            if table[1]:
+                st.caption(title)
+                show_table(table)
 
 
 def as_text(value):
@@ -1280,6 +1302,9 @@ def row_name(row):
 def show_mark(book, state, items, name):
     st.subheader("Mark an item")
     rows = {(r.item["id"], r.device): r for r in scene.usable(state, items)}
+    if not rows:
+        st.caption("No item on this list can be marked now. Items must be verified in the knowledge"
+                   " base and on the recorded list. Use Update the list below.")
     chosen = st.selectbox("Item", list(rows), index=None, key="scene_row",
                           format_func=lambda k: f"{row_name(rows[k])}: {rows[k].status}")
     if chosen is None:
@@ -1295,12 +1320,11 @@ def show_mark(book, state, items, name):
                            key=f"scene_reason_{key}")
     why = st.text_input("Why the earlier mark is corrected",
                         key=f"scene_why_{key}") if row.marks else ""
-    if st.button("Record this mark", key="scene_mark"):
+    if st.button("Record this mark", key="scene_mark", type="primary"):
         attempt("recorded", book.mark, *chosen, status, name, reason, why, row.seen, items)
 
 
 def show_photos(book, state, name):
-    st.subheader("Add a staged photo")
     st.caption(f"{scene.STAGED_RULE} {scene.METADATA}")
     rows = {(r.item["id"], r.device): r for r in state.rows if r.listed}
     of = st.selectbox("Photo of", [None, *rows], key="scene_photo_of",

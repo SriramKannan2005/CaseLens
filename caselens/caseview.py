@@ -18,7 +18,7 @@ from caselens.localtime import local, span
 from caselens.parse import OWN_EXPERIMENT
 from caselens.report import ACTION as REPORT_ACTION
 from caselens.report import SPEED_ACTION
-from caselens.scene import NOT_MARKED
+from caselens.scene import COLLECTED, NOT_MARKED
 from caselens.suggest import HEADING
 
 OVERVIEW, SCENE, EXHIBITS, EVIDENCE = "Overview", "Scene", "Exhibits", "Evidence"
@@ -36,6 +36,7 @@ MEANS = {DONE: "Done", ATTENTION: "Needs attention", EXPLAIN: "Needs explanation
          WITHHELD: "Withheld until the checks pass"}
 
 ICONS = {
+    "noted": "M5 12h14",
     "timeline": "M3 6h9M7 12h10M12 18h9",
     "conflicts": "M4 4h7v7H4zM13 13h7v7h-7zM14 4l6 6M20 4l-6 6",
     "speed": "M4 18a9 9 0 1 1 16 0M12 16l4-6",
@@ -140,11 +141,11 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .cl-conflict p {{ margin: .5rem 0 0; }} .cl-help {{ margin-top: .5rem; }}
 .cl-help ul {{ margin: .2rem 0 0 !important; padding-left: 1.2rem !important; }}
 .cl-facts {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .7rem; color: {INK}; }}
-.cl-facts > div {{ background: {BLUE[1]}; border-radius: 6px; padding: .4rem .75rem; overflow-wrap: anywhere; }}
+.cl-facts > div {{ background: var(--pale); border-radius: 6px; padding: .4rem .75rem; overflow-wrap: anywhere; }}
 .cl-facts strong {{ display: block; }}
 .st-key-speed_result {{ border: 1px solid #C3D0D5; border-left: 6px solid {BLUE[0]}; border-radius: 6px;
   padding: .7rem .9rem; gap: .3rem; }}
-.st-key-speed_result h3 {{ padding: 0; color: {INK}; font-family: inherit; font-size: 1.3rem; font-weight: 700; }}
+.st-key-speed_result h3, .st-key-scene_form h3, .st-key-scene_mark_form h3 {{ padding: 0; color: {INK}; font-family: inherit; font-size: 1.3rem; font-weight: 700; }}
 .cl-entries {{ list-style: none; margin: 0 !important; padding: 0 !important; color: {INK};
   display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); gap: .5rem; }}
 .cl-entries li {{ display: flex; gap: .7rem; align-items: center; margin: 0 !important; border: 1px solid #C3D0D5;
@@ -152,6 +153,9 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .cl-entries .cl-count {{ background: {BLUE[1]}; color: {BLUE[0]}; border-radius: 6px; padding: .3rem .5rem;
   font-weight: 700; min-width: 2.4rem; text-align: center; }}
 .cl-entries strong {{ display: block; }} .cl-entries .cl-small {{ color: {SOFT}; font-size: .85rem; }}
+.cl-s-noted {{ color: {INK}; }}
+.st-key-scene_form, .st-key-scene_mark_form {{ border: 1px solid #C3D0D5; border-top: 4px solid {VIOLET[0]}; border-radius: 6px;
+  padding: .8rem 1rem 1rem; }}
 .cl-chart {{ border: 1px solid #C3D0D5; border-radius: 6px; padding: .5rem .8rem .3rem; color: {INK};
   container-type: inline-size; }}
 .cl-lane {{ --lane: calc(100cqw - 8.5rem); display: grid; grid-template-columns: 8rem 1fr; gap: .5rem; border-top: 1px solid #DCE5E9;
@@ -419,9 +423,9 @@ def conflict_html(finding, advice, zone):
             f"<p><strong>Why:</strong> {esc(finding.rule)}{travel}</p>{help_html(advice)}</div>")
 
 
-def facts_html(facts):
+def facts_html(facts, tint="open"):
     """(name, value) pairs in a row. The values may be typed text."""
-    return ('<div class="cl-facts">' + "".join(
+    return (f'<div class="cl-facts cl-t-{tint}">' + "".join(
         f'<div><span class="cl-small">{esc(name)}</span><strong>{esc(value)}</strong></div>'
         for name, value in facts) + "</div>")
 
@@ -463,3 +467,16 @@ def entries_html(entries, zone):
         f'<span class="cl-small">{esc(local(e.timestamp, zone))} by {esc(e.actor)}</span></div></li>'
         for e in reversed(entries[-LATEST:]))
     return f'<ol class="cl-entries">{rows}</ol>'
+
+
+def scene_html(rows):
+    """One card per checklist item. Green is for collected only; the other marks are plain."""
+    cards = []
+    for row in rows:
+        look = {NOT_MARKED: "later", COLLECTED: "passed"}.get(row.status, "noted")
+        reason = row.marks[-1].reason if row.marks else ""
+        cards.append(item_html("scene", "scene", row.item["text"], [
+            row.device, reason and f"Reason, in the officer's words: {reason}",
+            f"{row.item['title']}, version {row.item['version']}, page {row.item['page']}",
+            "" if row.listed else "no longer on the list"], look, row.status))
+    return grid_html(cards)

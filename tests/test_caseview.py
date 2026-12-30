@@ -2,10 +2,11 @@
 
 import re
 import uuid
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from caselens import caseview, exhibitview
+from caselens import caseview, exhibitview, scene
 from caselens.caseview import (ATTENTION, CONFLICTS, CUSTODY, DONE, EVIDENCE, EXHIBITS, EXPLAIN,
                                NOT_STARTED, REPORT, SCENE, SPEED, STEPS, TIMELINE, UNUSED,
                                WAITING, WITHHELD, next_step, steps)
@@ -296,3 +297,15 @@ def test_the_custody_log_is_marked_not_verified_after_a_failed_check(home):  # n
     home.run()
     assert "NOT VERIFIED" in drawn(home) and "cl-count" not in drawn(home)
     assert any("entry hash" in t.value.columns for t in home.dataframe)
+
+
+def test_scene_items_are_cards_where_only_collected_is_green():
+    item = {"id": "a", "text": "<b>Phone</b>", "title": "Guide", "version": "1", "page": 2}
+    mark = scene.Mark(5, "not found", "<i>gone</i>", "", "Asha", datetime(2027, 1, 4))
+    rows = [scene.Row(item, ""), scene.Row(item, "mobile phone 1", marks=[mark]),
+            scene.Row(item, "mobile phone 2", marks=[replace(mark, status="collected")])]
+    page = caseview.scene_html(rows)
+    assert page.count("cl-s-passed") == 1 and page.count("cl-s-later") == 1
+    assert page.count("cl-s-noted") == 1 and "NOT MARKED" in page and "not found" in page
+    assert "<b>" not in page and "&lt;i&gt;gone" in page
+    assert "cl-s-explain" not in page and "cl-s-failed" not in page
