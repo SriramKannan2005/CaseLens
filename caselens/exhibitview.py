@@ -24,6 +24,10 @@ ICONS = {
     "blood swab": "M4 20L14.5 9.5M14 7a3.5 3.5 0 1 1 3 3l-2 1-2-2zM4 5c0-1.500 2-3.500 2-3.500"
                   "S8 3.500 8 5a2 2 0 0 1-4 0z",
     "tool mark": "M3 21l7-7M9 12l3 3 2-2-3-3zM12.500 11.500L19 5l1-3-3 1-6.500 6.500M14 21h7M16 18h5",
+    "drinking glass": "M6 3h12l-2 18H8zM7 10h10",
+    "print lift": "M4 3h16v18H4zM8 17v-5a4 4 0 0 1 8 0v5M12 12v5",
+    "reference sample": "M9 2h6M10 2v15a2 2 0 0 0 4 0V2M10 11h4M4 21h16",
+    "tissue": "M5 8h14v13H5zM4 4h16v4H4zM9 14h6",
     "other": "M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9",
 }
 
@@ -69,7 +73,7 @@ TO_DO = {
 # How a refusal starts, and the field it is about. The longer ones come first.
 MESSAGES = (
     ("exhibit number", "number"), ("the exhibit number", "number"),
-    ("choose an exhibit type", "type"), ("the description", "description"),
+    ("choose an exhibit type", "type"), ("taken from:", "taken_from"), ("the description", "description"),
     ("where it was collected", "place"), ("time collected", "at"), ("time of the event", "at"),
     ("who collected it", "collected_by"), ("the packaging", "packaging"),
     ("the seal number", "seal"), ("from (who had it)", "giver"), ("to (who took it)", "receiver"),
@@ -79,6 +83,7 @@ MESSAGES = (
     ("why it is marked", "mark"), ("why the mark", "mark"), ("why this", "why"),
     ("the limit must", "hours"), ("the explanation", "text"), ("the new name", "replacement"),
     ("the name to retire", "old"), ("the name", "name"), ("your name", "by"),
+    ("form:", "form"), ("flag:", "flag"), ("who explained it", "decider"),
     ("the question", "question"), ("exhibits:", "exhibits"), ("exhibit:", "exhibit"),
     ("time of the submission", "at"), ("time of the decision", "at"),
     ("choose whether to accept", "choice"), ("who decided", "decider"),
@@ -326,13 +331,16 @@ def card_html(exhibit):
     return (f'<div class="cl-card">{_icon(exhibit.type)}'
             f'<div class="cl-number">{esc(exhibit.number)}</div>'
             f'<div class="cl-soft">{esc(exhibit.type)}: {esc(exhibit.description)}</div>'
-            f'<div class="cl-wide"><span class="cl-soft">Has it now:</span>'
+            + (f'<div class="cl-soft">Taken from {esc(exhibit.taken_from)}</div>'
+               if exhibit.taken_from else "")
+            + f'<div class="cl-wide"><span class="cl-soft">Has it now:</span>'
             f' <strong>{esc(checks.holder_now(exhibit))}</strong></div>'
             f'<div class="cl-wide">{state}</div></div>')
 
 
 def facts_html(exhibit):
     facts = (("Type", exhibit.type), ("Description", exhibit.description),
+             ("Taken from", exhibit.taken_from or "no exhibit recorded"),
              ("Collected at", exhibit.place), ("Packaging", exhibit.packaging),
              ("Times are in", exhibit.zone))
     return ('<div class="cl-facts"><dl>' + "".join(

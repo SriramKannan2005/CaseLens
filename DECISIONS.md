@@ -538,3 +538,21 @@ Decided for part 3b (your rules):
 
 ### Planned vehicle records (30 December 2026)
 - GPS records will name made-up places like the other logs, not raw coordinates. Nothing is built.
+
+### Lab examination forms, row 1: engine and DNA (30 December 2026)
+- A form is saved inside its result, not as an entry of its own. An approval names one entry, so a form
+  outside it could change after the approval. Each result also keeps a copy of the form definition.
+- The control rule is the owner's. The FBI guidance (July 2025) says in 9.6.1 that control results must
+  meet the laboratory's guidelines for all reported results, and on page 47 that the laboratory's own
+  procedures cover samples processed beside a failed control. It sets no automatic block. Only the
+  guidance document was read, not the standard itself.
+- A DNA result could avoid the rule by having no form. So an exhibit marked for DNA examination needs a
+  form before a release, and a correction keeps its form. An exhibit that is not marked is not caught:
+  CaseLens does not guess that typed text is a DNA result.
+- "Quantity" is not marked as needed, because 9.4 allows exceptions. "Limitations" has no source for DNA,
+  so the form does not have it.
+- Calibration is overdue if the due date is before the date of the result. The due date itself is not
+  overdue. Without either date the screen says that it was not checked.
+- Explanations of form flags are lab entries. They are not counted with the custody flags of an exhibit.
+- Until row 3 the report shows the released conclusion and says that its form is not shown yet.
+- Form fields use our own short names with a clause and page, and copy no text from a standard.

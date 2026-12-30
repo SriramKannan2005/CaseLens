@@ -1,0 +1,29 @@
+{
+  "id": "dna",
+  "title": "DNA",
+  "version": 1,
+  "sources": {
+    "fbi": {"title": "Guidance Document for the FBI Quality Assurance Standards, July 2025",
+            "url": "https://swgdam.org/_files/ugd/4344b0_9be93b609a734366b4bb82949c03bb75.pdf"}
+  },
+  "fields": [
+    {"name": "sample", "label": "Sample tested", "type": "text", "required": true,
+     "source": "fbi", "where": "11.2.2, PDF page 62"},
+    {"name": "extraction", "label": "Extraction batch", "type": "text", "required": true,
+     "source": "fbi", "where": "9.5.1, PDF page 47"},
+    {"name": "blank", "label": "Extraction blank (reagent blank)", "type": "control",
+     "required": true, "source": "fbi", "where": "9.5.1, PDF page 47"},
+    {"name": "quantity", "label": "Quantity of DNA, with its unit", "type": "text",
+     "required": false, "source": "fbi", "where": "9.4, PDF page 46, which allows exceptions"},
+    {"name": "kit", "label": "Typing test kit", "type": "text", "required": true,
+     "source": "fbi", "where": "9.5.3, PDF page 50"},
+    {"name": "run", "label": "Instrument run", "type": "text", "required": true,
+     "source": "fbi", "where": "9.5.3, PDF page 50"},
+    {"name": "positive", "label": "Positive control", "type": "control", "required": true,
+     "source": "fbi", "where": "9.5.3, PDF page 50"},
+    {"name": "negative", "label": "Negative control", "type": "control", "required": true,
+     "source": "fbi", "where": "9.5.3, PDF page 50"},
+    {"name": "profile", "label": "Profile result", "type": "lines", "required": true,
+     "source": "fbi", "where": "11.2.5, PDF page 62"}
+  ]
+}

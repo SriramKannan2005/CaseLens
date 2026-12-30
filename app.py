@@ -6,6 +6,7 @@ Markdown, so it cannot change how the page looks.
 
 import hashlib
 import re
+from datetime import date
 from zoneinfo import ZoneInfo
 
 import mysql.connector
@@ -13,7 +14,7 @@ import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
 from caselens import (answers, cases, caseview, config, custodychecks, exhibitdemo, exhibits,
-                      exhibitview, homeview, importer, knowledge, lab, labview, letter, ollama, scene)
+                      exhibitview, forms, homeview, importer, knowledge, lab, labview, letter, ollama, scene)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -1004,7 +1005,7 @@ def pick_holder(label, holders, key, start=None, kinds=(exhibits.PERSON, exhibit
     return pick(label, names, key, start)
 
 
-def exhibit_fields(key, holders, old=None):
+def exhibit_fields(key, holders, known, old=None):
     """The details of an exhibit, which are also its collected event, and what save() needs."""
     start = old.details if old else {}
     first = next(e for e in old.current() if e.kind == exhibits.COLLECTED) if old else None
@@ -1013,6 +1014,9 @@ def exhibit_fields(key, holders, old=None):
         number = typed("Exhibit number *", f"{key}_number", start.get("number", ""))
         kind = pick("Type *", exhibits.TYPES, f"{key}_type", start.get("type"))
         description = typed("Description *", f"{key}_description", start.get("description", ""))
+        above = {e.number: i for i, e in known.items() if not old or i != old.id}
+        taken_from = pick("Taken from this exhibit, if any", above, f"{key}_taken_from",
+                          next((n for n, i in above.items() if i == start.get("taken_from")), None))
     with middle, group("Collection"):
         place = typed("Where it was collected *", f"{key}_place", start.get("place", ""))
         by = pick_holder("Collected by *", holders, f"{key}_collected_by",
@@ -1032,9 +1036,10 @@ def exhibit_fields(key, holders, old=None):
               ("collected_by", f"{key}_collected_by", "Collected by", by, True),
               ("at", f"{key}_at", "Time collected", at, True),
               ("packaging", f"{key}_packaging", "Packaging", packaging, True),
+              ("taken_from", f"{key}_taken_from", "Taken from", taken_from, False),
               ("seal", f"{key}_seal", "Seal number", seal, False)]
-    return dict(number=number, type=kind, description=description, place=place, collected=at,
-                collected_by=by, packaging=packaging, seal=seal, zone=zone), needed
+    return dict(taken_from=above.get(taken_from), number=number, type=kind,
+                description=description, place=place, collected=at, collected_by=by, packaging=packaging, seal=seal, zone=zone), needed
 
 
 def event_fields(key, exhibit, holders, old=None):
@@ -1176,7 +1181,7 @@ def show_details(exhibit, entries):
                " and leave out entries that were corrected.")
 
 
-def show_exhibit(book, exhibit, holders, name, entries):
+def show_exhibit(book, exhibit, known, holders, name, entries):
     st.header(as_text(exhibit.number))
     st.html(exhibitview.facts_html(exhibit))
     chain, flags = st.columns([3, 2], gap="large")
@@ -1219,7 +1224,7 @@ def show_exhibit(book, exhibit, holders, name, entries):
         if chosen:
             old, form = current[chosen], f"fix_{key}_{chosen}"
             first = old.kind == exhibits.COLLECTED
-            fields, needed = (exhibit_fields(form, holders, exhibit) if first
+            fields, needed = (exhibit_fields(form, holders, known, exhibit) if first
                               else event_fields(form, exhibit, holders, old))
             why_key = f"correct_why_{key}_{chosen}"
             why = typed("Why this is corrected *", why_key)
@@ -1360,7 +1365,7 @@ def show_exhibits(log, review):
                " are needed.")
     name = typed("Your name, recorded with each entry *", "exhibit_by")
     if known:
-        show_exhibit(book, show_cards(known), holders, name,
+        show_exhibit(book, show_cards(known), known, holders, name,
                      {e.sequence: e for e in review.custody})
     elif holders:
         st.html(caseview.empty_html("exhibits", "exhibits", "No exhibits yet.",
@@ -1373,7 +1378,7 @@ def show_exhibits(log, review):
     if any(h.kind == exhibits.PERSON for h in holders):
         with st.expander("Add an exhibit", expanded=not known):
             key = f"add_{len(known)}"
-            details, needed = exhibit_fields(key, holders)
+            details, needed = exhibit_fields(key, holders, known)
             simulated = ticked("This is a made-up, simulated exhibit", f"{key}_simulated")
             if st.button("Add this exhibit", key="exhibit_add", type="primary"):
                 save(key, "Exhibit added", [
@@ -1472,7 +1477,79 @@ def work_fields(kind, key, known, holders, old=None):
         help=f"Kept exactly as typed, up to {lab.MAX_RESULT} characters."))
     st.caption("Made-up text only. It is kept exactly as typed, and CaseLens does not check it."
                " Do not state guilt or innocence.")
-    return data, [*needed, ("text", f"{key}_text", label, data["text"], True)]
+    needed.append(("text", f"{key}_text", label, data["text"], True))
+    if kind == lab.RESULT:
+        data["form"], more = examination_form(key, known.get(data["exhibit"]), start.get("form"))
+        needed += more
+    return data, needed
+
+
+NO_FORM = "No form: typed text only"
+
+
+def examination_form(key, exhibit, before):
+    """The form of a discipline: what was filled in, or None, and what save() needs."""
+    names = {forms.DISCIPLINES[i]: i for i in forms.supported()}
+    if before:  # a correction keeps its form
+        names = {n: i for n, i in names.items() if i == before["definition"]["id"]}
+    chosen = pick("Examination form", names if before else [NO_FORM, *names], f"{key}_form",
+                  next(iter(names)) if before else NO_FORM)
+    later = [n for i, n in forms.DISCIPLINES.items() if i not in forms.supported()]
+    st.caption(f"{', '.join(later)}: {forms.NOT_SUPPORTED}.")
+    if chosen not in names:
+        if exhibit and exhibit.dna:
+            st.caption("This exhibit is marked for DNA examination. A result without a form can be"
+                       " recorded but not released, because its controls are not recorded.")
+        return None, []
+    form = forms.definition(names[chosen])
+    old, values, needed = before["values"] if before else {}, {}, []
+    st.caption("Example data only. An empty field reads \"not recorded\". Fields marked * are needed"
+               f" for a full record, but nothing here stops you from recording. {forms.CONTROL_RULE}")
+    columns = st.columns(2)
+    for n, f in enumerate(form["fields"]):
+        name, at, was = f["name"], f"{key}_f_{f['name']}", old.get(f["name"], forms.empty(f))
+        label, source = f["label"] + (" *" if f["required"] else ""), forms.source_of(form, f)
+        with columns[n % 2]:
+            if f["type"] == forms.CONTROL:
+                outcome = st.radio(label, forms.OUTCOMES, forms.OUTCOMES.index(was["outcome"]), key=at,
+                                   horizontal=True, format_func=str.capitalize, help=source)
+                reason = ""
+                if outcome == forms.NOT_APPLICABLE:
+                    reason = typed("Reason why it is not applicable *", f"{at}_reason", was["reason"])
+                    needed.append((f"{name}_reason", f"{at}_reason", f"{f['label']}, reason", reason,
+                                   True))
+                values[name] = {"outcome": outcome, "reason": reason}
+            elif f["type"] in (forms.DATE, forms.DUE):
+                day = st.date_input(label, date.fromisoformat(was) if was else None, key=at,
+                                    format="YYYY-MM-DD", help=source)
+                values[name] = day.isoformat() if day else ""
+            elif f["type"] == forms.LINES:
+                values[name] = st.text_area(label, was, key=at, help=source)
+            else:
+                values[name] = st.text_input(label, was, key=at, help=source)
+    return {"id": form["id"], "values": values}, needed
+
+
+def explanation_fields(key, state, known, holders, old=None):
+    """What is known about a flag on the form of a result."""
+    start = old.data if old else {}
+    versions = ([e for e in state.entries if e.sequence == start["result"]] if old
+                else state.current(lab.RESULT))
+    flagged = {safe(f"{result_name(state, known, v)}: {text}"): (v.sequence, name) for v in versions
+               for name, text in lab.form_flags(v).items() if not old or name == start["flag"]}
+    left, right = st.columns(2)
+    with left:
+        chosen = pick("What it explains *", flagged, f"{key}_flag", next(iter(flagged)) if old else None)
+        text = typed("Explanation *", f"{key}_text", start.get("text", ""))
+    with right:
+        by = pick_holder("Explained by *", holders, f"{key}_decider", start.get("by"),
+                         (exhibits.PERSON,))
+        at, zone, time_needed = lab_time(key, "Time", old)
+    result, flag = flagged.get(chosen, (None, None))
+    return {"result": result, "flag": flag, "text": text, "by": by, "at": at, "zone": zone}, [
+        ("flag", f"{key}_flag", "What it explains", chosen, True),
+        ("text", f"{key}_text", "Explanation", text, True),
+        ("decider", f"{key}_decider", "Explained by", by, True), time_needed]
 
 
 def result_name(state, known, version):
@@ -1522,6 +1599,8 @@ def lab_fields(kind, key, known, holders, old=None, state=None):
         return work_fields(kind, key, known, holders, old)
     if kind in (lab.REVIEW, lab.RELEASE):
         return reviewer_fields(kind, key, state, known, holders, old)
+    if kind == lab.EXPLANATION:
+        return explanation_fields(key, state, known, holders, old)
     if kind == lab.QUESTION:
         return question_fields(key, known, old)
     if kind == lab.SUBMISSION:
@@ -1619,6 +1698,15 @@ def show_examination(log, review, known, holders, name):
             key = f"lab_{form}_{seen}"
             data, needed = work_fields(kind, key, known, holders)
             save_lab(log, key, done, review, kind, data, needed, name, button)
+    with st.expander("Examination forms: every field and its source"):
+        for i in forms.DISCIPLINES:
+            if i in forms.supported():
+                form = forms.definition(i)
+                st.markdown(f"**{form['title']}, version {form['version']}**")
+                st.html(labview.fields_html(form))
+            else:
+                st.markdown(f"**{forms.DISCIPLINES[i]}**: {forms.NOT_SUPPORTED}")
+        st.caption(f"Page numbers are those of the PDF. {forms.CONTROL_RULE} No compliance is claimed.")
 
     st.subheader("Results: review and release")
     st.caption("Role label: Reviewer. The reviewer's name must differ from everyone who was assigned"
@@ -1630,21 +1718,22 @@ def show_examination(log, review, known, holders, name):
                                     " person before it can be released."))
         return
     st.html(labview.results_html(review))
-    results, forms = state.current(lab.RESULT), []
+    results, actions = state.current(lab.RESULT), []
     if all(state.release_of(r) for r in results):
         st.caption("Every result is released. To change one, use Correct an entry.")
     else:
-        forms += [
+        actions += [
             (lab.REVIEW, "review", "Review a result", "Review recorded", "Record this review"),
             (lab.RELEASE, "release", "Release a result", "Result released", "Release this result")]
     if any(state.released_now(r) for r in results):
-        forms.append((lab.WITHDRAWAL, "withdraw", "Withdraw a released result", "Release withdrawn",
+        actions.append((lab.WITHDRAWAL, "withdraw", "Withdraw a released result", "Release withdrawn",
                       "Withdraw this result"))
-    for kind, form, title, done, button in forms:
+    for kind, form, title, done, button in actions:
         with st.expander(title):
             if kind == lab.RELEASE:
                 st.caption("Needs an accepted exhibit, an approval of this exact version by a second"
-                           " person, and passing checks. The notes on that exhibit are released with"
+                           " person, and passing checks. A DNA result also needs every control passed,"
+                           " or not applicable with a reason. The notes on that exhibit are released with"
                            " it, as they stand now. A release cannot be undone, only withdrawn.")
             if kind == lab.WITHDRAWAL:
                 st.caption("The version stays in view, marked withdrawn, with who, when and why. It"
@@ -1652,6 +1741,14 @@ def show_examination(log, review, known, holders, name):
             key = f"lab_{form}_{seen}"
             data, needed = reviewer_fields(kind, key, state, known, holders)
             save_lab(log, key, done, review, kind, data, needed, name, button)
+    if any(map(lab.form_flags, results)):
+        with st.expander("Explain a flag on an examination form"):
+            st.caption("An explanation is a new entry. The flag stays, marked \"explanation recorded\"."
+                       " It does not make a failed control pass.")
+            key = f"lab_explain_{seen}"
+            data, needed = explanation_fields(key, state, known, holders)
+            save_lab(log, key, "Explanation recorded", review, lab.EXPLANATION, data, needed, name,
+                     "Record this explanation")
 
 
 def show_lab(conn, log, case_dir, review):

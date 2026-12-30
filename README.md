@@ -474,12 +474,23 @@ examination, review and release of results.
   is a normal handover.
 - **Examination:** who is assigned, notes, and results. Notes and results are kept exactly as typed, up
   to 4,000 characters, and marked "Typed by the examiner. Not checked by CaseLens."
+- **Examination forms:** a result can have the form of a discipline. DNA is ready; fingerprint, digital,
+  post-mortem, toxicology and ballistics read "not yet supported". Every field names its published
+  source, listed on the screen under "every field and its source". An empty field reads "not recorded"
+  and never stops a result from being recorded.
+- **DNA controls:** an extraction blank, positive control or negative control that failed or is not
+  recorded stops the release, and the screen names it. "Not applicable" needs a reason. A rerun is a
+  correction, so it is a new version with its own review, and the failed run stays in view. A result
+  with no form cannot be released for an exhibit marked for DNA examination. This is a rule of this
+  project, not of the source.
+- **Flags on a form:** a failed control and an overdue calibration need an explanation. The explanation is
+  a new entry and never clears the flag. Overdue calibration does not stop a release.
 - **Review:** a second person approves one exact version of a result, or sends it back with a reason. The
   reviewer's name, and the name typed with the entry, must differ from everyone who was assigned to
   the exhibit, or who gave or typed its notes or results. Corrected entries count too, and a replaced
   name is the same person. CaseLens compares names only.
 - **Release:** needs an accepted exhibit, an approval of that exact version by a second person, and
-  passing checks. The screen says what is missing. Open flags do not block it; their number is beside
+  passing checks, and for DNA the controls above. The screen says what is missing. Open flags do not block it; their number is beside
   the result.
 - **After a release** the released version stays in view. A correction is a new version with its own
   review and release. Until then the released one reads "superseded, new version not yet released".
@@ -500,6 +511,7 @@ examination, review and release of results.
   released result are the open flags on its exhibit and "Identity is not verified".
 - **Notes** have no release of their own. A release takes the notes on that exhibit with it, as they
   stood then. A later note waits for the next release.
+- **The examination form is not in the report yet.** The report says so beside the result.
 
 ### Backing up the files
 

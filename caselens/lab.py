@@ -15,31 +15,32 @@ import json
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from caselens import exhibits
+from caselens import exhibits, forms
 from caselens.caserecord import CaseRecord, read_files
 from caselens.checklist import MAX_NAME, MAX_TEXT, plain
 from caselens.config import DATA
 from caselens.custody import KNOWLEDGE_LOG
 from caselens.custodychecks import in_order
 from caselens.exhibits import (COLLECTED, HANDED_OVER, OPENED, PERSON, RESEALED, RETURNED,
-                               SEALED, ZONES, State as ExhibitState, _checked_time, _optional,
+                               SEALED, TIME, ZONES, State as ExhibitState, _checked_time, _optional,
                                _time, read_exhibits, same_name)
 from caselens.importer import LAB_PREFIX
-from caselens.parse import OWN_EXPERIMENT, has_control_characters
+from caselens.parse import OWN_EXPERIMENT
 
 LABS = DATA / "lab"
 QUESTION, SUBMISSION, DECISION = (LAB_PREFIX + n for n in ("QUESTION", "SUBMISSION", "DECISION"))
 ASSIGNMENT, NOTE, RESULT = (LAB_PREFIX + n for n in ("ASSIGNMENT", "NOTE", "RESULT"))
 REVIEW, RELEASE, WITHDRAWAL = (LAB_PREFIX + n for n in ("REVIEW", "RELEASE", "WITHDRAWAL"))
+EXPLANATION = LAB_PREFIX + "EXPLANATION"
 KINDS = {QUESTION: "questions", SUBMISSION: "submissions", DECISION: "decisions",
          ASSIGNMENT: "assignments", NOTE: "notes", RESULT: "results", REVIEW: "reviews",
-         RELEASE: "releases", WITHDRAWAL: "withdrawals"}
+         RELEASE: "releases", WITHDRAWAL: "withdrawals", EXPLANATION: "explanations"}
 WORK = (ASSIGNMENT, NOTE, RESULT)  # whoever is named in one cannot review that exhibit
 ACCEPTED, SENT_BACK = "accepted", "returned to the sender"
 APPROVED, REJECTED = "approved", "sent back to the examiner"
 ROLES = {QUESTION: "Officer", SUBMISSION: "Officer", DECISION: "Receiving desk",
          ASSIGNMENT: "Examiner", NOTE: "Examiner", RESULT: "Examiner", REVIEW: "Reviewer",
-         RELEASE: "Reviewer", WITHDRAWAL: "Reviewer"}
+         RELEASE: "Reviewer", WITHDRAWAL: "Reviewer", EXPLANATION: "Examiner"}
 AS_TYPED = "Typed by the examiner. Not checked by CaseLens."
 RELEASED, UNRELEASED, WITHDRAWN = "released", "not released", "withdrawn"
 SUPERSEDED = "superseded, new version not yet released"
@@ -47,6 +48,8 @@ NOT_ACCEPTED = "the exhibit is not accepted by the receiving desk"
 NO_APPROVAL = "there is no approval of this version"
 NEW_REVIEW = "it was withdrawn, so it needs a new review"
 NOT_SECOND = "the approval is not by a second person"
+NO_FORM = ("the exhibit is marked for DNA examination and this result has no examination form, so its"
+           " controls are not recorded")
 MAX_RESULT = 4000
 NOT_VERIFIED = "Roles are labels. Identity is not verified."
 NO_QUESTION = "no question recorded"
@@ -145,6 +148,11 @@ class State:
         """The reviews of exactly this version, by their times."""
         return in_order([e for e in self.current(REVIEW)
                          if e.data["result"] == version.sequence])
+
+    def explained(self, version, flag):
+        """What was said about a flag on the form of this version. It never clears the flag."""
+        return [e for e in self.current(EXPLANATION)
+                if e.data["result"] == version.sequence and e.data["flag"] == flag]
 
     def _withdrawn_by(self, release):
         return next((e for e in self.current(WITHDRAWAL)
@@ -317,6 +325,17 @@ def second_person(name, exhibit_id, state, held):
                    for other in state.workers(exhibit_id))
 
 
+def form_flags(version):
+    """{field name: words} for what needs an explanation on the form of a result."""
+    form = version.data.get("form")  # results from before there were forms have none
+    return forms.flags(form, examined_on(version)) if form else {}
+
+
+def examined_on(version):
+    """The date as it was typed, in its own time zone, or None if it is not known."""
+    return datetime.strptime(version.data["at"], TIME).date() if version.data["at"] else None
+
+
 def blocked(state, held, version):
     """Why this version of a result cannot be released yet. Empty: it can."""
     exhibit = version.data["exhibit"]
@@ -327,6 +346,10 @@ def blocked(state, held, version):
     elif not all(second_person(n, exhibit, state, held)
                  for n in (approval.data["by"], approval.actor)):
         missing.append(NOT_SECOND)
+    if form := version.data.get("form"):
+        missing += forms.blocking(form)
+    elif any(e.id == exhibit and e.dna for e in held.exhibits):
+        missing.append(NO_FORM)
     return missing
 
 
@@ -373,15 +396,6 @@ def _decision(data, state, *_):
             if reason.strip() or data["choice"] == SENT_BACK else ""}
 
 
-def _as_typed(text, name, limit):
-    """Kept with its spaces and lines. Only hidden characters are refused."""
-    text = text.replace("\r\n", "\n")
-    if (not text.strip() or len(text) > limit
-            or has_control_characters(text.replace("\n", "").replace("\t", ""))):
-        raise ValueError(f"{name} must be 1 to {limit} ordinary characters")
-    return text
-
-
 def _work(data, state, old, who, what):
     if not _known(state, [data["exhibit"]]):
         raise ValueError("exhibit: choose one from this case")
@@ -398,12 +412,29 @@ def _assignment(data, state, _, old, __):
 
 def _note(data, state, _, old, __):
     return {**_work(data, state, old, "who examined it", "note"),
-            "text": _as_typed(data["text"], "the note", MAX_RESULT)}
+            "text": forms.as_typed(data["text"], "the note", MAX_RESULT)}
 
 
 def _result(data, state, _, old, __):
-    return {**_work(data, state, old, "who examined it", "result"),
-            "text": _as_typed(data["text"], "the result", MAX_RESULT)}
+    made = {**_work(data, state, old, "who examined it", "result"),
+            "text": forms.as_typed(data["text"], "the result", MAX_RESULT)}
+    given, before = data.get("form"), old and old.data.get("form")
+    if before and (not given or given["id"] != before["definition"]["id"]):
+        raise ValueError("form: a correction keeps the examination form of the first version")
+    return {**made, "form": forms.filled(given["id"], given["values"])} if given else made
+
+
+def _explanation(data, state, lab, old, _):
+    if old and (old.data["result"], old.data["flag"]) != (data["result"], data["flag"]):
+        raise ValueError("flag: a correction stays with the same flag")
+    version = (next(e for e in lab.entries if e.sequence == data["result"]) if old
+               else _version(data, lab))
+    if data["flag"] not in form_flags(version):
+        raise ValueError("flag: choose one from the list")
+    return {"result": version.sequence, "flag": data["flag"],
+            "by": state.registered(data["by"], "who explained it", (PERSON,)),
+            "at": _checked_time(data["at"], "time of the explanation"), "zone": _zone(data),
+            "text": plain(data["text"], "the explanation", MAX_TEXT)}
 
 
 def _version(data, lab):
@@ -478,7 +509,7 @@ def _withdrawal(data, state, lab, _, actor):
 
 CHECKED = {QUESTION: _question, SUBMISSION: _submission, DECISION: _decision,
            ASSIGNMENT: _assignment, NOTE: _note, RESULT: _result, REVIEW: _review,
-           RELEASE: _release, WITHDRAWAL: _withdrawal}
+           RELEASE: _release, WITHDRAWAL: _withdrawal, EXPLANATION: _explanation}
 
 
 class Lab(CaseRecord):

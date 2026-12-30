@@ -1,9 +1,9 @@
 """How the lab workflow is drawn. This only draws. All typed text goes through esc()."""
 
-from caselens import custodychecks, lab
+from caselens import custodychecks, forms, lab
 from caselens.caseview import esc_lines
 from caselens.exhibits import SEAL_CHECKED
-from caselens.exhibitview import esc
+from caselens.exhibitview import _mark, esc
 from caselens.homeview import INK, SOFT, TEAL
 from caselens.labwords import flags_beside, numbers, steps_of, when
 from caselens.localtime import local
@@ -20,6 +20,10 @@ STYLE = f"""
   overflow-wrap: anywhere; }}
 .cl-typed {{ white-space: pre-wrap; background: #F4F7F8; border-radius: 6px; padding: .4rem .7rem;
   margin: .3rem 0; }}
+.cl-form {{ display: grid; grid-template-columns: minmax(9rem, 15rem) 1fr; gap: .15rem .8rem;
+  margin: .3rem 0 !important; padding: 0 !important; }}
+.cl-form dt {{ color: {SOFT}; font-size: .9rem; }}
+.cl-form dd {{ margin: 0 !important; padding: 0 !important; white-space: pre-wrap; overflow-wrap: anywhere; }}
 .cl-lines {{ white-space: pre-wrap; }}
 .cl-version {{ border-top: 1px solid #DCE5E9; padding-top: .35rem; margin-top: .35rem; }}
 .cl-lab .cl-small, .cl-lablist .cl-small {{ color: {SOFT}; font-size: .85rem; display: block; }}
@@ -93,6 +97,48 @@ def notes_html(review):
         for n in state.current(lab.NOTE)) + "</ul>"
 
 
+def _values(form):
+    return '<dl class="cl-form">' + "".join(
+        f"<dt>{esc(label)}</dt><dd>{esc_lines(value)}</dd>"
+        for label, value, _ in forms.lines(form)) + "</dl>"
+
+
+def _form(version, review):
+    """The examination form of a result, and what on it needs an explanation."""
+    form, state = version.data.get("form"), review.lab
+    if not form:
+        return ""
+    parts = [f'<span class="cl-small">{esc(forms.title(form))}. The conclusion above is typed by'
+             " the examiner.</span>", _values(form)]
+    for name, text in lab.form_flags(version).items():
+        said = state.explained(version, name)
+        parts.append(f"<div>{_mark(not said, text + ('. Explanation recorded' if said else '. Needs explanation'))}"
+                     "</div>")
+        parts += [f'<span class="cl-small">Explanation by {esc(lab.named(e.data["by"], review.exhibits))},'
+                  f' {esc(when(e))}: {esc(e.data["text"])}. Entry {e.sequence}. The flag stays.</span>'
+                  for e in said]
+    notes = [f"{n}." for n in forms.unchecked(form, lab.examined_on(version))]
+    if left := forms.missing(form):
+        notes.append(f"Needed fields that are not recorded: {len(left)}.")
+    return "".join(parts) + "".join(f'<span class="cl-small">{esc(n)}</span>' for n in notes)
+
+
+def _replaced(result, review):
+    """Versions that were never released but had a failed control. A rerun does not hide them."""
+    versions = review.lab.versions(result)
+    shown = [v for v, _ in review.lab.shown(result)]
+    return [f"Version {i} (entry {v.sequence}) was replaced and never released: "
+            + "; ".join(failed) + ". It stays in the history." for i, v in enumerate(versions, 1)
+            if v not in shown and (failed := forms.failed(v.data.get("form")))]
+
+
+def fields_html(form):
+    """Every field of a form, and where it comes from."""
+    return '<dl class="cl-form">' + "".join(
+        f"<dt>{esc(f['label'])}{' *' if f['required'] else ''}</dt><dd>{esc(forms.source_of(form, f))}</dd>"
+        for f in form["fields"]) + "</dl>"
+
+
 def _version(version, label, review):
     state, versions = review.lab, review.lab.versions(version)
     lines = [f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}."
@@ -106,6 +152,7 @@ def _version(version, label, review):
         lines.append("Ready to be released.")
     return (f'<div class="cl-version"><strong>Version {versions.index(version) + 1}: {esc(label)}'
             f"</strong><div class=\"cl-typed\">{esc_lines(version.data['text'])}</div>"
+            + _form(version, review)
             + "".join(f'<span class="cl-small">{esc(line)}</span>' for line in lines) + "</div>")
 
 
@@ -115,8 +162,10 @@ def results_html(review):
     for result in state.current(lab.RESULT):
         exhibit = next(e for e in _held(review) if e.id == result.data["exhibit"])
         parts.append(f"<li><strong>Result {state.number(result)}, {esc(exhibit.number)}</strong>"
-                     f'<span class="cl-small">{esc(flags_beside(exhibit))}. Flags do not block a'
+                     f'<span class="cl-small">{esc(flags_beside(exhibit))}. Custody flags do not block a'
                      " release.</span>" + "".join(
+                             f'<span class="cl-small">{esc(line)}</span>'
+                             for line in _replaced(result, review)) + "".join(
                          _version(v, label, review) for v, label in state.shown(result)) + "</li>")
     return f'<ul class="cl-lablist">{"".join(parts)}</ul>'
 
@@ -150,6 +199,8 @@ def words(entry, review):
         return f"{_of_result(entry, review)} released by {who}"
     if entry.kind == lab.WITHDRAWAL:
         return f"{_of_result(entry, review)} withdrawn by {who}. Reason: {data['reason']}"
+    if entry.kind == lab.EXPLANATION:
+        return f"{_of_result(entry, review)}, about its form, by {who}: {data['text']}"
     if entry.kind == lab.REVIEW:
         return (f"{_of_result(entry, review)} {data['choice']} by {who}"
                 + (f". Reason: {data['reason']}" if data["reason"] else ""))
@@ -160,7 +211,8 @@ def words(entry, review):
 
 NAMES = {lab.QUESTION: "Question", lab.SUBMISSION: "Submission", lab.DECISION: "Decision",
          lab.ASSIGNMENT: "Assignment", lab.NOTE: "Note", lab.RESULT: "Result",
-         lab.REVIEW: "Review", lab.RELEASE: "Release", lab.WITHDRAWAL: "Withdrawal"}
+         lab.REVIEW: "Review", lab.RELEASE: "Release", lab.WITHDRAWAL: "Withdrawal",
+         lab.EXPLANATION: "Explanation"}
 
 
 def _first_capital(text):
@@ -172,6 +224,7 @@ def history_html(review):
     state = review.lab
     return '<ul class="cl-lablist">' + "".join(
         f"<li><strong>Entry {e.sequence}: {NAMES[e.kind]} {state.number(e)}</strong>"
-        f"<div class=\"cl-lines\">{esc_lines(words(e, review))}</div><span class=\"cl-small\">Entered by {esc(e.actor)},"
+        f"<div class=\"cl-lines\">{esc_lines(words(e, review))}</div>"
+        + (_values(e.data["form"]) if e.data and e.data.get("form") else "") + f"<span class=\"cl-small\">Entered by {esc(e.actor)},"
         f" {local(e.entered)} UTC. Role label: {lab.ROLES[e.kind]}. {esc(_first_capital(state.standing(e)))}</span></li>"
         for e in state.entries) + "</ul>"

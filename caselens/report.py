@@ -45,6 +45,8 @@ ROOT = Path(__file__).resolve().parent.parent
 REPORT_DIR = DATA / "reports"
 ACTION = "REPORT"
 NOT_RELEASED = "results not released"
+FORM_LATER = ("This result has an examination form, which this report does not show yet. It is on the"
+              " Lab screen.")
 SPEED_ACTION = re.compile(r"(?:OWN )?SPEED [A-Z]+ f(\d{1,9})-(\d{1,9})(?: \S+)?")
 NO_EVIDENCE = "NO EVIDENCE IMPORTED"
 PASSED = "FILES AND CUSTODY LOG PASSED"  # and nothing more: flags and findings can be open
@@ -450,6 +452,7 @@ def _exhibit(exhibit):
     flags = custodychecks.check(exhibit)
     parts = [f"<h3>Exhibit {_text(exhibit.number)}: {_text(exhibit.type)}</h3>",
              _lead(f"Description: {exhibit.description}"),
+             *([_lead(f"Taken from: exhibit {exhibit.taken_from}")] if exhibit.taken_from else []),
              _lead(f"Collected at: {exhibit.place}. Packaging: {exhibit.packaging}."),
              _lead(f"Has it now, going by the record: {custodychecks.holder_now(exhibit)}."),
              _lead("Every custody entry, in the order entered, corrections included:"),
@@ -527,6 +530,7 @@ def _lab_result(review, result, beside):
         parts.append(
             f"<p><strong>Version {number}: {_text(label)}</strong></p>"
             + _typed(version.data["text"])
+            + (_p(FORM_LATER) if version.data.get("form") else "")
             + _p(f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}. Entry"
                  f" {version.sequence}. {lab.AS_TYPED}")
             + "".join(_p(text) for e, text in steps_of(version, review) if e.sequence <= last))

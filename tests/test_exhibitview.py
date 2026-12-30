@@ -168,7 +168,7 @@ def test_a_card_has_the_icon_number_holder_and_flag_count():
 
 
 def test_every_type_has_its_own_icon():
-    assert set(view.ICONS) == set(exhibits.TYPES) and len(set(view.ICONS.values())) == 4
+    assert set(view.ICONS) == set(exhibits.TYPES) and len(set(view.ICONS.values())) == len(exhibits.TYPES)
 
 
 def test_typed_text_can_never_become_html():
@@ -189,7 +189,7 @@ def test_typed_text_can_never_become_html():
 
 def test_the_style_loads_nothing_and_amber_is_only_for_what_needs_an_explanation():
     assert "@import" not in view.STYLE and "http:" not in view.STYLE
-    assert view.STYLE.count("url(") == view.STYLE.count('url("data:image/svg+xml,') == 4
+    assert view.STYLE.count("url(") == view.STYLE.count('url("data:image/svg+xml,') == len(exhibits.TYPES)
     for rule in re.findall(r"([^{}]+)\{([^}]*)\}", view.STYLE):
         if any(c in rule[1] for c in view.AMBER):
             assert "cl-open" in rule[0], rule[0]

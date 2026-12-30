@@ -104,7 +104,7 @@ def test_the_demo_has_one_released_example_result(home):  # noqa: F811
     text = shown(home)
     for words in ("Example text for the demo, not a real result", lab.AS_TYPED, "Version 1: released",
                   "Released by Reviewer R", "Assigned to", "Role label: Examiner",
-                  "Role label: Reviewer", "Flags do not block a release"):
+                  "Role label: Reviewer", "Custody flags do not block a release"):
         assert words in text, words
     assert "9 flags need explanation" in text
 
@@ -120,6 +120,9 @@ def test_from_a_result_to_a_release_and_a_correction(home):  # noqa: F811
 
     part(home.selectbox, "lab_result", "exhibit").set_value("EX-4")
     part(home.text_area, "lab_result", "text").set_value("First line\n  <b>second</b> line")
+    part(home.selectbox, "lab_result", "_form").set_value("DNA").run()  # EX-4 is marked for DNA
+    for control in ("blank", "positive", "negative"):
+        part(home.radio, "lab_result", f"_f_{control}").set_value("passed")
     fill("lab_result", "Analyst L", 9)
     press(home, "lab_result_save")
     assert "Result recorded" in shown(home) and "<b>second" not in drawn(home)

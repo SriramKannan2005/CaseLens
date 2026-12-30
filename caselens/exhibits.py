@@ -33,7 +33,8 @@ RETIRE, CONFIRM = EXHIBIT_PREFIX + "RETIRE", EXHIBIT_PREFIX + "CONFIRM"
 MARK = EXHIBIT_PREFIX + "MARK"
 PERSON, PLACE = "person", "place"
 LAB_LIMIT, TRANSIT_LIMIT = "lab", "transit"
-TYPES = ("phone", "blood swab", "tool mark", "other")
+TYPES = ("phone", "blood swab", "tool mark", "drinking glass", "print lift", "reference sample",
+         "tissue", "other")
 COLLECTED, SEALED, HANDED_OVER, RECEIVED = "collected", "sealed", "handed over", "received"
 SEAL_CHECKED, OPENED, RESEALED = "seal checked", "opened", "resealed"
 RETURNED, DISPOSED = "returned", "disposed"
@@ -150,6 +151,7 @@ class Exhibit:
     confirmations: list = field(default_factory=list)  # every one, in the order entered
     marks: list = field(default_factory=list)  # "for DNA examination", every change of it
     seen: int = 0  # its latest entry, so a change made elsewhere is noticed
+    taken_from: str = ""  # the number of the exhibit it was taken from, if one was recorded
 
     def __getattr__(self, name):
         if name in ("number", "type", "description", "place", "packaging", "zone"):
@@ -323,6 +325,9 @@ def read_exhibits(entries, folder):
         exhibit.seen = entry.sequence
 
     read_files(entries, folder, "exhibit", state.problems, apply)
+    numbers = {e.id: e.number for e in state.exhibits}
+    for exhibit in state.exhibits:  # older files do not have it
+        exhibit.taken_from = numbers.get(exhibit.details.get("taken_from"), "")
     return state
 
 
@@ -351,7 +356,8 @@ def _details(given):
             "collected": _checked_time(given["collected"], "time collected"),
             "collected_by": plain(given["collected_by"], "who collected it", MAX_NAME),
             "packaging": plain(given["packaging"], "the packaging", MAX_NAME),
-            "seal": _optional(given["seal"], "the seal number"), "zone": given["zone"]}
+            "seal": _optional(given["seal"], "the seal number"), "zone": given["zone"],
+            "taken_from": given.get("taken_from")}
 
 
 class Exhibits(CaseRecord):
@@ -377,6 +383,18 @@ class Exhibits(CaseRecord):
     def _collector(state, details):
         details["collected_by"] = state.registered(
             details["collected_by"], "who collected it", (PERSON,))
+
+    @staticmethod
+    def _parent(state, details, own=None):
+        """Refuse an exhibit that is not in the case, or that was itself taken from this one."""
+        links = {e.id: e.details.get("taken_from") for e in state.exhibits}
+        above = details["taken_from"]
+        if above is not None and above not in links:
+            raise ValueError("taken from: choose an exhibit from this case")
+        while above is not None:
+            if above == own:
+                raise ValueError("taken from: an exhibit cannot come from itself")
+            above = links[above]
 
     @staticmethod
     def _unused(state, number, but=None):
@@ -456,6 +474,7 @@ class Exhibits(CaseRecord):
         with self._alone():
             state = self._ready(review)
             self._collector(state, details)
+            self._parent(state, details)
             self._unused(state, details["number"])
             self._keep(ADD, "added", actor, {"simulated": True, "details": details})
 
@@ -466,6 +485,7 @@ class Exhibits(CaseRecord):
         with self._alone():
             state, exhibit = self._open(exhibit_id, seen)
             self._collector(state, details)
+            self._parent(state, details, exhibit_id)
             self._unused(state, details["number"], exhibit_id)
             if details["zone"] != exhibit.zone:
                 raise ValueError("the time zone of an exhibit cannot be changed")
