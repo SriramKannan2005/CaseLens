@@ -1475,18 +1475,20 @@ def work_fields(kind, key, known, holders, old=None):
     return data, [*needed, ("text", f"{key}_text", label, data["text"], True)]
 
 
-def result_name(state, known, result):
-    return safe(f"Result {state.number(result)}, {known[result.data['exhibit']].number}, version"
-                f" {len(state.versions(result))} (entry {result.sequence})")
+def result_name(state, known, version):
+    return safe(f"Result {state.number(version)}, {known[version.data['exhibit']].number}, version"
+                f" {state.versions(version).index(version) + 1} (entry {version.sequence})")
 
 
 def reviewer_fields(kind, key, state, known, holders, old=None):
-    """A review or a release of the latest version of a result."""
-    start = old.data if old else {}
-    waiting = {result_name(state, known, r): r.sequence for r in state.current(lab.RESULT)
-               if not state.release_of(r)}
+    """A review or a release of the latest version of a result, or the end of a release."""
+    start, results = old.data if old else {}, state.current(lab.RESULT)
+    offered = ([v for r in results if (v := state.released_now(r))] if kind == lab.WITHDRAWAL
+               else [r for r in results if not state.release_of(r)])
+    waiting = {result_name(state, known, v): v.sequence for v in offered}
     first = next((n for n, i in waiting.items() if i == start.get("result")), None)
-    done = "Reviewed" if kind == lab.REVIEW else "Released"
+    done = {lab.REVIEW: "Reviewed", lab.RELEASE: "Released", lab.WITHDRAWAL: "Withdrawn"}[kind]
+    choice = None
     left, right = st.columns(2)
     with left:
         name = pick("Result *", waiting, f"{key}_result", first)
@@ -1495,7 +1497,9 @@ def reviewer_fields(kind, key, state, known, holders, old=None):
             choice = beside(f"{key}_choice", st.radio(
                 "Decision *", choices, choices.index(start["choice"]) if old else None,
                 key=f"{key}_choice", format_func=str.capitalize) or "")
-            reason = typed("Reason" + (" *" if choice == lab.REJECTED else ""), f"{key}_reason",
+        must = kind == lab.WITHDRAWAL or choice == lab.REJECTED
+        if kind != lab.RELEASE:
+            reason = typed("Reason" + (" *" if must else ""), f"{key}_reason",
                            start.get("reason", ""))
     with right:
         by = pick_holder(f"{done} by *", holders, f"{key}_decider", start.get("by"),
@@ -1505,9 +1509,11 @@ def reviewer_fields(kind, key, state, known, holders, old=None):
     needed = [("result", f"{key}_result", "Result", name, True),
               ("decider", f"{key}_decider", f"{done} by", by, True), time_needed]
     if kind == lab.REVIEW:
-        data.update(choice=choice, reason=reason)
-        needed += [("choice", f"{key}_choice", "Decision", choice, True),
-                   ("reason", f"{key}_reason", "Reason", reason, choice == lab.REJECTED)]
+        data["choice"] = choice
+        needed.append(("choice", f"{key}_choice", "Decision", choice, True))
+    if kind != lab.RELEASE:
+        data["reason"] = reason
+        needed.append(("reason", f"{key}_reason", "Reason", reason, must))
     return data, needed
 
 
@@ -1624,16 +1630,24 @@ def show_examination(log, review, known, holders, name):
                                     " person before it can be released."))
         return
     st.html(labview.results_html(review))
-    if all(state.release_of(r) for r in state.current(lab.RESULT)):
+    results, forms = state.current(lab.RESULT), []
+    if all(state.release_of(r) for r in results):
         st.caption("Every result is released. To change one, use Correct an entry.")
-        return
-    for kind, form, title, done, button in (
+    else:
+        forms += [
             (lab.REVIEW, "review", "Review a result", "Review recorded", "Record this review"),
-            (lab.RELEASE, "release", "Release a result", "Result released", "Release this result")):
+            (lab.RELEASE, "release", "Release a result", "Result released", "Release this result")]
+    if any(state.released_now(r) for r in results):
+        forms.append((lab.WITHDRAWAL, "withdraw", "Withdraw a released result", "Release withdrawn",
+                      "Withdraw this result"))
+    for kind, form, title, done, button in forms:
         with st.expander(title):
             if kind == lab.RELEASE:
                 st.caption("Needs an accepted exhibit, an approval of this exact version by a second"
-                           " person, and passing checks. A release cannot be taken back.")
+                           " person, and passing checks. A release cannot be undone, only withdrawn.")
+            if kind == lab.WITHDRAWAL:
+                st.caption("The version stays in view, marked withdrawn, with who, when and why. It"
+                           " can be released again only after a new review.")
             key = f"lab_{form}_{seen}"
             data, needed = reviewer_fields(kind, key, state, known, holders)
             save_lab(log, key, done, review, kind, data, needed, name, button)

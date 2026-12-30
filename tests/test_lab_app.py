@@ -156,3 +156,21 @@ def test_from_a_result_to_a_release_and_a_correction(home):  # noqa: F811
     text = shown(home)
     assert f"Version 1: {lab.SUPERSEDED}" in text and "Version 2: not released" in text
     assert "First line" in text and "Corrected text" in text
+
+
+def test_a_release_is_withdrawn_on_the_screen(home):  # noqa: F811
+    press(home, "load_exhibit_demo")
+    home.text_input(key="lab_by").set_value("Reviewer R")
+    part(home.selectbox, "lab_withdraw", "result").select_index(0)
+    part(home.selectbox, "lab_withdraw", "decider").set_value("Reviewer R")
+    part(home.datetime_input, "lab_withdraw", "at").set_value(datetime(2026, 12, 15, 9, 0))
+    part(home.checkbox, "lab_withdraw", "simulated").check()
+    press(home, "lab_withdraw_save")
+    assert "Fill in: Reason" in shown(home)
+    part(home.text_input, "lab_withdraw", "reason").set_value("Example reason")
+    press(home, "lab_withdraw_save")
+    text = shown(home)
+    assert "Release withdrawn" in text and "Version 1: withdrawn" in text
+    assert "Reason: Example reason" in text and "it needs a new review" in text
+    keys = [b.key for b in home.button]
+    assert "lab_review_save" in keys and "lab_withdraw_save" not in keys

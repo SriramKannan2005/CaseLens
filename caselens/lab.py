@@ -7,7 +7,8 @@ Only a release needs earlier steps, and nothing here is needed before a custody 
 happened can always be recorded, even out of order. Roles are labels: there is no login.
 
 A review and a release name the exact version of a result. Once a version is released, it,
-its approval and its release stay as they are. A correction becomes a new version.
+its approval and its release stay as they are. A correction becomes a new version. A withdrawal
+is an entry of its own: the version stays in view, and needs a new review to be released again.
 """
 
 import json
@@ -29,21 +30,22 @@ from caselens.parse import OWN_EXPERIMENT, has_control_characters
 LABS = DATA / "lab"
 QUESTION, SUBMISSION, DECISION = (LAB_PREFIX + n for n in ("QUESTION", "SUBMISSION", "DECISION"))
 ASSIGNMENT, NOTE, RESULT = (LAB_PREFIX + n for n in ("ASSIGNMENT", "NOTE", "RESULT"))
-REVIEW, RELEASE = LAB_PREFIX + "REVIEW", LAB_PREFIX + "RELEASE"
+REVIEW, RELEASE, WITHDRAWAL = (LAB_PREFIX + n for n in ("REVIEW", "RELEASE", "WITHDRAWAL"))
 KINDS = {QUESTION: "questions", SUBMISSION: "submissions", DECISION: "decisions",
          ASSIGNMENT: "assignments", NOTE: "notes", RESULT: "results", REVIEW: "reviews",
-         RELEASE: "releases"}
+         RELEASE: "releases", WITHDRAWAL: "withdrawals"}
 WORK = (ASSIGNMENT, NOTE, RESULT)  # whoever is named in one cannot review that exhibit
 ACCEPTED, SENT_BACK = "accepted", "returned to the sender"
 APPROVED, REJECTED = "approved", "sent back to the examiner"
 ROLES = {QUESTION: "Officer", SUBMISSION: "Officer", DECISION: "Receiving desk",
          ASSIGNMENT: "Examiner", NOTE: "Examiner", RESULT: "Examiner", REVIEW: "Reviewer",
-         RELEASE: "Reviewer"}
+         RELEASE: "Reviewer", WITHDRAWAL: "Reviewer"}
 AS_TYPED = "Typed by the examiner. Not checked by CaseLens."
-RELEASED, UNRELEASED = "released", "not released"
+RELEASED, UNRELEASED, WITHDRAWN = "released", "not released", "withdrawn"
 SUPERSEDED = "superseded, new version not yet released"
 NOT_ACCEPTED = "the exhibit is not accepted by the receiving desk"
 NO_APPROVAL = "there is no approval of this version"
+NEW_REVIEW = "it was withdrawn, so it needs a new review"
 NOT_SECOND = "the approval is not by a second person"
 MAX_RESULT = 4000
 NOT_VERIFIED = "Roles are labels. Identity is not verified."
@@ -144,32 +146,54 @@ class State:
         return in_order([e for e in self.current(REVIEW)
                          if e.data["result"] == version.sequence])
 
+    def _withdrawn_by(self, release):
+        return next((e for e in self.current(WITHDRAWAL)
+                     if e.data["release"] == release.sequence), None)
+
+    def withdrawn(self, version):
+        """The latest withdrawal of this version, even if it was released again since, or None."""
+        return next((e for e in reversed(self.current(WITHDRAWAL))
+                     if e.data["result"] == version.sequence), None)
+
+    def _counting(self, version):
+        """Its reviews, without those from before a withdrawal."""
+        gone = self.withdrawn(version)
+        return [r for r in self.reviews(version) if not gone or r.sequence > gone.sequence]
+
     def sent_back(self, version):
-        made = self.reviews(version)
+        made = self._counting(version)
         return bool(made) and made[-1].data["choice"] == REJECTED
 
     def approval(self, version):
         """The approval that counts for exactly this version, or None."""
-        made = self.reviews(version)
+        made = self._counting(version)
         return made[-1] if made and made[-1].data["choice"] == APPROVED else None
 
     def release_of(self, version):
-        return next((e for e in self.current(RELEASE)
-                     if e.data["result"] == version.sequence), None)
+        """The release of this version that was not withdrawn, or None."""
+        return next((e for e in self.current(RELEASE) if e.data["result"] == version.sequence
+                     and not self._withdrawn_by(e)), None)
 
     def releases(self, result):
-        """The release history of a result: (version, its release), first to last."""
-        return [(v, r) for v in self.versions(result) if (r := self.release_of(v))]
+        """The release history of a result: (version, release, its withdrawal or None)."""
+        return [(v, r, self._withdrawn_by(r)) for v in self.versions(result)
+                for r in self.current(RELEASE) if r.data["result"] == v.sequence]
+
+    def released_now(self, result):
+        """The version of a result whose release stands, or None. A later release replaces one."""
+        history = self.releases(result)
+        return history[-1][0] if history and not history[-1][2] else None
 
     def shown(self, result):
         """(version, what to call it) for every released version and the latest one."""
-        versions = self.versions(result)
-        out = [v for v in versions if self.release_of(v)]
+        versions, history = self.versions(result), self.releases(result)
+        out = [v for v in versions if any(v is r[0] for r in history)]
         found = []
         for v in versions:
             if v in out:
                 newest = versions.index(out[-1]) + 1
-                found.append((v, f"superseded by version {newest}" if v is not out[-1]
+                found.append((v, WITHDRAWN if not self.release_of(v)
+                              else f"superseded by version {newest}" if v is not out[-1]
                               else RELEASED if v is versions[-1] else SUPERSEDED))
             elif v is versions[-1]:
                 found.append((v, UNRELEASED))
@@ -177,10 +201,11 @@ class State:
 
     def locked(self, entry, data):
         """Whether an entry can no longer be corrected in this way. data None: taken back."""
-        if entry.kind == RELEASE:
+        if entry.kind in (RELEASE, WITHDRAWAL):
             return True
         if entry.kind == REVIEW:
-            return any(e.data["result"] == entry.data["result"] for e in self.current(RELEASE))
+            return any(e.data["result"] == entry.data["result"] and e.sequence > entry.sequence
+                       for e in self.current(RELEASE))
         return entry.kind == RESULT and data is None and bool(self.releases(entry))
 
     def workers(self, exhibit_id):
@@ -266,7 +291,7 @@ def blocked(state, held, version):
     desk, approval = state.standing_decision(exhibit), state.approval(version)
     missing = [] if desk and desk.data["choice"] == ACCEPTED else [NOT_ACCEPTED]
     if approval is None:
-        missing.append(NO_APPROVAL)
+        missing.append(NEW_REVIEW if state.withdrawn(version) else NO_APPROVAL)
     elif not all(second_person(n, exhibit, state, held)
                  for n in (approval.data["by"], approval.actor)):
         missing.append(NOT_SECOND)
@@ -375,11 +400,20 @@ def _review(data, state, lab, _, actor):
     if data["choice"] not in (APPROVED, REJECTED):
         raise ValueError("choose whether to approve it or send it back")
     reason = data["reason"]
-    return {"result": version.sequence, "choice": data["choice"],
+    made = {"result": version.sequence, "choice": data["choice"],
             "by": _second(data, version, lab, state, actor, "who reviewed it"),
             "at": _checked_time(data["at"], "time of the review"), "zone": _zone(data),
             "reason": plain(reason, "the reason", MAX_TEXT)
             if reason.strip() or data["choice"] == REJECTED else ""}
+    _not_before(made, lab.withdrawn(version), "time of the review: it is before the withdrawal")
+    return made
+
+
+def _not_before(made, earlier, message):
+    """Refuse a time before that of an earlier entry. Unknown times are not compared."""
+    at = _time(made["at"], made["zone"])
+    if at and earlier and earlier.at and at < earlier.at:
+        raise ValueError(message)
 
 
 def _release(data, state, lab, _, actor):
@@ -391,15 +425,28 @@ def _release(data, state, lab, _, actor):
     made = {"result": version.sequence,
             "by": _second(data, version, lab, state, actor, "who released it"),
             "at": _checked_time(data["at"], "time of the release"), "zone": _zone(data)}
-    at, approved = _time(made["at"], made["zone"]), lab.approval(version).at
-    if at and approved and at < approved:
-        raise ValueError("time of the release: it is before the approval")
+    _not_before(made, lab.approval(version), "time of the release: it is before the approval")
+    _not_before(made, lab.withdrawn(version), "time of the release: it is before the withdrawal")
+    return made
+
+
+def _withdrawal(data, state, lab, _, actor):
+    version = next((v for r in lab.current(RESULT) if (v := lab.released_now(r))
+                    and v.sequence == data["result"]), None)
+    if version is None:
+        raise ValueError("result: choose one that is released now")
+    release = lab.release_of(version)
+    made = {"result": version.sequence, "release": release.sequence,
+            "by": _second(data, version, lab, state, actor, "who withdrew it"),
+            "at": _checked_time(data["at"], "time of the withdrawal"), "zone": _zone(data),
+            "reason": plain(data["reason"], "the reason", MAX_TEXT)}
+    _not_before(made, release, "time of the withdrawal: it is before the release")
     return made
 
 
 CHECKED = {QUESTION: _question, SUBMISSION: _submission, DECISION: _decision,
            ASSIGNMENT: _assignment, NOTE: _note, RESULT: _result, REVIEW: _review,
-           RELEASE: _release}
+           RELEASE: _release, WITHDRAWAL: _withdrawal}
 
 
 class Lab(CaseRecord):
@@ -429,7 +476,7 @@ class Lab(CaseRecord):
             old = next((e for e in state.entries if e.sequence == corrects), None)
             if old and state.locked(old, data):
                 raise ValueError(f"entry {corrects} belongs to a released result, so it stays as it"
-                                 " is. Correct the result instead: it becomes a new version")
+                                 " is. Correct the result, which makes a new version, or withdraw it")
             if data is not None:
                 data = CHECKED[kind](data, held, state, old, actor)
             self._keep(kind, KINDS[kind], actor, {

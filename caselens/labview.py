@@ -105,17 +105,26 @@ def notes_html(review):
         for n in state.current(lab.NOTE)) + "</ul>"
 
 
+def steps_of(version, review):
+    """(entry, words) for each review, release and withdrawal of a version, as entered."""
+    state = review.lab
+    made = [(r, r.data["choice"].capitalize()) for r in state.reviews(version)]
+    for v, out, back in state.releases(version):
+        if v is version:
+            made += [(out, "Released")] + ([(back, "Withdrawn")] if back else [])
+    return [(e, f"{what} by {lab.named(e.data['by'], review.exhibits)}, {when(e)}."
+                f" Entry {e.sequence}." + (f" Reason: {e.data['reason']}" if e.data.get("reason")
+                                           else ""))
+            for e, what in sorted(made, key=lambda m: m[0].sequence)]
+
+
 def _version(version, label, review):
     state, versions = review.lab, review.lab.versions(version)
     lines = [f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}."
              f" Entry {version.sequence}. {lab.AS_TYPED}"]
-    for r in state.reviews(version):
-        lines.append(f"{r.data['choice'].capitalize()} by"
-                     f" {lab.named(r.data['by'], review.exhibits)}, {when(r)}. Entry {r.sequence}."
-                     + (f" Reason: {r.data['reason']}" if r.data["reason"] else ""))
-    if out := state.release_of(version):
-        lines.append(f"Released by {lab.named(out.data['by'], review.exhibits)}, {when(out)}."
-                     f" Entry {out.sequence}.")
+    lines += [step for _, step in steps_of(version, review)]
+    if state.release_of(version) or version is not versions[-1]:
+        pass
     elif missing := lab.blocked(state, review.exhibits, version):
         lines.append(f"Cannot be released yet: {'; '.join(missing)}.")
     else:
@@ -164,6 +173,8 @@ def words(entry, review):
         return f"{numbers([data['exhibit']], held)} by {who}: {data['text']}"
     if entry.kind == lab.RELEASE:
         return f"{_of_result(entry, review)} released by {who}"
+    if entry.kind == lab.WITHDRAWAL:
+        return f"{_of_result(entry, review)} withdrawn by {who}. Reason: {data['reason']}"
     if entry.kind == lab.REVIEW:
         return (f"{_of_result(entry, review)} {data['choice']} by {who}"
                 + (f". Reason: {data['reason']}" if data["reason"] else ""))
@@ -174,7 +185,7 @@ def words(entry, review):
 
 NAMES = {lab.QUESTION: "Question", lab.SUBMISSION: "Submission", lab.DECISION: "Decision",
          lab.ASSIGNMENT: "Assignment", lab.NOTE: "Note", lab.RESULT: "Result",
-         lab.REVIEW: "Review", lab.RELEASE: "Release"}
+         lab.REVIEW: "Review", lab.RELEASE: "Release", lab.WITHDRAWAL: "Withdrawal"}
 
 
 def _first_capital(text):

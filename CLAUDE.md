@@ -53,7 +53,7 @@ Proposed only, do not build: LLM answers about case evidence, 3D scene, guide ag
   - A seal check accepts or returns an exhibit. A return needs a reason and stays in the history. Accepting never clears a flag.
   - Results are only what the examiner types, shown as typed. CaseLens adds no finding, summary or score.
   - Before release, the report leaves out results and examination notes and says "results not released".
-  - A result corrected after release: the released version stays visible, marked "superseded, new version not yet released", with its release history. Nothing released is silently replaced. A release, its approval and the released version cannot be changed or taken back.
+  - A result corrected after release: the released version stays visible, marked "superseded, new version not yet released", with its release history. Nothing released is silently replaced. A release, its approval and the released version cannot be changed or taken back. A reviewer can withdraw a released result with a required reason, as a new entry: it stays visible, marked "withdrawn", with who, when and why, and needs a new review before it can be released again.
   - An exhibit with no question shows "no question recorded", on screen and in the draft letter. It blocks nothing.
   - The forwarding letter is a draft from recorded fields, with "not recorded" for the rest. It names the source of its format and claims no compliance.
   - The demo's result reads "Example text for the demo, not a real result".

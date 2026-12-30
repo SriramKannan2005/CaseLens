@@ -282,10 +282,14 @@ def _lab_step(record):
     waiting = [r for r in results if not record.release_of(r)]
     if to_correct := sum(record.sent_back(r) for r in waiting):
         return ATTENTION, f"{to_correct} to correct"
-    if to_review := sum(record.approval(r) is None for r in waiting):
+    unapproved = [r for r in waiting if record.approval(r) is None]
+    withdrawn = sum(record.withdrawn(r) is not None for r in unapproved)
+    if to_review := len(unapproved) - withdrawn:
         return ATTENTION, f"{to_review} to review"
-    if waiting:
-        return ATTENTION, f"{len(waiting)} to release"
+    if to_release := len(waiting) - len(unapproved):
+        return ATTENTION, f"{to_release} to release"
+    if withdrawn:
+        return ATTENTION, f"{withdrawn} withdrawn"
     if back := choices.count(lab.SENT_BACK):
         return ATTENTION, f"{back} sent back"
     if empty := len(sent - {r.data["exhibit"] for r in results}):
@@ -491,6 +495,7 @@ WORDS = {"INGEST": "Evidence file recorded", "IMPORT_COMPLETE": "Import finished
          "LAB_ASSIGNMENT": "Exhibit assigned to an examiner",
          "LAB_NOTE": "Examination note recorded", "LAB_RESULT": "Result typed by the examiner",
          "LAB_REVIEW": "Result reviewed", "LAB_RELEASE": "Result released",
+         "LAB_WITHDRAWAL": "Release withdrawn",
          "LETTER": "Draft forwarding letter built",
          "SCENE_LIST": "Scene checklist recorded", "SCENE_MARK": "Scene item marked",
          "SCENE_PHOTO": "Staged photo recorded", "SCENE_PHOTO_WITHDRAW": "Staged photo withdrawn",

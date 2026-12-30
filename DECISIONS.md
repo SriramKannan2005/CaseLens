@@ -515,5 +515,13 @@ Decided for part 3b (your rules):
 - The demo has one released example result on EX-1, and an assignment and a note on EX-4. EX-2 has no
   assignment, note or result. This changes none of the 10 flags.
 
+### Withdrawing a release (30 December 2026, owner's decision)
+- A withdrawal is a new entry that names one release. The release stays in the history.
+- Reviews from before a withdrawal no longer count, and they stay locked. If an old review could be
+  corrected, the correction would pass as a new review.
+- A new review or release cannot have a time before the withdrawal. Unknown times are not compared.
+- The second-person rule holds for a withdrawal as for a release.
+- Withdrawing a version does not bring an earlier released version back.
+
 ### Planned vehicle records (30 December 2026)
 - GPS records will name made-up places like the other logs, not raw coordinates. Nothing is built.

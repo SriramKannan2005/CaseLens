@@ -482,8 +482,10 @@ examination, review and release of results.
   passing checks. The screen says what is missing. Open flags do not block it; their number is beside
   the result.
 - **After a release** the released version stays in view. A correction is a new version with its own
-  review and release. Until then the released one reads "superseded, new version not yet released". A
-  release cannot be taken back.
+  review and release. Until then the released one reads "superseded, new version not yet released".
+- **Withdrawal:** a reviewer can withdraw a released result, with a reason. It is a new entry: the
+  version stays in view, marked "withdrawn", with who, when and why. It can be released again only
+  after a new review. A withdrawal cannot be undone, and the second-person rule holds for it too.
 - **Corrections are new entries.** Both stay in the history, and a number is never used twice.
 - **Roles are labels.** There is no login, so identity is not verified.
 - **Draft forwarding letter:** a PDF from the recorded fields, shown before it can be downloaded.
