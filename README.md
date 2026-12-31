@@ -15,6 +15,7 @@ State on 31 December 2026.
 |---|---|
 | [Custody log](#custody-log-what-it-catches) | Hashes every file and entry in an append-only, hash-chained log. Tamper-evident, not tamper-proof |
 | [Timeline](#clock-correction-the-assumptions) and [contradictions](#contradictions) | Corrects clocks with ranges, then says which pairs of records do not fit together, and suggests what to look for next |
+| [Vehicle records](#vehicle-records) | A vehicle's records in order, with every gap named, a map of made-up places, and a comparison with a speed limit that you set |
 | [Speed check](#speed-check) | Compares a claimed average speed with two marks in a video |
 | [Scene record](#scene-record) | A checklist for a made-up scene, with staged photos |
 | [Exhibits](#exhibits) and [custody checks](#custody-checks) | Who had each exhibit and when, with flags that ask for an explanation |
@@ -332,6 +333,25 @@ seconds the periods overlap instead.
 Exactly `T` counts as enough time. Before showing anything, the custody log and
 every recorded file are re-checked, and the stored events are compared with the
 files. If any check fails, no findings are shown.
+
+### Vehicle records
+
+A case can hold simulated records of a vehicle: a GPS log, toll crossings, camera sightings and what witnesses
+said. They are rows of the case's normal logs and statements. `case.json` names them:
+
+```json
+"vehicles": {"codes": ["VEHICLE-1"], "map": "vehicle_map.csv", "distances": "road_distances.csv"}
+```
+
+The map file has the columns `place,x,y`, with numbers from 0 to 100, and the distance file `from,to,metres`.
+Places are made-up names. Coordinates and number plates are refused.
+
+The Timeline step and the report show each vehicle's records in order, with a line for every gap: where the
+vehicle was in between is not known, and no route is drawn. **A vehicle record does not identify the driver.**
+
+The speed check compares pairs of records with a limit that you type, with your name and a reason. CaseLens
+suggests none, and without one it says that the check was not run. The result is the average speed that two
+records would need, not a measured speed. The demo case has two vehicles.
 
 ### Suggestions
 
@@ -946,8 +966,8 @@ real edited footage.
 Paused: similar simulated past cases.
 
 Planned, not built: help with lab procedures from approved documents, an AI draft of a lab narrative that the
-examiner edits, forms for post-mortem, toxicology and ballistics, measuring the picture checks on own video
-clips, and a vehicle's route from simulated records.
+examiner edits, forms for post-mortem, toxicology and ballistics, and measuring the picture checks on own video
+clips.
 
 LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic
 tracking, CARLA, optional modules.

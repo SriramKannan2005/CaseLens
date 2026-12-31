@@ -19,7 +19,8 @@ from pathlib import Path
 
 import mysql.connector
 
-from caselens import compare, custodychecks, filechecks, forms, lab, scene, videofacts
+from caselens import (compare, custodychecks, filechecks, forms, lab, scene, vehicles, vehicleview,
+                      videofacts)
 from caselens.cases import diary_missing, exhibit_fact, open_flags, overview, unconfirmed
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import DATA, load_settings
@@ -65,6 +66,7 @@ UNVERIFIED = (11, 5, 12, 10, 17, 13, 16, 16)
 LISTS, ITEMS = (8, 20, 14, 22, 36), (28, 14, 13, 18, 17, 10)
 HISTORY, REGISTER = (6, 13, 13, 18, 10, 14, 14, 12), (30, 14, 56)
 FORM, COMPARED, PERSONS = (26, 40, 34), (32, 20, 14, 34), (20, 30, 50)
+JOURNEY, SPEEDS = (6, 26, 20, 28, 20), (12, 18, 14, 56)
 STORED, BOOKMARKS, FRAMES = (36, 64), (8, 14, 36, 42), (8, 14, 44, 34)
 MARKS, PHOTOS = (7, 13, 11, 21, 12, 12, 12, 12), (7, 13, 11, 10, 18, 11, 17, 13)
 
@@ -100,7 +102,7 @@ h3 { font-size: 11.5pt; margin: 1.3em 0 .3em; break-after: avoid; }
 p.lead { break-after: avoid; }
 tr { break-inside: avoid; }
 table.page > tbody > tr { break-inside: auto; }
-"""
+""" + vehicleview.MAP_STYLE
 
 LIMITS = (
     "Statement times are treated as exact. People remember times less precisely than that,"
@@ -120,6 +122,9 @@ LIMITS = (
     " nothing was left out. Names are not checked.",
     "Lab results and notes are shown as they were typed. CaseLens does not check them, and a second"
     " person is only a second name.",
+    "Vehicle records say what a log or a person recorded. They do not show the way between two records,"
+    " and they do not identify the driver. The map and the road distances come from the case's files and"
+    " are not checked.",
     "What a video file says about itself can be wrong or changed. Repeated frames and gaps in the frame"
     " times have ordinary causes, and none of them shows that a video was edited or that it was not.",
 )
@@ -366,6 +371,46 @@ def _timeline(review):
           else span(e.start_time, e.end_time, review.zone),
           e.time_kind or "", e.subject, e.location or "unknown place",
           f"{e.source_file} line {e.source_line}", e.module, e.description) for e in ordered], TIMELINE)
+
+
+def _vehicles(review):
+    """Each vehicle's records in order, every gap between them, and the speed check if a limit is set."""
+    fleet, limit = review.case.vehicles, vehicles.limit_of(review.vehicles)
+    parts = [_p(vehicles.NOT_DRIVER), _p(vehicles.NO_ROUTE), _p("What a witness said is a person's account, not a measurement."),
+             _p(vehicles.limit_words(limit) + f". Entry {limit.sequence}, {local(limit.at)} {UTC}." if limit
+                else vehicles.NOT_RUN)]
+    if limit:
+        parts.append(_p(vehicles.SPEED_MEANING))
+    if review.vehicles and (earlier := [x for x in review.vehicles.limits if x is not limit]):
+        parts += [_p("Other limit entries:"), _bullets(
+            f"Entry {x.sequence}, by {x.actor}, {local(x.at)} {UTC}:"
+            f" {'checking stopped' if x.kmh is None else f'{x.kmh:g} km/h'}. Reason: {x.reason}" for x in earlier)]
+    for code in fleet.codes:
+        parts.append(f"<h3>{_text(code)}</h3>")
+        records = vehicles.records_of(review.events, code)
+        if not records:
+            parts.append(_p("No record names this vehicle."))
+            continue
+        rows = [("", vehicleview.gap_words(r, review.zone), "", "", "") if r.event is None
+                else _vehicle_row(r.number, r.event, review.zone) for r in vehicles.journey(records)]
+        if later := vehicles.untimed(records):
+            rows.append(("", vehicleview.UNTIMED, "", "", ""))
+            rows += [_vehicle_row(number, event, review.zone) for number, event in later]
+        parts += [_table(("#", "time", "place", "what was recorded", "source"), rows, JOURNEY),
+                  _lead(vehicles.MAP_NOTE), vehicleview.map_html(fleet.places, records)]
+        if limit:
+            found = vehicles.speeds(records, fleet.distances, limit.kmh)
+            parts.append(_p(f"Pairs of records at different or unknown places: {vehicles.counted(found)}."))
+            listed = [(f"{s.a} and {s.b}", s.result, f"{s.metres} m" if s.metres else "not known", s.why)
+                      for s in found if s.result != vehicles.WITHIN]
+            if listed:
+                parts.append(_table(("records", "result", "road", "why"), listed, SPEEDS))
+    return "".join(parts)
+
+
+def _vehicle_row(number, event, zone):
+    return (number, vehicleview.when(event, zone), event.location or "unknown place", event.description,
+            f"{event.source_file} line {event.source_line}")
 
 
 def _scene(review):
@@ -746,6 +791,7 @@ def render(review, speeds, problems, log_damaged, commit, built_at):
     if not problems and review.imported:
         sections += [("Findings", _findings(review)), ("Speed results", _speed(review, speeds)),
                      ("Timeline", _timeline(review))]
+        sections += [("Vehicle records", _vehicles(review))] if review.case.vehicles else []
     if not problems:
         sections += [("Exhibits", _exhibits(review))]
         sections += [("Lab workflow", _lab(review))] if review.lab else []

@@ -848,3 +848,24 @@ The owner was not available, so unclear choices took the stricter reading. Each 
   copies for this measurement alone is the owner's decision.
 - It was run on ten generated videos only, to see that it works. No accuracy is reported from them, and the
   script refuses to print one. The frame scores stay switched off on every screen.
+
+### Vehicle records
+- Vehicle records are ordinary rows of the case's logs and statements, so clock correction, hashing, the
+  timeline and the conflict rules treat them like any other record. No rule was changed.
+- case.json declares the vehicle codes (VEHICLE-1), a map file and a table of road distances. A code that looks
+  like anything else is refused, so no number plate gets in. So are coordinates, a place that is not on the map,
+  and a vehicle that was not declared.
+- What lies between two records is a row of its own that says "where it was is not known". If two time ranges
+  touch or overlap, the row says that their order is not known. A record without a time is listed apart.
+- The map shows places as dots and has no line at all, not even a road (stricter reading): a road between two
+  dots would look like a route.
+- The speed check divides the shortest road distance by the longest and the shortest time that the two time
+  ranges allow. The answer is a range, so it can be "depends on the times". It looks at every pair of one
+  vehicle's records at different places.
+- One limit for the whole case, typed by a person with a name and a reason, kept as a custody log entry. A new
+  one is a new entry, and an empty one stops the check. The demo sets none, and CaseLens suggests none.
+- The results are not flags and have no colour. They say "needs more than the limit", because a record, its
+  place, a clock or the table can be wrong. They never say that a vehicle was speeding.
+- The demo's travel table holds shortest driving times between the vehicle places. They are made up, like its
+  walking times. Vehicle records are in the demo only, so the data of the evaluation did not change.
+- The browser check found that Streamlit removes an SVG from a page, so the map is made of placed text.

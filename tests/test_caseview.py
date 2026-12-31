@@ -122,7 +122,7 @@ def test_the_case_page_names_the_case_its_data_and_its_state(home):  # noqa: F81
     assert labels(home)["close_case"] == "Back to home"
     found = labels(home)
     assert [found[f"go_{n}"].split(" :small")[0] for n in range(len(STEPS))] == list(STEPS)
-    assert "9 flags to explain" in found[f"go_{STEPS.index(EXHIBITS)}"] and "7 files match" in found[f"go_{STEPS.index(EVIDENCE)}"]
+    assert "9 flags to explain" in found[f"go_{STEPS.index(EXHIBITS)}"] and "12 files match" in found[f"go_{STEPS.index(EVIDENCE)}"]
 
 
 def test_next_step_opens_the_step_it_names(home):  # noqa: F811
@@ -174,7 +174,7 @@ def test_a_changed_file_is_named_on_its_card_and_its_name_is_escaped():
 
 def test_evidence_shows_a_card_per_file_and_an_empty_case_offers_the_import(home):  # noqa: F811
     press(home, "load_demo")
-    assert drawn(home).count("Same as when imported") == 7
+    assert drawn(home).count("Same as when imported") == 12
     assert "import" not in labels(home) and "Imported" in home.success[0].value
     press(home, "close_case")
     new_case(home, f"test-{uuid.uuid4().hex}")
@@ -245,10 +245,10 @@ def test_conflict_words_name_nobody_as_wrong():
 
 def test_conflicts_are_cards_and_the_exact_wording_is_under_details(home):  # noqa: F811
     press(home, "load_demo")
-    assert drawn(home).count('class="cl-conflict"') == 7
+    assert drawn(home).count('class="cl-conflict"') == 16
     assert "HARD  subject P1" not in drawn(home)
     home.checkbox(key="show_all").check().run()
-    assert drawn(home).count('class="cl-conflict"') > 7 and "Consistent" in drawn(home)
+    assert drawn(home).count('class="cl-conflict"') > 16 and "Consistent" in drawn(home)
 
 
 def test_speed_facts_are_escaped():

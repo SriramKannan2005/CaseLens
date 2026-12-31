@@ -16,7 +16,7 @@ from streamlit.errors import StreamlitAPIException
 from caselens import (answers, cases, caseview, compare, config, custodychecks, documentchecks,
                       exhibitdemo, exhibits, exhibitview, filechecks, filesview, forensix, forms,
                       homeview, imagechecks, importer, knowledge, lab, labview, letter, ollama, scene,
-                      video, videofacts, videoscores)
+                      vehicles, vehicleview, video, videofacts, videoscores)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -52,7 +52,7 @@ div:has(> .st-key-data_label), .st-key-data_label {
 [data-testid="stCaptionContainer"] { color: #44575F; opacity: 1; }
 [data-testid="stCaptionContainer"] p { color: #44575F; }
 .st-key-data_label p { color: #16252C; }
-""" + exhibitview.STYLE + homeview.STYLE + caseview.STYLE + labview.STYLE + "</style>"
+""" + exhibitview.STYLE + homeview.STYLE + caseview.STYLE + labview.STYLE + vehicleview.STYLE + "</style>"
 CLIP_ONLY = "This case holds only a speed clip, so there are no events."
 
 
@@ -320,7 +320,7 @@ def show_evidence(conn, log, review):
         show_import(conn, log)
 
 
-def show_timeline(review):
+def show_timeline(log, review):
     st.html(caseview.head_html("open", "timeline", "Timeline",
                                "What each source recorded, after its clock was corrected."))
     if review.problems:
@@ -340,6 +340,52 @@ def show_timeline(review):
             st.html(caseview.untimed_html(unknown))
     with st.expander("Details: every record and how each clock was corrected"):
         show_records(review, zone)
+    if not review.problems and review.case and review.case.vehicles:
+        show_vehicles(log, review, zone)
+
+
+def show_vehicles(log, review, zone):
+    """Each vehicle's records in order, with every gap named, and the speed check if a limit is set."""
+    st.subheader("Vehicle records")
+    saved, place = st.session_state.pop("vehicle_saved", None), st.empty()
+    if saved:
+        place.success(saved)  # fixed words and a number
+    st.write(f"{vehicles.NOT_DRIVER} {vehicles.NO_ROUTE}")
+    fleet, limit = review.case.vehicles, vehicles.limit_of(review.vehicles)
+    code = st.selectbox("Vehicle", fleet.codes, key="vehicle_code")
+    records = vehicles.records_of(review.events, code)
+    if not records:
+        st.write("No record names this vehicle.")
+    else:
+        st.html(vehicleview.map_html(fleet.places, records))
+        st.caption(vehicles.MAP_NOTE)
+        st.html(vehicleview.journey_html(records, zone))
+    st.markdown("**Speed check**")
+    if limit is None:
+        st.write(vehicles.NOT_RUN)
+    else:
+        st.text(safe(vehicles.limit_words(limit)))
+        found = vehicles.speeds(records, fleet.distances, limit.kmh)
+        st.write(f"Pairs of records at different or unknown places: {vehicles.counted(found)}.")
+        st.caption(vehicles.SPEED_MEANING)
+        if found:
+            st.dataframe([{"records": f"{s.a} and {s.b}", "result": s.result, "road (m)": s.metres,
+                           "why": s.why} for s in found], hide_index=True)
+    with st.expander("Set the speed limit"):
+        st.caption("CaseLens does not suggest a limit. It applies to every vehicle in this case. Leave it"
+                   " empty to stop checking.")
+        key = f"vehicle_limit_{review.vehicles.seen if review.vehicles else 0}"
+        kmh = beside(key, st.number_input("Speed limit in km/h", 0.0, None, None, key=key))
+        reason = typed("Reason for this limit *", f"{key}_reason")
+        name = typed("Your name *", "vehicle_by")
+        if st.button("Record this limit", key="vehicle_limit", type="primary"):
+            book = vehicles.VehicleBook(log, vehicles.VEHICLES / log.case_id)
+            save(key, "Limit recorded", [
+                ("hours", key, "Speed limit in km/h", kmh, False),
+                ("reason", f"{key}_reason", "Reason for this limit", reason, True),
+                ("by", "vehicle_by", "Your name", name, True)],
+                book, book.set_limit, review, kmh, reason, name, note="vehicle_saved")
+        form_end(key, "Not recorded")
 
 
 def show_records(review, zone):
@@ -2359,7 +2405,7 @@ def show_case(conn, log, case_dir, review):
     with tabs[caseview.EVIDENCE]:
         show_evidence(conn, log, review)
     with tabs[caseview.TIMELINE]:
-        show_timeline(review)
+        show_timeline(log, review)
     with tabs[caseview.CONFLICTS]:
         show_conflicts(review)
     with tabs[caseview.SPEED]:

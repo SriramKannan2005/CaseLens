@@ -21,6 +21,7 @@ COMPLETE = "IMPORT_COMPLETE"
 SCENE_PREFIX = "SCENE_"  # the actions of a scene record
 EXHIBIT_PREFIX = "EXHIBIT_"  # the actions of exhibits and their events
 LAB_PREFIX = "LAB_"  # the actions of the lab workflow
+VEHICLE_PREFIX = "VEHICLE_"  # the actions of the vehicle section
 FILE_PREFIX = "FILE_"  # the actions of files added for analysis
 ADD, ADD_OWN = FILE_PREFIX + "ADD", FILE_PREFIX + "ADD OWN EXPERIMENT"
 EVENT_COLUMNS = ("source_file", "source_line", "module", "description", "subject",

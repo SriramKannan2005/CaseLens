@@ -514,6 +514,7 @@ WORDS = {"INGEST": "Evidence file recorded", "IMPORT_COMPLETE": "Import finished
          "LAB_CANDIDATES": "Candidate list typed", "LAB_SHOWN": "Reference or candidate shown",
          "LAB_COMPARISON": "Outcome of an examiner recorded",
          "LETTER": "Draft forwarding letter built",
+         "VEHICLE_LIMIT": "Speed limit for vehicle records set",
          "FILE_KEPT": "File or frame kept", "FILE_ADD": "File added for analysis",
          "FILE_CHECK": "File check recorded", "FILE_BOOKMARK": "Bookmark on a video recorded",
          "FILE_UNMARK": "Bookmark taken back", "FILE_FRAME": "Frame extracted from a video",

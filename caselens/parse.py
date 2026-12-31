@@ -8,8 +8,10 @@ Times are converted to UTC but not yet corrected for clock offsets.
 import csv
 import io
 import json
+import math
+import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -19,6 +21,11 @@ OWN_EXPERIMENT = "OWN EXPERIMENT DATA"  # speed clips the project owner recorded
 OWN_MARK = "own experiment"  # the value of data_origin in case.json
 CSV_COLUMNS = ["time", "subject", "location", "description", "ref"]
 TRAVEL_COLUMNS = ["from", "to", "min_seconds"]
+MAP_COLUMNS = ["place", "x", "y"]
+DISTANCE_COLUMNS = ["from", "to", "metres"]
+VEHICLE = re.compile(r"VEHICLE-\d{1,3}")  # a made-up code, so never a number plate
+# Two decimal numbers side by side, or degrees: a place must be a made-up name instead.
+COORDINATES = re.compile(r"-?\d{1,3}\.\d{2,}\s*°?\s*[NSEW]?\s*[,;/ ]\s*-?\d{1,3}\.\d{2,}|\d\s*[°º]")
 JOINERS = "\u200c\u200d"  # needed to write several Indic scripts
 
 
@@ -87,6 +94,13 @@ class SpeedCheck:
 
 
 @dataclass(frozen=True)
+class Vehicles:
+    codes: tuple = ()
+    places: dict = field(default_factory=dict)  # place -> (x, y) on a made-up map, 0 to 100
+    distances: dict = field(default_factory=dict)  # frozenset of two places -> shortest road, metres
+
+
+@dataclass(frozen=True)
 class Case:
     name: str
     reference_source: str
@@ -97,6 +111,7 @@ class Case:
     speed_check: SpeedCheck | None = None
     display_timezone: str = "UTC"  # how times are shown; never used by a rule
     data_label: str = SIMULATED
+    vehicles: Vehicles | None = None
 
 
 def parse_case(read):
@@ -128,7 +143,7 @@ def parse_case(read):
     settings = _case_settings(text_of(CASE_FILE), problems)
     if settings is None:
         raise CaseError(problems)
-    name, reference, travel_file, sources, speed_check, zone, label = settings
+    name, reference, travel_file, sources, speed_check, zone, label, vehicles = settings
 
     travel = {}
     travel_text = None if travel_file is None else text_of(travel_file)
@@ -146,10 +161,17 @@ def parse_case(read):
         bytes_of(speed_check.video)  # recorded and hashed; frames are read later
 
     _check_shared_refs(reference, records, problems)
+    if vehicles:
+        codes, map_file, distance_file = vehicles
+        texts = [(file, text_of(file)) for file in (map_file, distance_file)]
+        places = {} if texts[0][1] is None else _map(*texts[0], problems)
+        distances = {} if texts[1][1] is None else _distances(*texts[1], places, problems)
+        vehicles = Vehicles(codes, places, distances)
+        _check_vehicles(vehicles, records, problems)
     if problems:
         raise CaseError(problems)
     return Case(name, reference, sources, records, travel, files, speed_check, zone,
-                label)
+                label, vehicles)
 
 
 def _data_label(case, bad):
@@ -192,13 +214,15 @@ def _case_settings(text, problems):
         return None
 
     if own:
-        if any(k in case for k in ("sources", "reference_source", "travel_table")):
-            bad("an own experiment holds only a speed clip, no sources or travel table")
+        if any(k in case for k in ("sources", "reference_source", "travel_table", "vehicles")):
+            bad("an own experiment holds only a speed clip, no sources, travel table or vehicles")
         if case.get("speed_check") is None:
             bad("an own experiment needs a speed_check")
     speed_check = _speed_check(case.get("speed_check"), bad)
     video = speed_check.video if speed_check else ""
-    if has_control_characters(name, travel_file or "", video, *(
+    vehicles = _vehicle_settings(case.get("vehicles"), bad)
+    tables = vehicles[1:] if vehicles else ()
+    if has_control_characters(name, travel_file or "", video, *tables, *(
             value for s in sources for value in (s.file, s.module))):
         bad("control characters are not allowed in names")
     # One file, one spelling: otherwise it could be listed twice and counted twice.
@@ -207,6 +231,7 @@ def _case_settings(text, problems):
         names.append(travel_file)
     if speed_check:
         names.append(speed_check.video)
+    names += tables
     for file in names:
         if "\\" in file or ":" in file or any(
                 not part or part.endswith((".", " ")) for part in file.split("/")):
@@ -232,7 +257,22 @@ def _case_settings(text, problems):
         bad("reference_source must be one of the csv sources")
     if problems:
         return None
-    return name, reference, travel_file, sources, speed_check, zone, label
+    return name, reference, travel_file, sources, speed_check, zone, label, vehicles
+
+
+def _vehicle_settings(settings, bad):
+    """(codes, map file, distance file), or None. The codes are declared, never guessed from the logs."""
+    if settings is None:
+        return None
+    try:
+        codes = tuple(str(c) for c in settings["codes"])
+        files = str(settings["map"]), str(settings["distances"])
+    except (KeyError, TypeError) as error:
+        bad(f"vehicles needs codes, map and distances; problem with {error}")
+        return None
+    if not codes or len(set(codes)) != len(codes) or not all(VEHICLE.fullmatch(c) for c in codes):
+        bad("vehicles: codes must be different made-up codes such as VEHICLE-1, never a number plate")
+    return codes, *files
 
 
 def _speed_check(settings, bad):
@@ -364,6 +404,57 @@ def _travel_table(name, text, problems):
         else:
             travel[pair] = int(row["min_seconds"])
     return travel
+
+
+def _map(name, text, problems):
+    places = {}
+    for line, row in _table(name, text, MAP_COLUMNS, problems):
+        try:
+            at = float(row["x"]), float(row["y"])
+        except ValueError:
+            at = (math.nan, math.nan)
+        place = row["place"]
+        if (not place or len(place) > 128 or _place(place) is None or COORDINATES.search(place)
+                or has_control_characters(place)):
+            problems.append(Problem(name, line, "needs the made-up name of a place, not coordinates"))
+        elif place in places:
+            problems.append(Problem(name, line, "this place is listed twice"))
+        elif not all(0 <= v <= 100 for v in at):
+            problems.append(Problem(name, line, "x and y must be numbers from 0 to 100 on the made-up map"))
+        else:
+            places[place] = at
+    return places
+
+
+def _distances(name, text, places, problems):
+    distances = {}
+    for line, row in _table(name, text, DISTANCE_COLUMNS, problems):
+        pair = frozenset((row["from"], row["to"]))
+        if len(pair) != 2 or not pair <= places.keys():
+            problems.append(Problem(name, line, "needs two different places that are on the map"))
+        elif pair in distances:
+            problems.append(Problem(name, line, "this pair of places is listed twice"))
+        elif not re.fullmatch(r"[1-9][0-9]{0,8}", row["metres"]):
+            problems.append(Problem(name, line, "metres must be a whole number, 1 or more"))
+        else:
+            distances[pair] = int(row["metres"])
+    return distances
+
+
+def _check_vehicles(vehicles, records, problems):
+    """Every vehicle record names a declared code and a place on the made-up map, or an unknown place."""
+    for r in records:
+        if r.subject not in vehicles.codes:
+            if r.subject.casefold().startswith("vehicle"):
+                problems.append(Problem(r.source_file, r.source_line,
+                                        f"{r.subject} is not one of the vehicle codes in {CASE_FILE}"))
+            continue
+        if COORDINATES.search(f"{r.location or ''} | {r.description}"):
+            problems.append(Problem(r.source_file, r.source_line,
+                                    "a vehicle record names a made-up place, never coordinates"))
+        elif r.location is not None and r.location not in vehicles.places:
+            problems.append(Problem(r.source_file, r.source_line,
+                                    f"{r.location} is not on the map of made-up places"))
 
 
 def _check_shared_refs(reference, records, problems):

@@ -43,6 +43,25 @@ TRAVEL = {
 }
 
 
+# Vehicles, in the demo only: made-up places on a made-up map, and made-up roads.
+GPS, TOLL, ROAD_CAMERA = "vehicle_gps.csv", "toll_log.csv", "road_cameras.csv"
+VEHICLE_SOURCES = [
+    {"file": GPS, "kind": "csv", "timezone": "Asia/Kolkata", "module": "gps_log"},
+    {"file": TOLL, "kind": "csv", "timezone": "Asia/Kolkata", "module": "toll_log"},
+    {"file": ROAD_CAMERA, "kind": "csv", "timezone": "Asia/Kolkata", "module": "camera_log"},
+]
+VEHICLE_CODES = ("VEHICLE-1", "VEHICLE-2")
+HARBOUR, NORTH_TOLL, QUARRY, MILL, LAKE = (
+    "Harbour Junction", "North Toll Plaza", "Quarry Fuel Station", "Old Mill Car Park", "Lake Lay-by")
+PLACES = {HARBOUR: (10, 72), NORTH_TOLL: (34, 26), QUARRY: (55, 60), MILL: (78, 22), LAKE: (88, 80)}
+ROADS = {  # shortest road in metres, shortest driving time in seconds
+    (HARBOUR, NORTH_TOLL): (9_000, 480), (HARBOUR, QUARRY): (12_000, 640),
+    (HARBOUR, MILL): (19_500, 1040), (HARBOUR, LAKE): (20_000, 1060),
+    (NORTH_TOLL, QUARRY): (7_500, 400), (NORTH_TOLL, MILL): (11_000, 590),
+    (NORTH_TOLL, LAKE): (16_000, 850), (QUARRY, MILL): (8_500, 450),
+    (QUARRY, LAKE): (9_500, 510), (MILL, LAKE): (13_000, 690)}
+
+
 def travel_seconds(a, b):
     return TRAVEL.get((a, b)) or TRAVEL[(b, a)]
 
@@ -157,6 +176,32 @@ def _plant_shared_events(case):
             case.log(file, t, f"V{number}", "Main Gate", description, ref)
 
 
+def _plant_vehicles(case, seed):
+    """Made-up vehicle records, with a random source of their own so that no other record changes."""
+    case.rng = random.Random(f"{seed} vehicles")
+    for file, offset in ((GPS, case.rng.randint(40, 90)), (TOLL, -case.rng.randint(100, 170)),
+                         (ROAD_CAMERA, case.rng.randint(200, 280))):
+        case.offsets[file], case.rows[file] = offset, []
+        for i in range(3):  # each clock is seen beside the reference clock three times
+            ref, t = f"CLOCK-{file[:3].upper()}-{i + 1}", DAY.replace(hour=7, minute=10 * i + 5)
+            case.log(GATE, t, "Test unit", "Main Gate", "Clock test at the gate", ref)
+            case.log(file, t, "Test unit", "Main Gate", "Clock test at the gate", ref)
+    first, second = VEHICLE_CODES
+    for file, hour, minute, code, place, text in (
+            (GPS, 10, 0, first, HARBOUR, "GPS log entry"),
+            (TOLL, 10, 12, first, NORTH_TOLL, "Toll crossing"),
+            (GPS, 10, 13, first, NORTH_TOLL, "GPS log entry"),
+            (GPS, 10, 48, first, QUARRY, "GPS log entry"),
+            (ROAD_CAMERA, 11, 5, first, MILL, "Camera sighting"),
+            (TOLL, 10, 20, second, NORTH_TOLL, "Toll crossing"),
+            (ROAD_CAMERA, 10, 28, second, QUARRY, "Camera sighting"),
+            (ROAD_CAMERA, 11, 40, second, "unknown", "Camera sighting, the place was not recorded")):
+        case.log(file, DAY.replace(hour=hour, minute=minute), code, place, text)
+    case.statement("throughout", first, MILL, "It was parked in the car park",
+                   DAY.replace(hour=10, minute=40), DAY.replace(hour=10, minute=55))
+    case.statement("within", first, LAKE, "I saw it at the lay-by, I do not know when")
+
+
 VIDEO = "camera.avi"
 WIDTH, HEIGHT, FPS = 160, 48, 25
 MARKS = (20, 140)  # pixel columns of the two road marks
@@ -245,7 +290,7 @@ def _new_case(out_dir, seed, jitter):
     return case
 
 
-def _write_sources(out_dir, case):
+def _write_sources(out_dir, case, travel=TRAVEL):
     """Write the logs, statements and travel table. Return each item's line number."""
     lines = {}
     for file, rows in case.rows.items():
@@ -262,7 +307,7 @@ def _write_sources(out_dir, case):
     _write(out_dir / STATEMENTS, "\n".join(header + case.statements) + "\n")
 
     _write(out_dir / "travel_times.csv", _csv_text(
-        ["from", "to", "min_seconds"], [[a, b, s] for (a, b), s in TRAVEL.items()]))
+        ["from", "to", "min_seconds"], [[a, b, s] for (a, b), s in travel.items()]))
     return lines
 
 
@@ -270,13 +315,24 @@ def _events(events, lines):
     return [{"file": file, "line": lines[(file, id(item))]} for file, item in events]
 
 
-def generate_case(out_dir, seed, jitter=JITTER):
+def generate_case(out_dir, seed, jitter=JITTER, vehicles=False):
+    """vehicles: also write made-up vehicle records, a map and road distances."""
     out_dir = Path(out_dir)
     case = _new_case(out_dir, seed, jitter)
     scenarios = _plant(case)
-    lines = _write_sources(out_dir, case)
+    rng, travel, extra = case.rng, TRAVEL, {}
+    if vehicles:
+        _plant_vehicles(case, seed)
+        travel = TRAVEL | {pair: seconds for pair, (_, seconds) in ROADS.items()}
+        extra = {"vehicles": {"codes": VEHICLE_CODES, "map": "vehicle_map.csv",
+                              "distances": "road_distances.csv"}}
+        _write(out_dir / "vehicle_map.csv", _csv_text(
+            ["place", "x", "y"], [[place, x, y] for place, (x, y) in PLACES.items()]))
+        _write(out_dir / "road_distances.csv", _csv_text(
+            ["from", "to", "metres"], [[a, b, metres] for (a, b), (metres, _) in ROADS.items()]))
+    lines = _write_sources(out_dir, case, travel)
 
-    video, speed_settings, speed_truth = _vehicle_video(case.rng)
+    video, speed_settings, speed_truth = _vehicle_video(rng)
     (out_dir / VIDEO).write_bytes(video)
 
     _write(out_dir / "case.json", json.dumps({
@@ -285,8 +341,8 @@ def generate_case(out_dir, seed, jitter=JITTER):
         "timezone": "Asia/Kolkata",  # how times are shown
         "reference_source": GATE,
         "travel_table": "travel_times.csv",
-        "sources": SOURCES,
-        "speed_check": speed_settings,
+        "sources": SOURCES + (VEHICLE_SOURCES if vehicles else []),
+        "speed_check": speed_settings, **extra,
     }, indent=2) + "\n")
 
     _write(out_dir / "answer_key.json", json.dumps({

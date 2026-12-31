@@ -88,7 +88,7 @@ def metrics(screen):
 def test_the_screen_shows_it_and_withholds_it_when_a_file_changes(home):  # noqa: F811
     press(home, "load_demo")
     found = metrics(home)
-    assert found["Events"] == "34" and found[CHECKS] == "Passed" and int(found["HARD"]) > 0
+    assert found["Events"] == "62" and found[CHECKS] == "Passed" and int(found["HARD"]) > 0
     folder = home.session_state["case"][1]
     with open(f"{folder}/cctv_log.csv", "ab") as file:
         file.write(b"\n")

@@ -19,26 +19,26 @@ from pathlib import Path
 
 import mysql.connector
 
-from caselens import exhibits, filechecks, lab, scene
+from caselens import exhibits, filechecks, lab, scene, vehicles
 from caselens.config import ConfigError, load_settings
 from caselens.custody import CustodyLog
 from caselens.db import connect
 from caselens.evidence import read_unloaded
-from caselens.importer import ANCHOR_DIR, EXHIBIT_PREFIX, FILE_PREFIX, LAB_PREFIX, SCENE_PREFIX
+from caselens.importer import ANCHOR_DIR, EXHIBIT_PREFIX, FILE_PREFIX, LAB_PREFIX, SCENE_PREFIX, VEHICLE_PREFIX
 from caselens.parse import safe
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = "backup.json"  # every file with its SHA-256, written last
 UNFINISHED = "-UNFINISHED"
 PREFIXES = {EXHIBIT_PREFIX: "exhibits", SCENE_PREFIX: "scenes", LAB_PREFIX: "lab",
-            FILE_PREFIX: "files"}
+            FILE_PREFIX: "files", VEHICLE_PREFIX: "vehicles"}
 HOLDS = ("It holds data/exhibits, data/scenes, data/lab and data/files only. It does not hold the database,"
          " data/anchors or the folders that cases were imported from. A case needs those too.")
 
 
 def _folders():
     return {"exhibits": exhibits.EXHIBITS, "scenes": scene.SCENES, "lab": lab.LABS,
-            "files": filechecks.FILES}
+            "files": filechecks.FILES, "vehicles": vehicles.VEHICLES}
 
 
 @dataclass

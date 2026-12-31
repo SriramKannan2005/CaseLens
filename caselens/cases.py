@@ -41,7 +41,7 @@ def load_demo(conn, log_conn, actor):
     """
     case_id = f"demo-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
     folder = DEMOS / case_id
-    generate_case(folder, DEMO_SEED)
+    generate_case(folder, DEMO_SEED, vehicles=True)
     log = CustodyLog(log_conn, case_id, importer.ANCHOR_DIR)
     result = importer.import_case(conn, log, folder, actor)
     try:
