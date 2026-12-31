@@ -5,6 +5,70 @@ that works on **simulated data**, plus speed clips the project owner records, wh
 labelled **OWN EXPERIMENT DATA**. Any other data is refused. It never states guilt or innocence, and it
 claims no legal or standards compliance.
 
+## What is built, and how far it was tested
+
+State on 31 December 2026.
+
+### Built
+
+| Part | What it does |
+|---|---|
+| [Custody log](#custody-log-what-it-catches) | Hashes every file and entry in an append-only, hash-chained log. Tamper-evident, not tamper-proof |
+| [Timeline](#clock-correction-the-assumptions) and [contradictions](#contradictions) | Corrects clocks with ranges, then says which pairs of records do not fit together, and suggests what to look for next |
+| [Speed check](#speed-check) | Compares a claimed average speed with two marks in a video |
+| [Scene record](#scene-record) | A checklist for a made-up scene, with staged photos |
+| [Exhibits](#exhibits) and [custody checks](#custody-checks) | Who had each exhibit and when, with flags that ask for an explanation |
+| [Lab workflow](#lab-workflow) | Request, seal check, notes, results, review and release; forms for DNA, fingerprint and digital examinations; a comparison register for fingerprints and faces |
+| [File checks](#file-checks-videos) | Facts, bookmarks and extracted frames of a video; scores for an image; indicators for a document |
+| [Report](#report) | A PDF whose hash is logged. Findings are left out if a check fails |
+| [Knowledge base](#knowledge-base) | Search, answers with checked quotes, and checklists from approved PDFs, with a language model on this computer |
+
+There is no login. Names and roles are typed, and nobody's identity is verified.
+
+### Experimental, limited or hidden
+
+- **Hidden: scores for video frames.** The code is there but switched off. No screen shows them and none
+  can be recorded, because the model was never measured on video.
+- **Limited: image scores.** They are shown on the screen only, never as a pass or a fail, never as a flag
+  and not in the report. The error rates beside them hold only for photographs. Plain drawn pictures that
+  nobody had changed scored up to 1.00, so a high score on such a picture means nothing.
+- **Limited: document indicators.** They are shown on the screen only, each beside an ordinary cause where
+  one is known. An indicator does not show that a document was changed, and no indicator does not show that
+  it was not.
+
+### What came from ForensiX
+
+The image and document pipelines in [forensix/](forensix/README.md) are code of the **ForensiX AI** project,
+copied with the agreement of its team. That file names the source, the commit, the team, every change and
+the known gaps. The image model, its settings and its measured error rates are ForensiX's work too. The
+model file is not in Git.
+
+CaseLens runs that code as a separate process, without network access, and works without it. ForensiX's
+verdict and overall score are not used. The code that starts it, the screens and the explanations are
+CaseLens's own, and so are the video facts, which do not use ForensiX.
+
+### Evaluated, and not evaluated
+
+**Evaluated, on simulated data only** ([EVALUATION.md](EVALUATION.md), runs of 24 and 27 December 2026):
+contradiction labels, speed verdicts and tamper detection. The data was made around the same rules, so this
+shows that the code follows its rules. It is not accuracy on real evidence. The evaluation was not run again
+after the later parts were added.
+
+**Not evaluated:**
+- Anything on real evidence. CaseLens refuses it.
+- The speed check on the project's own clips: no result is recorded yet.
+- The knowledge base's search and answers: neither the 10 tuning questions nor the 20 held-out questions
+  have been run.
+- Image scores in CaseLens. The error rates shown are ForensiX's own, from 400 unchanged and 400 changed
+  public photographs of the set that its model was trained on, so real rates may be higher.
+- Document indicators: how often they are wrong is not known.
+- Video facts: tested on generated videos only, not on clips from a real camera. The limits for a gap and a
+  time jump are fixed choices, not measured ones.
+- Whether the custody flags, forms and screens help the people who would use them. No user study is recorded
+  here.
+
+The automated tests show that the code does what it was written to do. They are not an evaluation.
+
 ## Setup (Windows, PowerShell)
 
 Needs Python 3.11 or newer and MySQL 8.
@@ -68,7 +132,7 @@ Add `DEMO_DB_NAME=caselens_demo` to `.env`, then start the demo with:
 .\.venv\Scripts\python -m caselens.demo
 ```
 
-- The side panel says **DEMO DATABASE**. Saved hashes, exhibits, scenes and reports go into
+- The page says **DEMO DATABASE**. Saved hashes, exhibits, scenes and reports go into
   `data/demo_database`, so nothing is shared with your own cases.
 - Its knowledge base is also separate and starts empty. It does not read `docs/sources`.
 - If the demo database is not ready, it says how to make it and starts nothing. It never falls back
@@ -91,6 +155,7 @@ A new install does not need this: `schema.sql` already has the columns.
 .\.venv\Scripts\python -m pytest
 ```
 
+The tests that need ForensiX are skipped if it is not set up, see [forensix/README.md](forensix/README.md).
 Database tests use `caselens_test` and a new `case_id` each time. Each test file removes the custody
 rows it made when it is done. Its `event` rows stay, because no CaseLens user may delete them.
 
@@ -556,7 +621,7 @@ examination, review and release of results.
 
 ### File checks: videos
 
-**File checks** holds files that are added for analysis. For now these are videos: MP4, MOV or AVI, up to
+**File checks** holds files that are added for analysis. A video can be MP4, MOV or AVI, up to
 100 MB, 4096 x 2304 and 9000 frames. The exact bytes are kept under `data/files`, their hash goes in the
 custody log, and they are checked again every time the case is shown.
 
@@ -864,8 +929,9 @@ and what they do and do not show.
 
 Paused: similar simulated past cases.
 
-Planned, not built: image checks through ForensiX, and their
-results in the report.
+Planned, not built: help with lab procedures from approved documents, an AI draft of a lab narrative that the
+examiner edits, forms for post-mortem, toxicology and ballistics, measuring the picture checks on own video
+clips, and a vehicle's route from simulated records.
 
 LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic
 tracking, CARLA, optional modules.
