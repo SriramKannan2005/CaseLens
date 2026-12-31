@@ -564,8 +564,8 @@ def _form(review, version):
 def _reruns(review, version):
     """One line for each earlier version that this one stands in for, without its results."""
     return "".join(_p(f"Version {number} (entry {v.sequence}) was replaced and never released."
-                      f" {'; '.join(controls)}. Its results are not shown.")
-                   for number, v, controls in review.lab.replaced(version))
+                      f" {'; '.join(wrong)}. Its results are not shown.")
+                   for number, v, wrong in review.lab.replaced(version))
 
 
 def _compared(review, version):

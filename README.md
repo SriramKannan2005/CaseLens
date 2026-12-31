@@ -550,8 +550,8 @@ examination, review and release of results.
   stood then. A later note waits for the next release.
 - **Examination forms** of released versions are shown in full, with the source of each field, the flags
   and what was said about them before the release. An explanation entered later is only counted. If a
-  released version replaced one with a control that failed or was not recorded, one line names that
-  version and the control, without its results. A released result with no form says "No examination form
+  released version replaced one with a control that failed or was not recorded, or with a hash mismatch, one
+  line names that version and what was wrong, without its results. A released result with no form says "No examination form
   was used", here and on the screen.
 
 ### File checks: videos

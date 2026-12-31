@@ -783,3 +783,11 @@ Written before the code. The owner approved the module without a separate review
 - No ForensiX result is in the report. Images and documents are only counted, with the words "not in this
   report".
 - The summary now also says that the added files were checked again. They always were, but it was not said.
+
+### A replaced hash mismatch is named in the report
+- The rerun line now also names an earlier version that had a hash mismatch and was never released. This
+  replaces the choice of the overnight run to name it on the screen only.
+- It names the mismatch, not the hashes that were typed and not the results. It does not say that the
+  mismatch was why the version was replaced, because the record cannot show that.
+- A version with a mismatch that was itself released is shown in full with the reviewer's reason, so it
+  gets no such line.

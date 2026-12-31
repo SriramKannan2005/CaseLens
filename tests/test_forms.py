@@ -452,6 +452,35 @@ def test_a_released_rerun_names_the_earlier_version_and_its_control(typed, path,
     assert f"Positive control: {control}" in html.unescape(labview.results_html(review))
 
 
+@pytest.mark.parametrize("values, words", [
+    ({"hashes": "mismatch"}, "Source and image hash: mismatch"),
+    ({"hashes": "match", "source_hash": "5ec1", "image_hash": "5ec2"},
+     "Source and image hash: match, but the two hashes typed are not the same")])
+def test_a_released_correction_names_the_earlier_hash_mismatch(typed, path, build, values, words):  # noqa: F811
+    typed(digital(**values), text="Secret first text")
+    first = path.now().sequence
+    typed(digital(hashes="match"), corrects=first, why="Secret why")
+    approved(path)
+    assert "replaced" not in reported(build)
+    path.release()
+    text = reported(build)
+    assert text.count(f"Version 1 (entry {first}) was replaced and never released. {words}."
+                      " Its results are not shown.") == 1
+    assert not any(kept in whole(build()[0]) for kept in ("Secret", "5ec1", "5ec2"))
+
+
+def test_a_released_mismatch_is_shown_itself_and_not_as_replaced(typed, path, build):  # noqa: F811
+    typed(digital(hashes="mismatch"))
+    path.accept()
+    path.review(reason="Read twice")
+    path.release()
+    typed(digital(hashes="match"), corrects=path.now().sequence, why="x")
+    path.review(hour=14)
+    path.release(hour=15)
+    text = reported(build)
+    assert "was replaced and never released" not in text and "Read twice" in text
+
+
 def test_a_newer_rerun_that_is_not_released_is_not_in_the_report(typed, path, build):  # noqa: F811
     typed(dna())
     approved(path)

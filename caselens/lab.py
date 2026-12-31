@@ -172,10 +172,10 @@ class State:
         return then, sum(e.sequence > last for e in about)
 
     def replaced(self, version):
-        """(number, version, its controls) for the versions this one stands in for.
+        """(number, version, what was wrong) for the versions this one stands in for.
 
-        Those are the ones before it, back to the last released one, that had a control that failed
-        or was not recorded. They were never released, or the control rule would have stopped them.
+        Those are the ones before it, back to the last released one, that had a control that failed or
+        was not recorded, or a hash mismatch. They were never released.
         """
         found = []
         for number, v in enumerate(self.versions(version), 1):
@@ -183,7 +183,7 @@ class State:
                 break
             if self.releases_of(v):
                 found = []
-            elif v.data.get("form") and (held := forms.blocking(v.data["form"])):
+            elif held := forms.held_back(v.data.get("form")):
                 found.append((number, v, held))
         return found
 
