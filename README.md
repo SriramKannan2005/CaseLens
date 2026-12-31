@@ -928,6 +928,19 @@ database (`--tamper-seeds 0` skips those). The report is printed and saved to
 `data/evaluation.txt`. See [EVALUATION.md](EVALUATION.md) for one run's results
 and what they do and do not show.
 
+### Measuring the picture checks on video
+
+```powershell
+.\.venv\Scripts\python -m caselens.measure_video plan CLIPS data\measure --my-own-clips
+.\.venv\Scripts\python -m caselens.measure_video thresholds data\measure
+.\.venv\Scripts\python -m caselens.measure_video test data\measure
+```
+
+CLIPS is a folder with your ten clips. Six set the threshold and four test it, chosen before any clip is scored.
+Every step can be done once only. It needs the ForensiX environment. **It has been run on generated videos only,
+to see that it works, and nothing has been measured yet.** The copies are not compressed, which is easier than
+real edited footage.
+
 ## Proposed only, not built
 
 Paused: similar simulated past cases.

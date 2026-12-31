@@ -835,3 +835,16 @@ The owner was not available, so unclear choices took the stricter reading. Each 
   as "Time with no recorded holder". A fix would take the handover first when the times are equal. That removes a
   flag, so the owner decides.
 - The writer of made-up QuickTime files moved from the tests into `caselens/videowriter.py`, unchanged.
+
+### Measuring the picture checks on video
+- caselens/measure_video.py follows "Video checks: how they are tested" above. Each step writes one file and
+  refuses to write it again: the plan (which 6 and which 4), the threshold, then one look at the 4.
+- The 6 and 4 are chosen from the clips' hashes with a fixed seed, before any clip is scored.
+- The threshold is the highest score of the 6 untouched controls. Only a higher score counts as a detection.
+- Planted faults: a patch from the same frame, a patch from another clip, repeated frames, missing frames.
+- **The encoder is the project's own uncompressed QuickTime writer, for controls and faults alike.** CLAUDE.md
+  allows OpenCV only for reading video, so compressed copies were not made (stricter reading). An edited clip is
+  usually compressed again, so this is an easier test than real footage. Whether OpenCV may write compressed
+  copies for this measurement alone is the owner's decision.
+- It was run on ten generated videos only, to see that it works. No accuracy is reported from them, and the
+  script refuses to print one. The frame scores stay switched off on every screen.
