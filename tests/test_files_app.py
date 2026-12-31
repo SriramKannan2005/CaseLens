@@ -29,6 +29,12 @@ def add(screen, origin, name="clip.mov", data=CLIP):
     return press(screen, "file_add")
 
 
+def assert_no_scores(screen):
+    text = drawn(screen) + " ".join(e.label for e in screen.expander)
+    assert not any(w in text for w in ("Frame scores", videoscores.LABEL, "Strict setting", "0.71"))
+    assert "forensix_run" not in {b.key for b in screen.button}
+
+
 def test_a_video_is_added_read_bookmarked_and_a_frame_taken_out(home, monkeypatch):  # noqa: F811
     monkeypatch.setattr(forensix, "missing", lambda: "")
     monkeypatch.setattr(forensix, "run", lambda task, files: [FOUND] * len(files))
@@ -56,12 +62,25 @@ def test_a_video_is_added_read_bookmarked_and_a_frame_taken_out(home, monkeypatc
     assert not any("<b>here" in h.proto.body for h in home.get("html"))
     press(home, "frame_extract")
     assert "Extracted frames" in drawn(home) and not home.error
-    text = drawn(home)
-    assert videoscores.LABEL in " ".join(e.label for e in home.expander) and "Strict setting" not in text
+    assert_no_scores(home)
+    assert "File checks :small[1 file]" in {b.label for b in home.button}
+
+
+def test_frame_scores_recorded_earlier_are_not_shown_until_switched_on(home, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(forensix, "missing", lambda: "")
+    monkeypatch.setattr(forensix, "run", lambda task, files: [FOUND] * len(files))
+    monkeypatch.setattr(filechecks, "FRAME_SCORES_ON", True)
+    new_case(home, f"test-{uuid.uuid4().hex}")
+    home.text_input(key="file_by").set_value("Asha").run()
+    add(home, "SIMULATED DATA")
+    press(home, "video_facts")
     press(home, "forensix_run")
     text = drawn(home)
     assert "Frame scores recorded" in text and "Strict setting" in text and videoscores.MEANING in text
-    assert "File checks :small[1 file]" in {b.label for b in home.button}
+    monkeypatch.setattr(filechecks, "FRAME_SCORES_ON", False)
+    home.run()
+    assert "Frames that could be decoded: 6" in drawn(home) and not home.error
+    assert_no_scores(home)
 
 
 def test_an_own_clip_changes_the_label_and_offers_no_simulated_choice(home):  # noqa: F811

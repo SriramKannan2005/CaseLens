@@ -1,8 +1,9 @@
 """Scores for some frames of a video from the ForensiX image model. Experimental.
 
 The model and its error rates are for photographs. Nobody measured them on video, whose compression
-changes the fine detail that the model looks at. So these scores stay on the screen, frame by frame:
-no total, no flag, no summary and nothing in the report.
+changes the fine detail that the model looks at. So they are switched off (FRAME_SCORES_ON in
+filechecks.py) until they are measured on the owner's clips. If they are switched on, they stay on the
+screen, frame by frame: no total, no flag, no summary and nothing in the report.
 """
 
 from caselens import forensix, video

@@ -573,10 +573,10 @@ custody log, and they are checked again every time the case is shown.
   flag, a score or a finding, and none of it is in the report. It was tested on generated videos only.
 - A location inside a file is not read or shown, but it stays inside the kept original.
 
-**Frame scores (experimental, not measured on video).** With ForensiX set up, up to 12 frames, spread
-evenly over the video, can be scored with its image model. The model was made for photographs, and nobody
-has measured how often it is wrong on video frames. So the scores are listed frame by frame only, with no
-total, and are kept out of flags, summaries and the report.
+**Frame scores are switched off.** The code that scores up to 12 frames with the ForensiX image model is
+kept, but no screen shows it and no score can be recorded. The model was made for photographs, and nobody
+has measured how often it is wrong on video frames. It stays off until that is measured on the project's
+own clips. A score recorded before stays in the custody log and is not shown.
 
 ### File checks: images
 

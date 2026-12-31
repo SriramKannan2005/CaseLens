@@ -25,6 +25,19 @@ def scored(monkeypatch):
     return asked
 
 
+@pytest.fixture
+def switched_on(monkeypatch):
+    monkeypatch.setattr(filechecks, "FRAME_SCORES_ON", True)
+
+
+def test_the_scores_are_off_and_none_can_be_recorded(case, scored):  # noqa: F811
+    number = case.add(CLIP)
+    result = videoscores.check(CLIP, case.facts(number).latest(FACTS).data["result"])
+    assert filechecks.FRAME_SCORES_ON is False
+    with pytest.raises(ValueError, match="switched off"):
+        case.files.record_check(case.review(), number, FRAME_SCORES, result, "Asha")
+
+
 def test_frames_are_spread_over_the_whole_video():
     assert videoscores.sample(30) == [0, 3, 5, 8, 11, 13, 16, 18, 21, 24, 26, 29]
     assert videoscores.sample(5) == [0, 1, 2, 3, 4] and videoscores.sample(1) == [0]
@@ -60,7 +73,7 @@ def test_a_frame_that_could_not_be_scored_is_named(case, monkeypatch):  # noqa: 
     assert "no score" in filesview.frame_scores_html(entry)
 
 
-def test_the_scores_change_no_flag_no_summary_and_no_report(case, scored):  # noqa: F811
+def test_the_scores_change_no_flag_no_summary_and_no_report(case, scored, switched_on):  # noqa: F811
     def seen(review):
         steps = [(s.name, s.state, s.words) for s in caseview.steps(review) if s.name != caseview.CUSTODY]
         page = report.render(review, [], [], False, "test", datetime(2027, 1, 4, tzinfo=timezone.utc))
@@ -78,7 +91,7 @@ def test_the_scores_change_no_flag_no_summary_and_no_report(case, scored):  # no
     assert "0.91" not in page and "xperimental" not in page and "score" not in page.lower()
 
 
-def test_scores_need_the_facts_first(case, scored):  # noqa: F811
+def test_scores_need_the_facts_first(case, scored, switched_on):  # noqa: F811
     number = case.add(CLIP)
     with pytest.raises(ValueError, match="facts"):
         case.files.record_check(case.review(), number, FRAME_SCORES, {"frames": []}, "Asha")

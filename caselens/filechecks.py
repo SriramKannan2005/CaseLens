@@ -36,6 +36,7 @@ FOLDERS = {KEPT: "kept", ADD: "added", ADD_OWN: "added", CHECK: "checks", BOOKMA
 VIDEO, IMAGE, DOCUMENT = "video", "image", "document"
 FACTS, SCORES, INDICATORS = "video facts", "image scores", "document indicators"
 FRAME_SCORES = "video frame scores, experimental"
+FRAME_SCORES_ON = False  # neither shown nor recorded until they are measured on the owner's clips
 # own: whether it may be the owner's own clip. exhibit: whether it must belong to one
 Kind = namedtuple("Kind", "endings limit own exhibit", defaults=(False,))
 KINDS = {VIDEO: Kind(("mp4", "m4v", "mov", "avi"), 100_000_000, True),
@@ -241,6 +242,8 @@ class Files(CaseRecord):
             file = self._file(review, number)
             if CHECKS.get(check) != file.kind:
                 raise ValueError(f"this check is not for a {file.kind} file")
+            if check == FRAME_SCORES and not FRAME_SCORES_ON:
+                raise ValueError("scores for video frames are switched off until they are measured on video")
             if check == FRAME_SCORES and file.latest(FACTS) is None:
                 raise ValueError("read the facts of this video first")
             return self._put(CHECK, actor, {"file": number, "sha256": file.sha256, "check": check,

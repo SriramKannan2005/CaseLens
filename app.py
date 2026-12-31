@@ -1829,6 +1829,8 @@ def show_video(files, review, file, name):
     st.html(filesview.facts_html(latest))
     show_frame(files, review, file, name)
     show_marks(files, review, file, name)
+    if not filechecks.FRAME_SCORES_ON:
+        return
     with st.expander(f"Frame scores. {videoscores.LABEL}"):
         st.caption(videoscores.MEANING)
         scores = forensix_check(files, review, file, name, filechecks.FRAME_SCORES, "Score some frames",

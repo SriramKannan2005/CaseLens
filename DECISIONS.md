@@ -759,3 +759,14 @@ Written before the code. The owner approved the module without a separate review
   flag, step summary or report reads them, and a test compares all three before and after.
 - Measuring them on untouched clips and clips with planted faults is still to do, under "Video checks:
   how they are tested". Until then nothing may be concluded from a score.
+
+## After the overnight run (31 December 2026, owner's decisions)
+
+### Video frame scores are switched off
+- The code stays, with one switch in the code (`FRAME_SCORES_ON` in `caselens/filechecks.py`). There is no
+  setting for it on a screen or in .env, so it cannot be switched on by accident.
+- While it is off, no screen shows the check or a score recorded before, and a new one is refused. An
+  entry made before stays in the custody log, because nothing there is ever removed.
+- It stays off until the scores are measured on the owner's clips.
+- The owner also decided: both strict readings of the comparison rules stay, a questioned print keeps its
+  own exhibit, and no licence is added to `forensix/`, because that is for the ForensiX team.
