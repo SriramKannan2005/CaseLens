@@ -30,7 +30,7 @@ from caselens.evidence import INGEST, read_evidence
 from caselens.exhibits import MISTAKE
 from caselens.importer import ANCHOR_DIR
 from caselens.labwords import (covers, described, flags_beside, labels, list_source, outcome, statement, steps_of,
-                               target_name, when)
+                               taken_back, target_name, when)
 from caselens.localtime import UTC, local, span
 from caselens.parse import OWN_EXPERIMENT, safe
 from caselens.printing import make_pdf
@@ -73,7 +73,7 @@ STYLE = """
 @page { size: A4; margin: 12mm 13mm 16mm;
   @bottom-right { content: "Page " counter(page) " of " counter(pages);
     font: 8pt Arial, sans-serif; } }
-body { color: #000; background: #fff; font: 10pt/1.4 Arial, sans-serif; margin: 0; }
+body { color: #000; background: #fff; font: 10pt/1.4 Arial, sans-serif; margin: 0; overflow-wrap: anywhere; }
 table { border-collapse: collapse; width: 100%; table-layout: fixed; }
 table.data { margin: .5em 0 1em; font-size: 8pt; line-height: 1.35; }
 table.data th, table.data td { border: 1px solid #000; padding: .3em .45em;
@@ -658,6 +658,7 @@ def _lab_exhibit(review, exhibit):
     if not out:
         return "".join(parts) + f"<p><strong>{NOT_RELEASED}</strong></p>"
     parts += [_lab_result(review, r, flags_beside(exhibit)) for r in out]
+    parts += [_p(taken_back(*found)) for found in state.taken_back(exhibit.id)]
     if left := len(results) - len(out):
         parts.append(_p(f"{left} more {'result' if left == 1 else 'results'} on this exhibit"
                         f" {'is' if left == 1 else 'are'} not released, so not shown."))

@@ -802,3 +802,17 @@ Written before the code. The owner approved the module without a separate review
   place that is always there. An empty one is not drawn. No checking logic changed.
 - It was made to happen on purpose, by slowing the messages to the browser, before the fix. With the same
   delays after the fix, the page followed the step bar every time. A test keeps the place fixed.
+
+## Long run, 31 December 2026 (branch build2)
+
+The owner was not available, so unclear choices took the stricter reading. Each is listed here.
+
+### Fault hunt
+- FAULTS.md lists eight faults, each with a test that failed first.
+- **A failed run that was taken back** is named on the screen and in the report, without its results. Refusing to take
+  it back was the other choice, but a result typed on the wrong exhibit can only be put right that way.
+- **DNA rules after the mark is taken back:** they stay if the exhibit was marked at any time since its first result was typed. If the mark
+  was wrong, the examiner's statement "this is not a DNA result" still opens the release.
+- **A review that sent a result back** counts if it is the latest by its typed time or by its entry. Only a second person can
+  take it back. Anyone can take back an approval, because that only closes a release.
+- **Names** are compared after Unicode normalisation (NFKC), without capitals and characters that show nothing.

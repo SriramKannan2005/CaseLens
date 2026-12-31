@@ -57,6 +57,7 @@ DNA = "dna"
 NOT_DNA = "This is not a DNA result"
 NOT_SAID = ("the exhibit is marked for DNA examination and this version has another form, without the"
             " examiner's statement \"this is not a DNA result\"")
+MARK_GONE = "the mark was taken back after a result was typed, so its rules still apply"
 CANNOT_CHECK = "CaseLens cannot check whether this statement is true."
 MAX_RESULT = 4000
 NOT_VERIFIED = "Roles are labels. Identity is not verified."
@@ -187,6 +188,21 @@ class State:
                 found.append((number, v, held))
         return found
 
+    def taken_back(self, exhibit_id):
+        """(result, version, entry, what was wrong, the entry that took it back) for results on this
+        exhibit that were taken back as a mistake after such a run. Taking one back does not hide it."""
+        found = []
+        for first in (e for e in self.entries if e.kind == RESULT and not e.corrects):
+            chain = [first]
+            while newer := self.corrected_by(chain[-1]):
+                chain.append(newer)
+            if chain[-1].data is not None or first.data["exhibit"] != exhibit_id:
+                continue
+            found += [(self.number(first), number, v, held, chain[-1])
+                      for number, v in enumerate(chain[:-1], 1)
+                      if (held := forms.held_back(v.data.get("form")))]
+        return found
+
     def releases_of(self, version):
         return [r for r in self.current(RELEASE) if r.data["result"] == version.sequence]
 
@@ -205,13 +221,18 @@ class State:
         return [r for r in self.reviews(version) if not gone or r.sequence > gone.sequence]
 
     def sent_back(self, version):
+        """Whether its latest review sent it back, by the times typed or by when it was entered.
+
+        Both count, or a wrong time could hide it behind an older approval.
+        """
         made = self._counting(version)
-        return bool(made) and made[-1].data["choice"] == REJECTED
+        return bool(made) and REJECTED in (made[-1].data["choice"],
+                                           max(made, key=lambda r: r.sequence).data["choice"])
 
     def approval(self, version):
         """The approval that counts for exactly this version, or None."""
         made = self._counting(version)
-        return made[-1] if made and made[-1].data["choice"] == APPROVED else None
+        return made[-1] if made and not self.sent_back(version) else None
 
     def release_of(self, version):
         """The release of this version that was not withdrawn, or None."""
@@ -372,9 +393,12 @@ def form_flags(version):
 
 def needs_reason(version):
     """Why an approval needs a written reason, or "": hashes or outcomes that do not agree."""
-    if (form := version.data.get("form")) and forms.mismatches(form):
-        return "The hashes on this form do not match"
-    return "Two outcomes that this result covers differ" if version.data.get("differ") else ""
+    form, found = version.data.get("form"), []
+    if form and forms.mismatches(form):
+        found.append("The hashes on this form do not match")
+    if version.data.get("differ"):
+        found.append("Two outcomes that this result covers differ")
+    return ". ".join(found)
 
 
 def examined_on(version):
@@ -396,16 +420,25 @@ def blocked(state, held, version):
     form = version.data.get("form")
     if form:
         missing += forms.blocking(form)
-    if _marked_dna(held, exhibit):
+    item = held.get(exhibit)
+    if dna_rules(state, item):
+        why = "" if item.dna else f" ({MARK_GONE})"
         if not form:
-            missing.append(NO_FORM)
+            missing.append(NO_FORM + why)
         elif form["definition"]["id"] != DNA and not version.data.get("not_dna"):
-            missing.append(NOT_SAID)
+            missing.append(NOT_SAID + why)
     return missing + compare.missing(state, version)
 
 
-def _marked_dna(state, exhibit_id):
-    return any(e.id == exhibit_id and e.dna for e in state.exhibits)
+def dna_rules(state, exhibit):
+    """Whether the release rules of DNA apply: it is marked, or was at any time since its first result.
+
+    Otherwise taking the mark back would open a release that its controls had blocked.
+    """
+    first = next((e.sequence for e in (state.entries if state else ())
+                  if e.kind == RESULT and e.data and e.data["exhibit"] == exhibit.id), None)
+    return exhibit.dna or first is not None and (
+        exhibit.dna_at(first) or any(m.on and m.sequence > first for m in exhibit.marks))
 
 
 def _exhibits(data, state, must):
@@ -479,7 +512,8 @@ def _result(data, state, lab, old, _):
     if given:
         made["form"] = forms.filled(given["id"], given["values"])
     if said := data.get("not_dna"):  # never taken over from the version that is corrected
-        if said is not True or not given or given["id"] == DNA or not _marked_dna(state, made["exhibit"]):
+        if said is not True or not given or given["id"] == DNA or not dna_rules(
+                lab, state.get(made["exhibit"])):
             raise ValueError(f"\"{NOT_DNA}\" is only for a result with another form, on an exhibit that"
                              " is marked for DNA examination")
         made["not_dna"] = True
@@ -508,20 +542,28 @@ def _version(data, lab):
     return found
 
 
+RULE = ("was assigned to this exhibit, or gave or typed its notes or results, so a second person"
+        " is needed")
+
+
+def _typed_by_second(version, lab, state, actor):
+    if not second_person(actor, version.data["exhibit"], lab, state):
+        raise ValueError(f"your name: {actor} {RULE}")
+
+
 def _second(data, version, lab, state, actor, who):
     """The registered name, if it and the one who types this did not work on the exhibit."""
-    name, rule = state.registered(data["by"], who, (PERSON,)), (
-        "was assigned to this exhibit, or gave or typed its notes or results, so a second person"
-        " is needed")
+    name = state.registered(data["by"], who, (PERSON,))
     if not second_person(name, version.data["exhibit"], lab, state):
-        raise ValueError(f"{who}: {name} {rule}")
-    if not second_person(actor, version.data["exhibit"], lab, state):
-        raise ValueError(f"your name: {actor} {rule}")
+        raise ValueError(f"{who}: {name} {RULE}")
+    _typed_by_second(version, lab, state, actor)
     return name
 
 
-def _review(data, state, lab, _, actor):
+def _review(data, state, lab, old, actor):
     version = _version(data, lab)
+    if old and old.data["result"] != version.sequence:
+        raise ValueError("result: this review belongs to another result. Take it back, and make a new one")
     if lab.release_of(version):
         raise ValueError("result: this version is already released. A correction makes a new one")
     if data["choice"] not in (APPROVED, REJECTED):
@@ -607,6 +649,10 @@ class Lab(CaseRecord):
                     raise ValueError(f"entry {corrects} {compare.STAYS}")
                 raise ValueError(f"entry {corrects} belongs to a released result, so it stays as it"
                                  " is. Correct the result, which makes a new version, or withdraw it")
+            if data is None and kind == REVIEW and old.data["choice"] == REJECTED:
+                # An older approval could count again.
+                _typed_by_second(next(e for e in state.entries if e.sequence == old.data["result"]),
+                                 state, held, actor)
             if data is not None:
                 data = CHECKED[kind](data, held, state, old, actor)
             self._keep(kind, KINDS[kind], actor, {

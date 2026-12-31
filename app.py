@@ -1492,13 +1492,15 @@ def work_fields(kind, key, known, holders, old=None, state=None):
     needed.append(("text", f"{key}_text", label, data["text"], True))
     if kind == lab.RESULT:
         exhibit = known.get(data["exhibit"])
-        data["form"], more = examination_form(key, exhibit, start.get("form"))
+        data["form"], more = examination_form(
+            key, exhibit, start.get("form"), bool(exhibit) and lab.dna_rules(state, exhibit))
         needed += more
-        if exhibit and exhibit.dna and data["form"] and data["form"]["id"] != lab.DNA:
+        if exhibit and lab.dna_rules(state, exhibit) and data["form"] and data["form"]["id"] != lab.DNA:
             # The key names the exhibit and the form, so a tick is never carried over to another.
             data["not_dna"] = st.checkbox(
                 lab.NOT_DNA, key=f"{key}_not_dna_{exhibit.id}_{data['form']['id']}")
-            st.caption("This exhibit is marked for DNA examination. With this form the result can be"
+            st.caption("This exhibit is marked for DNA examination, or was when a result was typed."
+                       " With this form the result can be"
                        " released only if the examiner states this. The statement is shown with the"
                        f" examiner's name, and a correction needs it again. {lab.CANNOT_CHECK}")
         if exhibit and state and compare.items(state, exhibit.id):
@@ -1518,7 +1520,7 @@ def work_fields(kind, key, known, holders, old=None, state=None):
 NO_FORM = "No form: typed text only"
 
 
-def examination_form(key, exhibit, before):
+def examination_form(key, exhibit, before, dna_rules):
     """The form of a discipline: what was filled in, or None, and what save() needs."""
     names = {forms.DISCIPLINES[i]: i for i in forms.supported()}
     if before:  # a correction keeps its form
@@ -1528,7 +1530,7 @@ def examination_form(key, exhibit, before):
     later = [n for i, n in forms.DISCIPLINES.items() if i not in forms.supported()]
     st.caption(f"{', '.join(later)}: {forms.NOT_SUPPORTED}.")
     if chosen not in names:
-        if exhibit and exhibit.dna:
+        if exhibit and dna_rules:
             st.caption("This exhibit is marked for DNA examination. A result without a form can be"
                        " recorded but not released, because its controls are not recorded.")
         return None, []
@@ -2080,14 +2082,16 @@ def show_examination(log, review, known, holders, name):
     st.caption("Role label: Reviewer. The reviewer's name must differ from everyone who was assigned"
                " to the exhibit, or who gave or typed its notes or results. CaseLens compares names"
                f" only. {lab.NOT_VERIFIED}")
-    if not state or not state.current(lab.RESULT):
+    if not state or not (state.current(lab.RESULT) or any(map(state.taken_back, known))):
         st.html(caseview.empty_html("exhibits", "report", "No result is recorded yet.",
                                     "Type one under Examination. It then needs a review by a second"
                                     " person before it can be released."))
         return
     st.html(labview.results_html(review))
     results, actions = state.current(lab.RESULT), []
-    if all(state.release_of(r) for r in results):
+    if not results:
+        st.caption("No result counts now. Type one under Examination.")
+    elif all(state.release_of(r) for r in results):
         st.caption("Every result is released. To change one, use Correct an entry.")
     else:
         actions += [

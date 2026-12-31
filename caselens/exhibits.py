@@ -14,6 +14,7 @@ show that an entry is true.
 import json
 import math
 import re
+import unicodedata
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -163,6 +164,11 @@ class Exhibit:
         """Marked for DNA examination. Never guessed from its type."""
         return bool(self.marks) and self.marks[-1].on
 
+    def dna_at(self, sequence):
+        """Whether it was marked for DNA examination when this entry was made."""
+        before = [m for m in self.marks if m.sequence < sequence]
+        return bool(before) and before[-1].on
+
     @property
     def held(self):
         """The event that marked it as held, if that counts now."""
@@ -236,10 +242,13 @@ class State:
         raise ValueError(f"{what}: choose a registered {' or '.join(kinds)}")
 
     def unused_name(self, name, but=None):
-        """Refuse a name that belongs to another holder, or did before it was replaced."""
-        if any(same_name(n, name) for h in self.holders if h != but for n in (h.name, *h.earlier)):
+        """Refuse a name that belongs to another holder, or did before it was retired."""
+        own = but.earlier if but else ()
+        taken = [n for h in self.holders if h != but for n in (h.name, *h.earlier)]
+        taken += [r.name for r in self.retired if not any(same_name(r.name, n) for n in own)]
+        if any(same_name(n, name) for n in taken):
             raise ValueError(f"{name} is already registered in this case, or was before it was"
-                             " replaced")
+                             " retired or replaced")
 
     def retire(self, entry, record):
         old = next(h for h in self.holders if h.name == record["name"])
@@ -253,9 +262,20 @@ class State:
                                     entry.timestamp))
 
 
+# Characters that show nothing: joiners, fillers, variation selectors and format characters.
+UNSEEN = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e"
+                    "\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e0fff]")
+
+
+def _name_key(name):
+    # Unseen characters go first: one can stand between a letter and its accent. Folding can split letters.
+    name = UNSEEN.sub("", name)
+    return " ".join(unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", name).casefold()).split())
+
+
 def same_name(a, b):
-    """Capitals and spaces do not matter. Everything else does."""
-    return " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+    """Capitals, spaces and how the same letters are stored do not matter. Everything else does."""
+    return _name_key(a) == _name_key(b)
 
 
 def name_now(name, state):
@@ -467,12 +487,22 @@ class Exhibits(CaseRecord):
                           if any(same_name(getattr(e, f), name) for f in WHO))
             used += sorted(c.sequence for x in state.exhibits for e in x.handovers()
                            if (c := x.confirmation(e)) and same_name(c.by, name))
+            used += self._used_in_lab(name)
             if used and not replacement:
                 raise ValueError(
                     f"{name} is used in entry {', '.join(map(str, used))}. Give the right spelling as"
                     " the new name, or correct those entries first if another holder was meant")
             self._keep(RETIRE, "retired", actor, {
                 "simulated": True, "name": name, "replacement": replacement, "why": why})
+
+    def _used_in_lab(self, name):
+        """The lab entries that name somebody. A name that worked on an exhibit stays that person."""
+        from caselens import lab  # it needs this module first
+
+        record = lab.read_lab(self.log.entries(), lab.LABS / self.log.case_id) or lab.State()
+        if record.problems:
+            raise ValueError("; ".join(record.problems))
+        return [e.sequence for e in record.entries if e.data and same_name(e.data.get("by") or "", name)]
 
     def add(self, review, details, actor, simulated):
         """review: the checked case that was on screen."""

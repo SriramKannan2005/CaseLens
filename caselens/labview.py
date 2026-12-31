@@ -6,7 +6,7 @@ from caselens.exhibits import SEAL_CHECKED
 from caselens.exhibitview import _mark, esc
 from caselens.homeview import INK, SOFT, TEAL
 from caselens.labwords import (covers, described, flags_beside, labels, list_source, numbers, outcome, statement,
-                               steps_of, target_name, when)
+                               steps_of, taken_back, target_name, when)
 from caselens.localtime import local
 
 STYLE = f"""
@@ -134,6 +134,10 @@ def _replaced(result, review):
             if v not in shown and (failed := forms.held_back(v.data.get("form")))]
 
 
+def _taken_back(exhibit, review):
+    return "".join(f"<li>{esc(taken_back(*found))}</li>" for found in review.lab.taken_back(exhibit.id))
+
+
 def fields_html(form):
     """Every field of a form, and where it comes from."""
     return '<dl class="cl-form">' + "".join(
@@ -163,7 +167,7 @@ def _version(version, label, review):
 
 def results_html(review):
     """Each result: every released version, then the latest one if it is not released."""
-    state, parts = review.lab, []
+    state, parts = review.lab, [_taken_back(e, review) for e in _held(review)]
     for result in state.current(lab.RESULT):
         exhibit = next(e for e in _held(review) if e.id == result.data["exhibit"])
         parts.append(f"<li><strong>Result {state.number(result)}, {esc(exhibit.number)}</strong>"

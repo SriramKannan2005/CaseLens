@@ -87,6 +87,12 @@ def labels(version, review):
         compare.DISCIPLINES[e.data["kind"]].label for e in compare.covered(review.lab, version)))))
 
 
+def taken_back(number, version, entry, wrong, by):
+    """A result that was taken back after a control failed or was not recorded, or hashes did not match."""
+    return (f"Result {number}, version {version} (entry {entry.sequence}) was taken back in entry"
+            f" {by.sequence} and never released. {'; '.join(wrong)}. Its results are not shown here.")
+
+
 def covers(version):
     """Which comparison entries a result lists, or "" if there are none."""
     listed = version.data.get("covers")

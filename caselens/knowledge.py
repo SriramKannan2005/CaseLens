@@ -20,7 +20,7 @@ from pathlib import Path
 
 from caselens.config import SOURCES  # noqa: F401  (the folder the screen and commands use)
 from caselens.custody import KNOWLEDGE_LOG  # noqa: F401  (the screen's log for this)
-from caselens.evidence import INGEST, read_unloaded
+from caselens.evidence import read_unloaded
 from caselens.parse import has_control_characters
 from caselens.pdftext import read_pages
 
@@ -240,11 +240,12 @@ class KnowledgeBase:
         self.log.append(actor, APPROVE, record_path, _sha256(record))
 
     def _refuse_case_evidence(self, sha256):
+        """Anything that a case recorded: its evidence, an added file, a report or a letter."""
         with self.log.conn.cursor() as cursor:
-            cursor.execute("SELECT COUNT(*) FROM custody_log WHERE `action` = %s"
-                           " AND file_hash = %s", (INGEST, sha256))
+            cursor.execute("SELECT COUNT(*) FROM custody_log WHERE case_id <> %s"
+                           " AND file_hash = %s", (self.log.case_id, sha256))
             if cursor.fetchone()[0]:
-                raise ValueError("this file is recorded as case evidence, which is never indexed")
+                raise ValueError("this file is recorded in a case, and case evidence is never indexed")
 
     # Approved documents
 
