@@ -826,3 +826,12 @@ The owner was not available, so unclear choices took the stricter reading. Each 
   on top of each other, so the chart now scrolls sideways; and half-empty report pages before a long result.
 - All 29 pages of a report were looked at, in the preview on the screen.
 - Not checked, because it needs real data or another program: a real photograph, an own clip, other browsers.
+
+### Evaluation of the rules
+- `caselens/evaluate_rules.py` plants one fault in a clean case and counts what is found, missed and wrongly flagged. The
+  results are in EVALUATION.md. Nothing is stored in a database.
+- A fault that the rules cannot see is planted too, and counted as missed.
+- **It found a false alarm, which was not fixed.** A handover typed in after its receipt, with the same time, is flagged
+  as "Time with no recorded holder". A fix would take the handover first when the times are equal. That removes a
+  flag, so the owner decides.
+- The writer of made-up QuickTime files moved from the tests into `caselens/videowriter.py`, unchanged.

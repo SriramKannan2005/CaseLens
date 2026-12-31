@@ -164,3 +164,148 @@ are run once search, prompts and model are fixed.
 
 - **Tuning (10 questions):** none run yet.
 - **Held out (20 questions):** none run yet.
+
+## Custody flags, court rules, release gates and video facts
+
+**SIMULATED DATA.** One run of `python -m caselens.evaluate_rules --seeds 100 --video-seeds 20` on 31 December 2026.
+
+**We wrote the rules, the generator that plants the faults, and the tests.** So this shows that the code follows its own
+rules on made-up cases. It is not accuracy on real records, and nobody independent has checked it.
+
+Each case is made clean and then one fault is planted. It counts as found only if the right flag or fact names the place
+where it was planted. Some faults were planted that these rules cannot see, to show where they are blind: every
+one of those was missed.
+
+### Custody flags
+
+Planted faults that the rules are for: 1300 of 1300 found, 0 missed. Clean cases: 10 false alarms in 300.
+
+| planted fault | tried | found | missed | other flags on the same case |
+|---|---|---|---|---|
+| receipt not recorded | 100 | 100 | 0 | Time with no recorded holder (83) |
+| handover not recorded | 100 | 100 | 0 | Time with no recorded holder (16) |
+| receipt by another person | 100 | 100 | 0 | Time with no recorded holder (83), Transit not confirmed, or over the limit (36) |
+| time between handover and receipt, no carrier | 100 | 100 | 0 | none |
+| held by somebody it was never handed to | 100 | 100 | 0 | none |
+| seal number not recorded | 100 | 100 | 0 | Transit not confirmed, or over the limit (14) |
+| one digit of a seal number differs | 100 | 100 | 0 | Transit not confirmed, or over the limit (23) |
+| receipt before its handover | 100 | 100 | 0 | none |
+| resealed, but no opening recorded | 100 | 100 | 0 | none |
+| an event after the exhibit was returned | 100 | 100 | 0 | none |
+| a time not known | 100 | 100 | 0 | none |
+| transit over the limit that was set | 100 | 100 | 0 | none |
+| at the lab after the limit that was set | 100 | 100 | 0 | none |
+
+| fault that these rules cannot see | tried | found | missed |
+|---|---|---|---|
+| taken away and back, nothing recorded | 100 | 0 | 100 |
+| opened and closed under the same seal, not recorded | 100 | 0 | 100 |
+| a handover and its receipt with the same wrong time | 100 | 0 | 100 |
+
+| clean case | tried | false alarms | what was flagged |
+|---|---|---|---|
+| complete, no limits set | 100 | 0 | none |
+| complete, inside both limits | 100 | 0 | none |
+| complete, one event entered late | 100 | 10 | Time with no recorded holder (10) |
+
+- **The 10 false alarms are one real weakness.** If a handover and its receipt have the same time and the handover was
+  typed in after the receipt, CaseLens takes them in the order typed, and says that no handover was recorded.
+  It is left as it is, because changing a custody rule needs the owner's approval.
+- The other flags on a faulty case are not all wrong: a missing receipt also leaves a time with no holder.
+
+### Court rules
+
+Planted faults that the rules are for: 300 of 300 found, 0 missed. Clean cases: 0 false alarms in 400.
+
+| planted fault | tried | found | missed |
+|---|---|---|---|
+| over 48 hours to the FSL, from 1 minute over | 100 | 100 | 0 |
+| opened while held, no permission | 100 | 100 | 0 |
+| resealed while held, no permission | 100 | 100 | 0 |
+
+| fault that these rules cannot see | tried | found | missed |
+|---|---|---|---|
+| over 48 hours, but nobody marked it for DNA examination | 100 | 0 | 100 |
+| over 48 hours, but the collection time is not known | 100 | 0 | 100 |
+
+| clean case | tried | false alarms |
+|---|---|---|
+| within 48 hours, exactly 48 included | 100 | 0 |
+| opened only before it was held | 100 | 0 |
+| late and opened, collected before the judgment | 100 | 0 |
+| late and opened, not marked for DNA examination | 100 | 0 |
+
+- The two blind spots are the design: the mark is set by a person and never guessed, and without a collection time the 48
+  hours cannot be worked out. The screen says so, and the unknown time gets a flag of its own.
+
+### Release gates
+
+Planted faults that the rules are for: 1700 of 1700 found, 0 missed. Clean cases: 0 false alarms in 600.
+
+| planted fault | tried | found | missed |
+|---|---|---|---|
+| exhibit never accepted | 100 | 100 | 0 |
+| exhibit returned after the approval | 100 | 100 | 0 |
+| no review | 100 | 100 | 0 |
+| approved, then sent back | 100 | 100 | 0 |
+| corrected after the approval | 100 | 100 | 0 |
+| approved by the examiner, name written another way | 100 | 100 | 0 |
+| approved by somebody else, typed by the examiner | 100 | 100 | 0 |
+| withdrawn, no new review | 100 | 100 | 0 |
+| DNA: no form | 100 | 100 | 0 |
+| DNA: a control failed | 100 | 100 | 0 |
+| DNA: a control not recorded | 100 | 100 | 0 |
+| DNA: another form, no statement | 100 | 100 | 0 |
+| DNA: mark taken back after a failed run | 100 | 100 | 0 |
+| print: an examiner's outcome is missing | 100 | 100 | 0 |
+| print: the result does not list an outcome | 100 | 100 | 0 |
+| print: nothing was compared | 100 | 100 | 0 |
+| print: described again after the approval | 100 | 100 | 0 |
+
+| fault that these rules cannot see | tried | found | missed |
+|---|---|---|---|
+| the examiner approves under quite another name | 100 | 0 | 100 |
+| "this is not a DNA result" is stated, and is not true | 100 | 0 | 100 |
+| a control that failed is recorded as passed | 100 | 0 | 100 |
+
+| clean case | tried | false alarms |
+|---|---|---|
+| plain result, everything in place | 100 | 0 |
+| DNA result, controls passed | 100 | 0 |
+| DNA rerun after a failed run | 100 | 0 |
+| DNA: a control not applicable, with a reason | 100 | 0 |
+| sent back, corrected and approved | 100 | 0 |
+| print, both outcomes listed | 100 | 0 |
+
+- These cases are made in memory. That the screens and the log refuse the same releases is tested in `tests/`.
+- CaseLens compares names as text and cannot check whether a statement or a control is true.
+
+### Video facts
+
+Planted faults that the rules are for: 100 of 100 found, 0 missed. Clean cases: 34 false alarms in 80.
+
+| planted fault | tried | found | missed |
+|---|---|---|---|
+| 1 to 5 repeated frames | 20 | 20 | 0 |
+| a sequence of 3 to 8 frames there twice | 20 | 20 | 0 |
+| 1 to 5 missing frames, even rate | 20 | 20 | 0 |
+| 1 to 5 missing frames, uneven rate like a phone's | 20 | 20 | 0 |
+| a time jump of 1 to 60 s | 20 | 20 | 0 |
+
+| fault that these rules cannot see | tried | found | missed |
+|---|---|---|---|
+| repeated frames that differ by one brightness level | 20 | 0 | 20 |
+| missing frames, with the times written new | 20 | 0 | 20 |
+| missing frames in an AVI, which holds no frame times | 20 | 0 | 20 |
+
+| clean case | tried | false alarms |
+|---|---|---|
+| even rate | 20 | 0 |
+| uneven rate, 25 to 45 ms | 20 | 0 |
+| very uneven rate, 15 to 60 ms | 20 | 14 |
+| 8 frames of a still scene | 20 | 20 |
+
+- Here a "false alarm" is something that was listed in an untouched video. It is a fact, not a flag, and the screen
+  gives its ordinary cause beside it. A recording with very uneven gaps, or of a still scene, is listed.
+- The videos are generated, small and uncompressed, with flat grey frames. A phone's clip is compressed, so a
+  repeated frame there may differ a little and is then not found. No own clip has been measured.

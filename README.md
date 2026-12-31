@@ -51,8 +51,10 @@ CaseLens's own, and so are the video facts, which do not use ForensiX.
 
 **Evaluated, on simulated data only** ([EVALUATION.md](EVALUATION.md), runs of 24 and 27 December 2026):
 contradiction labels, speed verdicts and tamper detection. The data was made around the same rules, so this
-shows that the code follows its rules. It is not accuracy on real evidence. The evaluation was not run again
-after the later parts were added.
+shows that the code follows its rules. It is not accuracy on real evidence. That evaluation was not run again
+after the later parts were added. A second one, of 31 December 2026, covers the custody flags, the court
+rules, the release gates and the video facts, with planted faults and clean cases. We wrote both the rules
+and the tests, and it lists what the rules cannot see and one false alarm that is not fixed.
 
 **Not evaluated:**
 - Anything on real evidence. CaseLens refuses it.
@@ -917,6 +919,7 @@ base log, so repeated runs on held-out questions would show.
 
 ```powershell
 .\.venv\Scripts\python -m caselens.evaluate
+.\.venv\Scripts\python -m caselens.evaluate_rules   # custody flags, court rules, release gates, video facts
 ```
 
 Uses 100 seeded cases, 100 separate near-boundary cases scored against their planted
