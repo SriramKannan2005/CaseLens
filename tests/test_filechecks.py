@@ -186,11 +186,11 @@ def test_a_change_made_elsewhere_is_noticed(case):
         case.files.add(old, mov_bytes([0, 40]), "b.mov", SIMULATED, True, "Asha")
 
 
-def test_nothing_found_is_a_flag_or_in_the_report_which_says_so(case, book):  # noqa: F811
+def test_nothing_found_is_a_flag_and_the_report_says_where_it_is(case, book):  # noqa: F811
     waiting = cases.flags_waiting(case.review())
     number = case.add()
     case.facts(number)
     review = case.review()
     assert cases.flags_waiting(review) == waiting
     page = report.render(review, [], [], False, "test", review.custody[-1].timestamp)
-    assert "Added files" in page and "not in this report" in page and "time jump" not in page
+    assert "Added files" in page and "is shown under Videos" in page and "time jump" in page

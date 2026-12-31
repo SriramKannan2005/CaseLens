@@ -5,13 +5,14 @@ from caselens.caseview import esc, facts_html as pairs_html, item_html
 from caselens.filechecks import FACTS
 from caselens.localtime import UTC, local
 from caselens.parse import OWN_EXPERIMENT, SIMULATED
-from caselens.videofacts import MEANING, words
+from caselens.videofacts import MEANING, at, words
 
 ACCEPTED = ("MP4, MOV or AVI video, up to 100 MB. JPEG or PNG image, up to 25 MB."
             " PDF, Word, Excel or PowerPoint document, up to 25 MB.")
 ORIGINS = {SIMULATED: "A made-up, simulated file", OWN_EXPERIMENT: "My own experiment clip"}
-LIMITS = ("What is read here describes the file. It is not a flag or a finding, and it is not in the"
-          " report.")
+LIMITS = ("What is read here describes the file. It is not a flag or a finding. For a video, the facts,"
+          " bookmarks and extracted frames are in the report. What is checked in an image or a document"
+          " is not.")
 
 
 def _size(number):
@@ -20,10 +21,6 @@ def _size(number):
 
 def _by(entry):
     return f"Entry {entry.sequence}, by {entry.actor}, {local(entry.recorded)} {UTC}"
-
-
-def at(seconds):
-    return "time not stored" if seconds is None else f"{seconds:.3f} s"
 
 
 def card_html(file, review):

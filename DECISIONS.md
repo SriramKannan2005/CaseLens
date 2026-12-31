@@ -770,3 +770,16 @@ Written before the code. The owner approved the module without a separate review
 - It stays off until the scores are measured on the owner's clips.
 - The owner also decided: both strict readings of the comparison rules stay, a questioned print keeps its
   own exhibit, and no licence is added to `forensix/`, because that is for the ForensiX team.
+
+### Videos in the report (item 4e, video part only)
+- A section "Videos" shows, for each video: its label, note, exhibit and hash, the latest facts, repeated
+  frames, gaps and time jumps, bookmarks and extracted frames, each with its entry number and the name
+  that was typed. It stands only in a report whose checks passed, like every other section.
+- It uses the recorded entries. Nothing is decoded again when a report is built.
+- If the facts were read more than once, the latest are shown and the earlier entries are named. If they
+  were never read, the report says so. A bookmark that was taken back stays, with the reason.
+- An extracted frame is named by its number, time and hash. The picture itself is not printed. That was
+  chosen while building, as the stricter reading, and the report says so.
+- No ForensiX result is in the report. Images and documents are only counted, with the words "not in this
+  report".
+- The summary now also says that the added files were checked again. They always were, but it was not said.

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import mysql.connector
 
-from caselens import compare, custodychecks, forms, lab, scene
+from caselens import compare, custodychecks, filechecks, forms, lab, scene, videofacts
 from caselens.cases import diary_missing, exhibit_fact, open_flags, overview, unconfirmed
 from caselens.checklist import INCOMPLETE, NONE_VERIFIED, NOT_NOTHING
 from caselens.config import DATA, load_settings
@@ -65,6 +65,7 @@ UNVERIFIED = (11, 5, 12, 10, 17, 13, 16, 16)
 LISTS, ITEMS = (8, 20, 14, 22, 36), (28, 14, 13, 18, 17, 10)
 HISTORY, REGISTER = (6, 13, 13, 18, 10, 14, 14, 12), (30, 14, 56)
 FORM, COMPARED, PERSONS = (26, 40, 34), (32, 20, 14, 34), (20, 30, 50)
+STORED, BOOKMARKS, FRAMES = (36, 64), (8, 14, 36, 42), (8, 14, 44, 34)
 MARKS, PHOTOS = (7, 13, 11, 21, 12, 12, 12, 12), (7, 13, 11, 10, 18, 11, 17, 13)
 
 # Black and white only: meaning is carried by words and borders, never by colour.
@@ -117,6 +118,8 @@ LIMITS = (
     " nothing was left out. Names are not checked.",
     "Lab results and notes are shown as they were typed. CaseLens does not check them, and a second"
     " person is only a second name.",
+    "What a video file says about itself can be wrong or changed. Repeated frames and gaps in the frame"
+    " times have ordinary causes, and none of them shows that a video was edited or that it was not.",
 )
 
 
@@ -239,17 +242,17 @@ def _summary(review, speeds, problems):
     if problems:
         return '<p class="verdict failed">CHECKS FAILED</p>' + _p(
             "Findings, suggestions, speed results, clock offsets, the timeline, any scene"
-            " record, any exhibits and any lab record are left out, because they could rest on changed evidence.") + _bullets(problems)
+            " record, any exhibits, any lab record and any added files are left out, because they could rest on changed evidence.") + _bullets(problems)
     if not review.imported:
         verdict = _p(
-            "The custody log and the files of any scene record, any exhibits and any lab record were"
-            " checked again for this report. There is no evidence yet, so there is nothing to compare.")
+            "The custody log, the files of any scene record, any exhibits and any lab record, and any"
+            " added files were checked again for this report. There is no evidence yet, so there is nothing to compare.")
         name = ""
     else:
         verdict = _p(
             "The custody log, every recorded file, the stored events, every recorded speed"
-            " result, and the files of any scene record, any exhibits and any lab record were"
-            " checked again for this report.")
+            " result, the files of any scene record, any exhibits and any lab record, and any added"
+            " files were checked again for this report.")
         name = _p(f"Case name: {review.case.name}")
     verdict = f'<p class="verdict">{_text(_verdict(review))}</p>' + verdict + _p(COVERS)
     # The last fact is the check result, which is stated above.
@@ -262,7 +265,8 @@ def _summary(review, speeds, problems):
                      " released are shown, under Lab workflow. Identity is not verified."))
     if review.added:
         rows.append(("Added files", _count(len(review.added.files), "file", "files"),
-                     "What the file checks read is shown on the screen only. It is not in this report."))
+                     "What was read and marked in videos is shown under Videos. What was checked in images"
+                     " and documents is not in this report."))
     if review.imported:
         rows.append(("Speed results", f"{len(speeds)} recorded" if review.case.speed_check
                      else "No claim", "; ".join(entry.action for entry, _ in speeds)))
@@ -674,6 +678,56 @@ def _lab(review):
             + _persons(review) + "".join(_lab_exhibit(review, e) for e in _held(review)))
 
 
+def _by(entry):
+    return f"Entry {entry.sequence}, by {entry.actor}, {local(entry.recorded)} {UTC}"
+
+
+def _video(review, file):
+    """One video: what was read from it, its bookmarks and the frames taken out of it."""
+    data = file.entry.data
+    exhibit = next((e.number for e in _held(review) if e.id == data["exhibit"]), "none recorded")
+    parts = [f"<h3>Video: {_text(file.name)}</h3>", _bullets([
+        f"{data['origin']}. {data['size']} bytes", f"Exhibit: {exhibit}",
+        *([f"Note: {data['note']}"] if data["note"] else []),
+        f"SHA-256: {file.sha256}", f"Added: {_by(file.entry)}"])]
+    read = [c for c in file.checks if c.data["check"] == filechecks.FACTS]
+    if not read:
+        return "".join(parts) + _p("The facts of this video were not read, so there is nothing to show.")
+    facts = read[-1].data["result"]
+    parts += [_lead(f"What the file says about itself: {facts['container']['format']}"),
+              _table(("fact", "as stored in the file"), facts["container"]["facts"], STORED)]
+    for heading, short, lines, note in videofacts.words(facts):
+        parts += [_p(f"{heading}: {short}.")] + ([_bullets(lines)] if lines else []) + (
+            [_p(note)] if note else [])
+    parts.append(_p(f"Facts read: {_by(read[-1])}."))
+    if earlier := [c.sequence for c in read[:-1]]:
+        parts.append(_p(f"They were also read before, in {_entries(earlier)}. Only the latest are shown."))
+    marks = [(m.data["frame"], videofacts.at(m.data["seconds"]), Lines(m.data["note"]),
+              f"{_by(m)}." + (f" Taken back: {gone.data['why']}. {_by(gone)}."
+                              if (gone := file.unmarked.get(m.sequence)) else ""))
+             for m in file.bookmarks]
+    parts += [_lead("Bookmarks, the notes as they were typed:"),
+              _table(("frame", "time", "note", "entry"), marks, BOOKMARKS)] if marks else [_p("No bookmarks.")]
+    frames = [(f.data["frame"], videofacts.at(f.data["seconds"]), f.data["sha256"], _by(f))
+              for f in file.frames]
+    parts += [_lead("Extracted frames, each kept as a PNG. The pictures are not shown here:"),
+              _table(("frame", "time", "SHA-256 of the PNG", "entry"), frames, FRAMES)] if frames else [
+                  _p("No frames were extracted.")]
+    return "".join(parts)
+
+
+def _videos(review):
+    """Only what was read from videos. What was checked in images and documents stays on the screen."""
+    held = [f for f in review.added.files if f.kind == filechecks.VIDEO]
+    others = Counter(f.kind for f in review.added.files if f.kind != filechecks.VIDEO)
+    left = " and ".join(_count(others[k], k, f"{k}s") for k in (filechecks.IMAGE, filechecks.DOCUMENT)
+                        if others[k])
+    return (_p(f"{videofacts.MEANING} They are not flags or findings.")
+            + _p("Frames are counted from 0. Times are those stored in the file.")
+            + "".join(_video(review, f) for f in held)
+            + (_p(f"Also added: {left}. What was checked in them is not in this report.") if left else ""))
+
+
 def _custody(review, failed):
     columns = ("#", "time", "actor", "action", "file", "file hash", "entry hash")
     rows = [(e.sequence, f"{local(e.timestamp)} {UTC}", e.actor, e.action, e.file_path or "",
@@ -692,6 +746,8 @@ def render(review, speeds, problems, log_damaged, commit, built_at):
     if not problems:
         sections += [("Exhibits", _exhibits(review))]
         sections += [("Lab workflow", _lab(review))] if review.lab else []
+        if review.added and any(f.kind == filechecks.VIDEO for f in review.added.files):
+            sections += [("Videos", _videos(review))]
         sections += [("Scene record", _scene(review))]
     if not problems and review.imported:
         sections += [("Clock offsets", _offsets(review))]

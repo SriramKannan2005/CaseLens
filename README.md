@@ -570,7 +570,10 @@ custody log, and they are checked again every time the case is shown.
 - You can look at one frame, bookmark it with a note, and extract it as a PNG with its own hash.
 - **Limits.** A still scene has repeated frames too, a copy that was encoded again may hide them, and a
   phone's uneven rate gives gaps. What a file says about itself can be wrong or changed. None of this is a
-  flag, a score or a finding, and none of it is in the report. It was tested on generated videos only.
+  flag, a score or a finding. It was tested on generated videos only.
+- **In the report**, the section "Videos" shows the latest facts of each video, its bookmarks with the ones
+  that were taken back, and the number, time and hash of each extracted frame. It does not show the
+  pictures. What was checked in images and documents is not in the report.
 - A location inside a file is not read or shown, but it stays inside the kept original.
 
 **Frame scores are switched off.** The code that scores up to 12 frames with the ForensiX image model is

@@ -86,6 +86,10 @@ def breaks(times):
     return found
 
 
+def at(seconds):
+    return "time not stored" if seconds is None else f"{seconds:.3f} s"
+
+
 def _many(number, one, many=None):
     return f"{number} {one if number == 1 else many or one + 's'}"
 
@@ -104,7 +108,7 @@ def _break(found):
 
 
 def words(facts):
-    """[(heading, short result, lines, note), ...] for the screen."""
+    """[(heading, short result, lines, note), ...] for the screen and the report."""
     container, decoded = facts["container"], facts["decoded"]
     declared, empty = container["frames"], container["empty"]
     counts = [f"Frames that could be decoded: {decoded}",
