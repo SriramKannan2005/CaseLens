@@ -15,7 +15,7 @@ from streamlit.errors import StreamlitAPIException
 
 from caselens import (answers, cases, caseview, compare, config, custodychecks, documentchecks,
                       exhibitdemo, exhibits, exhibitview, filechecks, filesview, forensix, forms,
-                      homeview, imagechecks, importer, knowledge, lab, labview, letter, ollama,
+                      homeview, imagechecks, importer, knowledge, lab, labview, letter, narrative, ollama,
                       procedures, scene, vehicles, vehicleview, video, videofacts, videoscores)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
@@ -2036,9 +2036,80 @@ def show_comparisons(log, review, known, holders, name):
             save_lab(log, key, done, review, kind, data, needed, name, button)
 
 
+def narrative_fields(key, state, holders, version, old=None):
+    """The examiner's own version of a draft, and their approval of it. Nothing is ticked for them."""
+    start = old.data if old else {}
+    drafts = {d.sequence: d for d in state.drafts(version)}
+    chosen = st.selectbox("Draft it begins from", list(drafts), len(drafts) - 1, key=f"{key}_draft",
+                          format_func=lambda n: f"Entry {n}") if len(drafts) > 1 else next(iter(drafts))
+    if chosen is None:
+        return {}, [("draft", f"{key}_draft", "Draft", None, True)]
+    st.html(labview.draft_html(drafts[chosen]))
+    text = beside(f"{key}_text", st.text_area(
+        "Your text, edited from the draft *", start.get("text", drafts[chosen].data["text"]), height=220,
+        key=f"{key}_text_{chosen}", help=f"Up to {lab.MAX_RESULT} characters. An unchanged draft is refused."))
+    left, right = st.columns(2)
+    with left:
+        by = pick_holder("Approved by, the examiner of this result *", holders, f"{key}_decider",
+                         start.get("by"), (exhibits.PERSON,))
+        approved = ticked("I checked every sentence against the record, and I approve this text",
+                          f"{key}_approved")
+    with right:
+        at, zone, time_needed = lab_time(key, "Time", old)
+    return ({"result": version.sequence, "draft": chosen, "text": text, "by": by, "approved": approved,
+             "at": at, "zone": zone},
+            [("text", f"{key}_text", "Your text", text, True),
+             ("decider", f"{key}_decider", "Approved by", by, True),
+             ("approve", f"{key}_approved", "Approval", approved, True), time_needed])
+
+
+def show_narrative(log, review, known, holders, name):
+    """Ask the local model for a draft of one result's form, then edit and approve it."""
+    state, seen = review.lab, review.lab.seen
+    open_now = {result_name(state, known, r): r for r in state.current(lab.RESULT)
+                if r.data.get("form") and not state.releases_of(r)}
+    if not open_now:
+        return
+    with st.expander("Describe how the examination was done, from an AI draft"):
+        st.caption(f"{narrative.RULE} A draft is marked \"{narrative.MARK}\". It is never part of a result or"
+                   " a report. Only the text that the examiner edits and approves is. This is optional.")
+        chosen = pick("Result", open_now, "lab_story_result")  # it stays chosen after a draft is made
+        if not chosen:
+            return
+        version, key = open_now[chosen], f"lab_story_{open_now[chosen].sequence}_{seen}"
+        if state.narrative(version):
+            st.caption("This version has an approved text. To change it, use Correct an entry.")
+            return
+        simulated = st.checkbox("This is made up for a simulated case", key=f"{key}_ask_made_up")
+        if st.button("Ask the local model for a draft", key="lab_story_ask"):
+            try:
+                if not name.strip():
+                    raise ValueError("fill in your name first")
+                if not simulated:
+                    raise ValueError("confirm that this is made up")
+                with st.spinner("Asking the model on this computer"):
+                    template, model, digest = narrative.ask(ollama.Ollama(), version.data["form"]["definition"])
+                lab.Lab(log).record(review, lab.DRAFT, {"result": version.sequence, "template": template,
+                                                        "model": model, "digest": digest}, name, seen, simulated)
+            except (ollama.Unavailable, ollama.BadReply, TamperError, ValueError, OSError,
+                    mysql.connector.Error) as error:
+                st.error("No draft. Everything else works without the model.")
+                st.text(safe(error))
+            else:
+                st.session_state["lab_saved"] = f"Draft recorded. {narrative.MARK}."
+                st.rerun()
+        if state.drafts(version):
+            data, needed = narrative_fields(key, state, holders, version)
+            save_lab(log, key, "Text approved and recorded", review, lab.NARRATIVE, data, needed, name,
+                     "Approve and record this text")
+
+
 def lab_fields(kind, key, known, holders, old=None, state=None):
     if kind in compare.KINDS:
         return compare_fields(kind, key, state, known, holders, old)
+    if kind == lab.NARRATIVE:
+        return narrative_fields(key, state, holders, next(
+            r for r in state.entries if r.sequence == old.data["result"]), old)
     if kind in lab.WORK:
         return work_fields(kind, key, known, holders, old, state)
     if kind in (lab.REVIEW, lab.RELEASE):
@@ -2145,6 +2216,8 @@ def show_examination(log, review, known, holders, name):
             key = f"lab_{form}_{seen}"
             data, needed = work_fields(kind, key, known, holders, state=state)
             save_lab(log, key, done, review, kind, data, needed, name, button)
+    if state:
+        show_narrative(log, review, known, holders, name)
     with st.expander("Examination forms: every field and its source"):
         for i in forms.DISCIPLINES:
             if i in forms.supported():

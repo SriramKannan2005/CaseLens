@@ -509,6 +509,8 @@ WORDS = {"INGEST": "Evidence file recorded", "IMPORT_COMPLETE": "Import finished
          "LAB_NOTE": "Examination note recorded", "LAB_RESULT": "Result typed by the examiner",
          "LAB_REVIEW": "Result reviewed", "LAB_RELEASE": "Result released",
          "LAB_WITHDRAWAL": "Release withdrawn", "LAB_EXPLANATION": "Flag on a form explained",
+         "LAB_DRAFT": "AI draft written, not checked",
+         "LAB_NARRATIVE": "Narrative edited and approved by the examiner",
          "LAB_PERSON": "Person added by case code", "LAB_REFERENCE": "Reference sample registered",
          "LAB_QUESTIONED": "Questioned print or image described",
          "LAB_CANDIDATES": "Candidate list typed", "LAB_SHOWN": "Reference or candidate shown",

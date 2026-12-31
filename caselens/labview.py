@@ -1,12 +1,12 @@
 """How the lab workflow is drawn. This only draws. All typed text goes through esc()."""
 
-from caselens import compare, custodychecks, forms, lab
+from caselens import compare, custodychecks, forms, lab, narrative
 from caselens.caseview import esc_lines
 from caselens.exhibits import SEAL_CHECKED
 from caselens.exhibitview import _mark, esc
 from caselens.homeview import INK, SOFT, TEAL
-from caselens.labwords import (covers, described, flags_beside, labels, list_source, numbers, outcome, statement,
-                               steps_of, taken_back, target_name, when)
+from caselens.labwords import (covers, described, flags_beside, labels, list_source, narrated, not_approved,
+                               numbers, outcome, statement, steps_of, taken_back, target_name, when)
 from caselens.localtime import local
 
 STYLE = f"""
@@ -145,6 +145,23 @@ def fields_html(form):
         for f in form["fields"]) + "</dl>"
 
 
+def _narrative(version, review):
+    """How the examination was done, as the examiner approved it. A draft that was not approved is not shown here."""
+    entry = review.lab.narrative(version)
+    if entry is None:
+        said = not_approved(version, review)
+        return f'<span class="cl-small">{esc(said)}</span>' if said else ""
+    return (f'<div><strong>How the examination was done</strong></div><div class="cl-typed">'
+            f'{esc_lines(entry.data["text"])}</div><span class="cl-small">{esc(narrated(entry, review))}</span>')
+
+
+def draft_html(entry):
+    """A draft as the model wrote it, with the gaps filled from the record. Its mark comes first."""
+    return (f'<div class="cl-placeholder"><strong>{esc(narrative.MARK)}</strong><div class="cl-typed">'
+            f'{esc_lines(entry.data["text"])}</div><span class="cl-small">Entry {entry.sequence}. Model'
+            f' {esc(entry.data["model"])}, digest {esc(entry.data["digest"])}. {esc(narrative.RULE)}</span></div>')
+
+
 def _version(version, label, review):
     state, versions = review.lab, review.lab.versions(version)
     lines = [f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}."
@@ -161,7 +178,7 @@ def _version(version, label, review):
         lines.append("Ready to be released.")
     return (f'<div class="cl-version"><strong>Version {versions.index(version) + 1}: {esc(label)}'
             f"</strong><div class=\"cl-typed\">{esc_lines(version.data['text'])}</div>"
-            + _form(version, review)
+            + _form(version, review) + _narrative(version, review)
             + "".join(f'<span class="cl-small">{esc(line)}</span>' for line in lines) + "</div>")
 
 
@@ -273,6 +290,11 @@ def words(entry, review):
         return "Entered by mistake"
     if entry.kind in compare.KINDS:
         return _comparison_words(entry, review)
+    if entry.kind == lab.DRAFT:
+        return (f"{narrative.MARK}. {_of_result(entry, review)}. Model {data['model']}, digest"
+                f" {data['digest']}\n{data['text']}")
+    if entry.kind == lab.NARRATIVE:
+        return f"{_of_result(entry, review)}. {narrated(entry, review)}\n{data['text']}"
     if entry.kind == lab.QUESTION:
         return f"{data['text']} (about: {numbers(data['exhibits'], held) or 'no exhibit'})"
     if entry.kind == lab.SUBMISSION:
@@ -303,7 +325,7 @@ def words(entry, review):
 NAMES = {lab.QUESTION: "Question", lab.SUBMISSION: "Submission", lab.DECISION: "Decision",
          lab.ASSIGNMENT: "Assignment", lab.NOTE: "Note", lab.RESULT: "Result",
          lab.REVIEW: "Review", lab.RELEASE: "Release", lab.WITHDRAWAL: "Withdrawal",
-         lab.EXPLANATION: "Explanation", compare.PERSON: "Person", compare.REFERENCE: "Reference sample",
+         lab.EXPLANATION: "Explanation", lab.DRAFT: "AI draft", lab.NARRATIVE: "Narrative", compare.PERSON: "Person", compare.REFERENCE: "Reference sample",
          compare.QUESTIONED: "Questioned item", compare.CANDIDATES: "Candidate list",
          compare.SHOWN: "Showing", compare.COMPARISON: "Outcome"}
 

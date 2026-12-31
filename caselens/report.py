@@ -30,8 +30,8 @@ from caselens.db import connect
 from caselens.evidence import INGEST, read_evidence
 from caselens.exhibits import MISTAKE
 from caselens.importer import ANCHOR_DIR
-from caselens.labwords import (covers, described, flags_beside, labels, list_source, outcome, statement, steps_of,
-                               taken_back, target_name, when)
+from caselens.labwords import (covers, described, flags_beside, labels, list_source, narrated, not_approved,
+                               outcome, statement, steps_of, taken_back, target_name, when)
 from caselens.localtime import UTC, local, span
 from caselens.parse import OWN_EXPERIMENT, safe
 from caselens.printing import make_pdf
@@ -122,6 +122,8 @@ LIMITS = (
     " nothing was left out. Names are not checked.",
     "Lab results and notes are shown as they were typed. CaseLens does not check them, and a second"
     " person is only a second name.",
+    "A description of how an examination was done may have begun as a draft by a local AI model. The report"
+    " says so beside it, and shows only the text that the examiner edited and approved.",
     "Vehicle records say what a log or a person recorded. They do not show the way between two records,"
     " and they do not identify the driver. The map and the road distances come from the case's files and"
     " are not checked.",
@@ -608,6 +610,13 @@ def _form(review, version):
     return "".join(parts + [_p(n) for n in notes + forms.rules(form["definition"])])
 
 
+def _narrative(review, version):
+    """How the examination was done, as the examiner approved it before the release. Never a draft."""
+    if entry := review.lab.narrative(version):
+        return _lead("How the examination was done") + _typed(entry.data["text"]) + _p(narrated(entry, review))
+    return _p(said) if (said := not_approved(version, review)) else ""
+
+
 def _reruns(review, version):
     """One line for each earlier version that this one stands in for, without its results."""
     return "".join(_p(f"Version {number} (entry {v.sequence}) was replaced and never released."
@@ -658,7 +667,7 @@ def _lab_result(review, result, beside):
         parts.append(
             f"<p><strong>Version {number}: {_text(label)}</strong></p>"
             + _typed(version.data["text"])
-            + _form(review, version) + _reruns(review, version)
+            + _form(review, version) + _narrative(review, version) + _reruns(review, version)
             + _compared(review, version)
             + _p(f"By {lab.named(version.data['by'], review.exhibits)}, {when(version)}. Entry"
                  f" {version.sequence}. {lab.AS_TYPED}")

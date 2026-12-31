@@ -96,6 +96,8 @@ MESSAGES = (
     ("who released it", "decider"), ("who withdrew it", "decider"), ("the note", "text"), ("the result", "text"),
     ("result:", "result"), ("choose whether to approve", "choice"),
     ("time of the", "at"),
+    ("the narrative", "text"), ("text:", "text"), ("draft:", "draft"), ("approve:", "approve"),
+    ("who approved it", "decider"),
     ("choose a person or a place", "kind"), ("confirm that", "simulated"))
 
 STYLE = """

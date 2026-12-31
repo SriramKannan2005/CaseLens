@@ -1,6 +1,6 @@
 """The lab record in plain words, for the screen and the report. Nothing here is escaped."""
 
-from caselens import compare, custodychecks, lab
+from caselens import compare, custodychecks, lab, narrative
 from caselens.localtime import local
 
 
@@ -32,6 +32,21 @@ def statement(version, review):
         return ""
     return (f"Statement by {lab.named(version.data['by'], review.exhibits)}: \"{lab.NOT_DNA}\"."
             f" {lab.CANNOT_CHECK}")
+
+
+def narrated(entry, review):
+    """Who approved a narrative, when, and which draft and model it began from."""
+    draft = next(e for e in review.lab.entries if e.sequence == entry.data["draft"])
+    return (f"{narrative.EDITED} Approved by {lab.named(entry.data['by'], review.exhibits)}, {when(entry)}."
+            f" Entry {entry.sequence}, from the draft in entry {draft.sequence}. Model {draft.data['model']},"
+            f" digest {draft.data['digest']}. {lab.AS_TYPED}")
+
+
+def not_approved(version, review):
+    """That a draft of a version was not approved, or "". The draft itself is not repeated."""
+    if review.lab.narrative(version) or not review.lab.drafts(version):
+        return ""
+    return "An AI draft was made for this version. The examiner did not approve one, so none is part of the result."
 
 
 def steps_of(version, review):

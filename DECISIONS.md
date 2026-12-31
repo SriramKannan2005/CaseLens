@@ -878,3 +878,26 @@ The owner was not available, so unclear choices took the stricter reading. Each 
   is word for word on the page, it says "not found in the sources".
 - The pages found are shown with or without Ollama. The model is asked only when the button is pressed.
 - The help says that it is not the laboratory's own procedure unless that document was approved here.
+
+### AI draft of how an examination was done
+- The model gets the kind of examination and the names of its fields, never what was recorded. It writes
+  sentences with gaps such as {KIT}, and CaseLens fills them.
+- Controls, "match or mismatch" and fields whose name speaks of a result or of isolation are not offered to the
+  model. The examiner adds them if they are wanted. The form beside the text shows them anyway.
+- A draft is refused if it has a digit or a number word, a gap that is not on the form, a word that could be a
+  name, a sentence with no gap, or a word that states or weighs a result. The word list also refuses harmless sentences (stricter
+  reading). It cannot see that a sentence uses the wrong gap, and the screen says so.
+- Trying the real mistral:7b showed why a sentence needs a gap: it wrote "A write blocker was employed" with
+  nothing recorded behind it. It could still put such a claim into a sentence that has a gap.
+- At temperature 0 the same question gets the same reply, so a refused text is asked for again up to 4 times in
+  all, with the reason. No rule is loosened on a later try. With the final prompt all three forms gave an accepted
+  draft. That is one try for each form, not a measurement.
+- A draft and the approved text are two kinds of lab entry. A draft is never changed. The approved text is
+  corrected by a new entry, until that version is released.
+- Approving needs the name of the result's own examiner, a tick that is never set, and a text that differs from
+  the draft. CaseLens cannot tell a small edit from a careful one.
+- A version has one approved text. A corrected result needs its own, because what was recorded has changed.
+- If it is entered, changed or taken back after the approval of the result, the release needs a new review.
+- An unapproved draft does not block a release: the draft is optional. The report says that a draft was not
+  approved, without its words. "Not releasable until approved" is read as: the draft is what cannot go out.
+- Only a result with an examination form can have a draft, because typed free text is never given to the model.

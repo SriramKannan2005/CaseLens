@@ -12,10 +12,11 @@ is an entry of its own: the version stays in view, and needs a new review to be 
 """
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from caselens import compare, exhibits, forms
+from caselens import compare, exhibits, forms, narrative
 from caselens.caserecord import CaseRecord, read_files
 from caselens.checklist import MAX_NAME, MAX_TEXT, plain
 from caselens.config import DATA
@@ -25,6 +26,7 @@ from caselens.exhibits import (COLLECTED, HANDED_OVER, OPENED, PERSON, RESEALED,
                                SEALED, TIME, ZONES, State as ExhibitState, _checked_time, _optional,
                                _time, name_now, read_exhibits, same_name)
 from caselens.importer import LAB_PREFIX
+from caselens.ollama import MODEL
 from caselens.parse import OWN_EXPERIMENT
 
 LABS = DATA / "lab"
@@ -32,22 +34,24 @@ QUESTION, SUBMISSION, DECISION = (LAB_PREFIX + n for n in ("QUESTION", "SUBMISSI
 ASSIGNMENT, NOTE, RESULT = (LAB_PREFIX + n for n in ("ASSIGNMENT", "NOTE", "RESULT"))
 REVIEW, RELEASE, WITHDRAWAL = (LAB_PREFIX + n for n in ("REVIEW", "RELEASE", "WITHDRAWAL"))
 EXPLANATION = LAB_PREFIX + "EXPLANATION"
+DRAFT, NARRATIVE = LAB_PREFIX + "DRAFT", LAB_PREFIX + "NARRATIVE"
 KINDS = {QUESTION: "questions", SUBMISSION: "submissions", DECISION: "decisions",
          ASSIGNMENT: "assignments", NOTE: "notes", RESULT: "results", REVIEW: "reviews",
          RELEASE: "releases", WITHDRAWAL: "withdrawals", EXPLANATION: "explanations",
-         **compare.KINDS}
-WORK = (ASSIGNMENT, NOTE, RESULT, *compare.WORK)  # whoever is named in one cannot review that exhibit
+         DRAFT: "drafts", NARRATIVE: "narratives", **compare.KINDS}
+WORK = (ASSIGNMENT, NOTE, RESULT, DRAFT, NARRATIVE, *compare.WORK)  # whoever is named in one cannot review that exhibit
 ACCEPTED, SENT_BACK = "accepted", "returned to the sender"
 APPROVED, REJECTED = "approved", "sent back to the examiner"
 ROLES = {QUESTION: "Officer", SUBMISSION: "Officer", DECISION: "Receiving desk",
          ASSIGNMENT: "Examiner", NOTE: "Examiner", RESULT: "Examiner", REVIEW: "Reviewer",
          RELEASE: "Reviewer", WITHDRAWAL: "Reviewer", EXPLANATION: "Examiner",
-         **compare.ROLE_LABELS}
+         DRAFT: "Examiner", NARRATIVE: "Examiner", **compare.ROLE_LABELS}
 AS_TYPED = "Typed by the examiner. Not checked by CaseLens."
 RELEASED, UNRELEASED, WITHDRAWN = "released", "not released", "withdrawn"
 SUPERSEDED = "superseded, new version not yet released"
 NOT_ACCEPTED = "the exhibit is not accepted by the receiving desk"
 NO_APPROVAL = "there is no approval of this version"
+NARRATIVE_NEWER = "its narrative was changed after the approval, so it needs a new review"
 NEW_REVIEW = "it was withdrawn, so it needs a new review"
 NOT_SECOND = "the approval is not by a second person"
 NO_FORM = ("the exhibit is marked for DNA examination and this result has no examination form, so its"
@@ -158,6 +162,19 @@ class State:
         """The reviews of exactly this version, by their times."""
         return in_order([e for e in self.current(REVIEW)
                          if e.data["result"] == version.sequence])
+
+    def drafts(self, version):
+        """The AI drafts made for exactly this version. None of them was checked."""
+        return [e for e in self.current(DRAFT) if e.data["result"] == version.sequence]
+
+    def narrative(self, version):
+        """The text that the examiner edited and approved for exactly this version, or None."""
+        return next((e for e in self.current(NARRATIVE) if e.data["result"] == version.sequence), None)
+
+    def narrative_after(self, version, approval):
+        """Whether its narrative was entered, changed or taken back after an approval."""
+        return any(e.kind == NARRATIVE and self.first(e).data["result"] == version.sequence
+                   and e.sequence > approval.sequence for e in self.entries)
 
     def explained(self, version, flag):
         """What was said about a flag on the form of this version. It never clears the flag."""
@@ -309,8 +326,10 @@ class State:
         """Whether an entry can no longer be corrected in this way. data None: taken back."""
         if entry.kind in compare.KINDS:
             return compare.locked(self, entry, data)
-        if entry.kind in (RELEASE, WITHDRAWAL):
+        if entry.kind in (RELEASE, WITHDRAWAL, DRAFT):
             return True
+        if entry.kind == NARRATIVE:  # it was part of what was released
+            return any(r.data["result"] == entry.data["result"] for r in self.current(RELEASE))
         if entry.kind == REVIEW:
             return any(e.data["result"] == entry.data["result"] and e.sequence > entry.sequence
                        for e in self.current(RELEASE))
@@ -417,6 +436,8 @@ def blocked(state, held, version):
                  for n in (approval.data["by"], approval.actor)):
         missing.append(NOT_SECOND)
     missing += compare.unseen(state, exhibit, approval)
+    if approval and state.narrative_after(version, approval):
+        missing.append(NARRATIVE_NEWER)
     form = version.data.get("form")
     if form:
         missing += forms.blocking(form)
@@ -535,6 +556,55 @@ def _explanation(data, state, lab, old, _):
             "text": plain(data["text"], "the explanation", MAX_TEXT)}
 
 
+def _to_narrate(data, lab):
+    version = _version(data, lab)
+    if not version.data.get("form"):
+        raise ValueError("result: only a result with an examination form can have a narrative")
+    if lab.releases_of(version):
+        raise ValueError("result: this version was released, so nothing can be added to it. A correction"
+                         " makes a new version")
+    return version
+
+
+def _draft(data, state, lab, _, actor):
+    """The gaps are filled in here, from the record, so a draft cannot bring in a fact of its own."""
+    version = _to_narrate(data, lab)
+    if why := narrative.refused(data["template"], version.data["form"]["definition"]):
+        raise ValueError(f"draft: {why}")
+    if data["model"] != MODEL or not re.fullmatch(r"[0-9a-f]{64}", data["digest"]):
+        raise ValueError(f"draft: it names no approved local model ({MODEL}) with its digest")
+    exhibit = version.data["exhibit"]
+    return {"result": version.sequence, "exhibit": exhibit, "by": version.data["by"], "at": "", "zone": "UTC",
+            "template": data["template"], "text": narrative.fill(
+                data["template"], narrative.recorded(version, state.get(exhibit).number)),
+            "model": data["model"], "digest": data["digest"], "prompt_sha256": narrative.PROMPT_SHA256}
+
+
+def _narrative(data, state, lab, old, _):
+    version = _to_narrate(data, lab)
+    if old and old.data["result"] != version.sequence:
+        raise ValueError("result: this narrative belongs to another version. Make a new one")
+    if not old and lab.narrative(version):
+        raise ValueError("result: this version has a narrative. Correct that one")
+    draft = next((d for d in lab.drafts(version) if d.sequence == data["draft"]), None)
+    if draft is None:
+        raise ValueError("draft: choose a draft of this version")
+    if data["approved"] is not True:
+        raise ValueError("approve: the examiner must say that every sentence was checked and is approved")
+    text = forms.as_typed(data["text"], "the narrative", MAX_RESULT)
+    if any(narrative.same_text(text, d.data["text"]) for d in lab.drafts(version)):
+        raise ValueError(f"text: this is still the draft as the model wrote it ({narrative.MARK})."
+                         " Edit it before you approve it")
+    by = state.registered(data["by"], "who approved it", (PERSON,))
+    if not same_name(name_now(by, state), name_now(version.data["by"], state)):
+        raise ValueError("who approved it: only the examiner of this result can approve its narrative")
+    made = {"result": version.sequence, "exhibit": version.data["exhibit"], "draft": draft.sequence,
+            "by": by, "at": _checked_time(data["at"], "time of the approval"), "zone": _zone(data),
+            "text": text, "approved": True}
+    _not_before(made, version, "time of the approval: it is before the result")
+    return made
+
+
 def _version(data, lab):
     found = next((e for e in lab.current(RESULT) if e.sequence == data["result"]), None)
     if found is None:
@@ -616,7 +686,7 @@ def _withdrawal(data, state, lab, _, actor):
 CHECKED = {QUESTION: _question, SUBMISSION: _submission, DECISION: _decision,
            ASSIGNMENT: _assignment, NOTE: _note, RESULT: _result, REVIEW: _review,
            RELEASE: _release, WITHDRAWAL: _withdrawal, EXPLANATION: _explanation,
-           **compare.CHECKED}
+           DRAFT: _draft, NARRATIVE: _narrative, **compare.CHECKED}
 
 
 class Lab(CaseRecord):
@@ -647,6 +717,8 @@ class Lab(CaseRecord):
             if old and state.locked(old, data):
                 if kind in compare.KINDS:
                     raise ValueError(f"entry {corrects} {compare.STAYS}")
+                if kind == DRAFT:
+                    raise ValueError(f"entry {corrects} is a draft, which stays as it was made. Ask for a new one")
                 raise ValueError(f"entry {corrects} belongs to a released result, so it stays as it"
                                  " is. Correct the result, which makes a new version, or withdraw it")
             if data is None and kind == REVIEW and old.data["choice"] == REJECTED:
