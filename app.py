@@ -15,8 +15,8 @@ from streamlit.errors import StreamlitAPIException
 
 from caselens import (answers, cases, caseview, compare, config, custodychecks, documentchecks,
                       exhibitdemo, exhibits, exhibitview, filechecks, filesview, forensix, forms,
-                      homeview, imagechecks, importer, knowledge, lab, labview, letter, ollama, scene,
-                      vehicles, vehicleview, video, videofacts, videoscores)
+                      homeview, imagechecks, importer, knowledge, lab, labview, letter, ollama,
+                      procedures, scene, vehicles, vehicleview, video, videofacts, videoscores)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -684,11 +684,17 @@ def show_sources(base):
             st.rerun()
 
 
-def show_answer(base, question, found):
+def warn_not_searched(found):
+    for document in found.not_searched:
+        st.warning("NOT SEARCHED: an approved document failed its check.")
+        st.text(safe(f"{document.document}: {document.problem}"))
+
+
+def show_answer(base, question, found, key="kb_ask"):
     """Ask the local model. An answer is shown only once it is recorded."""
     # It belongs to this question and these documents only.
     state = (question, tuple(d.sha256 for d in base.documents()), len(found.not_searched))
-    if st.button("Answer with quotes (local model)", key="kb_ask"):
+    if st.button("Answer with quotes (local model)", key=key):
         st.session_state.pop("answer", None)
         try:
             with st.spinner("Asking the model on this computer"):
@@ -719,9 +725,7 @@ def show_search(base):
                                         "Approve a PDF under Sources first."))
         return
     found = base.search(question)
-    for document in found.not_searched:
-        st.warning("NOT SEARCHED: an approved document failed its check.")
-        st.text(safe(f"{document.document}: {document.problem}"))
+    warn_not_searched(found)
     if not found.results:
         st.text(answers.NOT_FOUND)
         return
@@ -1566,6 +1570,34 @@ def work_fields(kind, key, known, holders, old=None, state=None):
 NO_FORM = "No form: typed text only"
 
 
+def show_procedures(form, key):
+    """What the approved documents say about one field. Nothing typed in the case is searched for or sent."""
+    if not st.toggle("Procedure help", key=key):
+        return
+    with st.container(border=True):
+        st.caption(procedures.ABOUT)
+        label = st.selectbox("Field", procedures.topics(form), index=None, key=f"{key}_field")
+        if label is None:
+            return
+        conn = connect(config.load_settings())
+        try:
+            base = knowledge_base(conn)
+            found = procedures.find(base, form, label)
+            warn_not_searched(found)
+            if not found.results:
+                st.text(answers.NOT_FOUND)
+                return
+            show_answer(base, procedures.question(form, label), found, f"{key}_ask")
+            st.caption("Pages that hold at least one of these words. A match is not an answer: read the page.")
+            for result in found.results:
+                st.html(caseview.passage_html(result))
+        except (TamperError, ValueError, OSError, mysql.connector.Error) as error:
+            st.error("The approved documents cannot be searched.")
+            st.text(safe(error))
+        finally:
+            conn.close()
+
+
 def examination_form(key, exhibit, before, dna_rules):
     """The form of a discipline: what was filled in, or None, and what save() needs."""
     names = {forms.DISCIPLINES[i]: i for i in forms.supported()}
@@ -1610,6 +1642,7 @@ def examination_form(key, exhibit, before, dna_rules):
                 values[name] = st.text_area(label, was, key=at, help=source)
             else:
                 values[name] = st.text_input(label, was, key=at, help=source)
+    show_procedures(form, f"{key}_help")
     return {"id": form["id"], "values": values}, needed
 
 

@@ -571,6 +571,9 @@ examination, review and release of results.
   is a normal handover.
 - **Examination:** who is assigned, notes, and results. Notes and results are kept exactly as typed, up
   to 4,000 characters, and marked "Typed by the examiner. Not checked by CaseLens."
+- **Procedure help:** under a form, pick a field to see what the approved documents say about it: the page and,
+  if the local model is asked, quotes checked against that page. Otherwise "not found in the sources". Nothing
+  typed in the case is searched for or sent.
 - **Examination forms:** a result can have the form of a discipline. DNA, fingerprint
   and digital are ready; post-mortem, toxicology and ballistics read "not yet supported". Every field names its published
   source, listed on the screen under "every field and its source". An empty field reads "not recorded"
@@ -965,9 +968,8 @@ real edited footage.
 
 Paused: similar simulated past cases.
 
-Planned, not built: help with lab procedures from approved documents, an AI draft of a lab narrative that the
-examiner edits, forms for post-mortem, toxicology and ballistics, and measuring the picture checks on own video
-clips.
+Planned, not built: an AI draft of a lab narrative that the examiner edits, forms for post-mortem, toxicology
+and ballistics, and measuring the picture checks on own video clips.
 
 LLM answers about case evidence, 3D scene, guide agent, roles, phase gates, automatic
 tracking, CARLA, optional modules.

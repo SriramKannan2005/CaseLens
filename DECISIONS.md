@@ -869,3 +869,12 @@ The owner was not available, so unclear choices took the stricter reading. Each 
 - The demo's travel table holds shortest driving times between the vehicle places. They are made up, like its
   walking times. Vehicle records are in the demo only, so the data of the evaluation did not change.
 - The browser check found that Streamlit removes an SVG from a page, so the map is made of placed text.
+
+### Procedure help on the examination forms
+- Help is about one field of a form, picked from a list. The question is made from the form's own definition, so
+  no typed word, name, exhibit number or case number reaches the search, the model or the knowledge base log.
+  Free questions stay in the knowledge base view (stricter reading).
+- It uses the search, the quote check and the answer log of the knowledge base, unchanged. Without a quote that
+  is word for word on the page, it says "not found in the sources".
+- The pages found are shown with or without Ollama. The model is asked only when the button is pressed.
+- The help says that it is not the laboratory's own procedure unless that document was approved here.
