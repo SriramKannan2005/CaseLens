@@ -6,12 +6,16 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+from streamlit.testing.v1.element_tree import Tab
+
 from caselens import caseview, exhibitview, scene
+from caselens import review as reviews
 from caselens.caseview import (ADDED, ATTENTION, CONFLICTS, CUSTODY, DONE, EVIDENCE, EXHIBITS, LAB,
                                NOT_STARTED, REPORT, SCENE, SPEED, STEPS, TIMELINE, UNUSED,
                                WAITING, WITHHELD, next_step, steps)
 from caselens.clock import Event
 from caselens.contradictions import GAP, HARD, Finding
+from caselens.custody import CustodyLog
 from caselens.parse import OWN_EXPERIMENT, SIMULATED
 from caselens.review import Review
 from caselens.suggest import HEADING, Suggestion
@@ -340,3 +344,41 @@ def test_only_a_verified_checklist_item_is_green():
     assert "Not verified" in page and "cl-s-passed" not in page and "<b>" not in page
     item.verified, item.confirmed_by = True, "Ravi"
     assert "cl-s-passed" in caseview.checklist_html([item])
+
+
+def place_of_tabs(screen):
+    """Where the page of the case stands. Streamlit knows a block by this place."""
+    place, = (n for n, block in screen.main.children.items()
+              if any(isinstance(b, Tab) for b in getattr(block, "children", {}).values()))
+    return place
+
+
+def test_the_page_keeps_its_place_when_a_message_above_it_comes_and_goes(home, monkeypatch):
+    # If it moves, the browser builds it again, and can stay on the old step while the bar shows the new one.
+    new_case(home, f"test-{uuid.uuid4().hex}")
+    usual = place_of_tabs(home)
+    home.session_state["notes"] = ("success", ("Imported 3 events.", "A second line"))
+    home.run()
+    assert "Imported 3 events." in {m.value for m in home.success}
+    assert place_of_tabs(home) == usual
+    home.run()
+    assert not home.success and place_of_tabs(home) == usual
+    monkeypatch.setattr(CustodyLog, "recover", lambda log: (_ for _ in ()).throw(OSError("busy")))
+    home.run()
+    assert "A save was cut off, and it could not be settled yet." in {m.value for m in home.warning}
+    assert place_of_tabs(home) == usual
+
+
+def test_the_page_keeps_its_place_when_a_check_fails(home, monkeypatch):
+    new_case(home, f"test-{uuid.uuid4().hex}")
+    usual, load = place_of_tabs(home), reviews.load_review
+
+    def failing(*args):
+        made = load(*args)
+        made.problems = ["exhibits/1.json has changed"]
+        return made
+    monkeypatch.setattr(reviews, "load_review", failing)
+    monkeypatch.setattr(Review, "empty", False)  # nothing can fail in a case that holds nothing
+    home.run()
+    assert "Checks failed. No findings are shown." in {m.value for m in home.error}
+    assert place_of_tabs(home) == usual

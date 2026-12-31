@@ -1,5 +1,10 @@
 # Overnight run, 31 December 2026
 
+**Later the same day, the owner decided:** video frame scores are switched off, video facts and a replaced
+hash mismatch are in the report, and the step bar fault is fixed. Both strict comparison rules stay, and so
+does the rule that a questioned print has its own exhibit. No licence is added here. See "After the
+overnight run" in DECISIONS.md. The rest of this file describes the state in the morning.
+
 All ten items are built, on the branch `overnight-31dec`, which starts from `92c6b78`. Nothing was merged
 into or pushed to `main`. Every choice below was made without you, so please check the ones you care about.
 

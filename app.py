@@ -62,11 +62,15 @@ def note(kind, *lines):
 
 
 def show_notes():
+    """The container is there even when it is empty, here and in the two below. Streamlit knows a block
+    by its place: if a message came and went above the steps' page, the browser would build that page
+    again, and could stay on the old step while the step bar shows the new one."""
     kind, lines = st.session_state.pop("notes", (None, ()))
-    if kind:
-        getattr(st, kind)(lines[0])  # fixed words; the rest may hold text from files
-        for line in lines[1:]:
-            st.text(safe(line))
+    with st.container(key="notes_shown"):
+        if kind:
+            getattr(st, kind)(lines[0])  # fixed words; the rest may hold text from files
+            for line in lines[1:]:
+                st.text(safe(line))
 
 
 def open_case(case_id, case_dir):
@@ -551,14 +555,15 @@ def show_custody(review):
 
 def settle(log):
     """Finish or note a save that was cut off, before the log is checked."""
-    try:
-        entry = log.recover()
-    except (OSError, mysql.connector.Error) as error:
-        st.warning("A save was cut off, and it could not be settled yet.")
-        st.text(safe(error))
-    else:
-        if entry:
-            st.warning(interruption(entry))
+    with st.container(key="settled"):  # always there: see show_notes
+        try:
+            entry = log.recover()
+        except (OSError, mysql.connector.Error) as error:
+            st.warning("A save was cut off, and it could not be settled yet.")
+            st.text(safe(error))
+        else:
+            if entry:
+                st.warning(interruption(entry))
 
 
 def show_entries(entries, zone, failed=False):
@@ -2321,9 +2326,9 @@ def show_steps(made):
 
 
 def show_problems(review):
-    if not review.problems:
-        return
-    with st.container(key="checks_failed"):
+    with st.container(key="checks_failed"):  # always there: see show_notes
+        if not review.problems:
+            return
         st.error("Checks failed. No findings are shown.")
         st.text("\n".join(safe(p) for p in review.problems))
         if review.imported:

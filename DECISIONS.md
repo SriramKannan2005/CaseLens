@@ -791,3 +791,14 @@ Written before the code. The owner approved the module without a separate review
   mismatch was why the version was replaced, because the record cannot show that.
 - A version with a mismatch that was itself released is shown in full with the reviewer's reason, so it
   gets no such line.
+
+### The step bar and the page no longer go apart
+- The fault: after a click, the step bar could show the new step while the page stayed on the old one, and
+  clicking the same step again did nothing. It was seen right after "Try the demo".
+- The cause: Streamlit knows a block by its place on the page. The message above the step bar was there
+  for one run only. When it went, the page below moved up and the browser built it again, tab by tab. If
+  the first part arrived without the chosen tab, the browser stayed on the old tab.
+- The fix: the messages, the note about a save that was cut off, and the box for failed checks each have a
+  place that is always there. An empty one is not drawn. No checking logic changed.
+- It was made to happen on purpose, by slowing the messages to the browser, before the fix. With the same
+  delays after the fix, the page followed the step bar every time. A test keeps the place fixed.
