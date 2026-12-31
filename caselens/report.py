@@ -89,6 +89,8 @@ table.page > tbody > tr > td { padding: 0; }
 .verdict { border: 2px solid #000; padding: .3em .6em; font-weight: bold; font-size: 11pt; }
 .failed { border: 6px double #000; }
 .item { border-left: 3px solid #000; padding-left: .8em; margin: 1.1em 0; break-inside: avoid; }
+.item.runs { break-inside: auto; orphans: 3; widows: 3; }
+.item.runs > p:has(strong) { break-after: avoid; }
 p, li { margin: .25em 0; overflow-wrap: anywhere; orphans: 2; widows: 2; }
 ul { margin: .4em 0; padding-left: 1.5em; }
 h2 { font-size: 14pt; border-bottom: 1px solid #000; margin: 1.4em 0 .6em; break-after: avoid; }
@@ -617,7 +619,7 @@ def _lab_result(review, result, beside):
                  f" {version.sequence}. {lab.AS_TYPED}")
             + (_p(said) if (said := statement(version, review)) else "")
             + "".join(_p(text) for e, text in steps_of(version, review) if e.sequence <= last))
-    return (f'<div class="item"><p><strong>Result {state.number(result)}</strong></p>'
+    return (f'<div class="item runs"><p><strong>Result {state.number(result)}</strong></p>'
             + _p(f"{beside}. Flags do not block a release. {lab.NOT_VERIFIED}")
             + "".join(parts) + "</div>")
 

@@ -816,3 +816,13 @@ The owner was not available, so unclear choices took the stricter reading. Each 
 - **A review that sent a result back** counts if it is the latest by its typed time or by its entry. Only a second person can
   take it back. Anyone can take back an approval, because that only closes a release.
 - **Names** are compared after Unicode normalisation (NFKC), without capitals and characters that show nothing.
+
+### Browser check
+- Done in Chromium on a demo case in the test database, with made-up text and generated files. Typing a comparison,
+  a candidate list (one with ranks was refused), a face outcome, the hidden outcome, taking a bookmark back, AVI and
+  Office files, and "File checks" without ForensiX all worked.
+- Four faults were found and fixed, all in how things are drawn: button names cut off and step names broken
+  in the middle of a word below 1150 pixels; the custody log wider than a phone window; the hours of the timeline
+  on top of each other, so the chart now scrolls sideways; and half-empty report pages before a long result.
+- All 29 pages of a report were looked at, in the preview on the screen.
+- Not checked, because it needs real data or another program: a real photograph, an own clip, other browsers.

@@ -152,14 +152,14 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .st-key-speed_result h3, .st-key-scene_form h3, .st-key-scene_mark_form h3,
 .st-key-confirm_form h3, .st-key-approve_form h3 {{ padding: 0; color: {INK}; font-family: inherit; font-size: 1.3rem; font-weight: 700; }}
 .cl-entries {{ list-style: none; margin: 0 !important; padding: 0 !important; color: {INK};
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); gap: .5rem; }}
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr)); gap: .5rem; }}
 .cl-entries li {{ display: flex; gap: .7rem; align-items: center; margin: 0 !important; border: 1px solid #C3D0D5;
   border-radius: 6px; padding: .4rem .7rem; }}
 .cl-entries .cl-count {{ background: {BLUE[1]}; color: {BLUE[0]}; border-radius: 6px; padding: .3rem .5rem;
   font-weight: 700; min-width: 2.4rem; text-align: center; }}
 .cl-table {{ width: 100%; border-collapse: collapse; margin: .5rem 0; }}
 .cl-table th, .cl-table td {{ text-align: left; vertical-align: top; padding: .4rem .6rem .4rem 0; border-bottom: 1px solid #D9E1E5; }}
-.cl-entries strong {{ display: block; }} .cl-entries .cl-small {{ color: {SOFT}; font-size: .85rem; }}
+.cl-entries li > div {{ min-width: 0; overflow-wrap: anywhere; }} .cl-entries strong {{ display: block; }} .cl-entries .cl-small {{ color: {SOFT}; font-size: .85rem; }}
 .cl-s-noted {{ color: {INK}; }}
 .st-key-scene_form, .st-key-scene_mark_form, .st-key-confirm_form {{ border: 1px solid #C3D0D5; border-top: 4px solid {VIOLET[0]}; border-radius: 6px;
   padding: .8rem 1rem 1rem; }}
@@ -169,8 +169,8 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
 .cl-source .cl-small {{ color: {SOFT}; font-size: .85rem; display: block; }}
 .cl-source.cl-model {{ border-left: 6px dashed #8FA3AB; background: #F4F7F8; }}
 .cl-chart {{ border: 1px solid #C3D0D5; border-radius: 6px; padding: .5rem .8rem .3rem; color: {INK};
-  container-type: inline-size; }}
-.cl-lane {{ --lane: calc(100cqw - 8.5rem); display: grid; grid-template-columns: 8rem 1fr; gap: .5rem; border-top: 1px solid #DCE5E9;
+  container-type: inline-size; overflow-x: auto; }}
+.cl-lane {{ --lane: calc(max(100cqw, 44rem) - 8.5rem); min-width: 44rem; display: grid; grid-template-columns: 8rem 1fr; gap: .5rem; border-top: 1px solid #DCE5E9;
   padding: .3rem 0; }}
 .cl-lane > strong {{ font-size: .85rem; overflow-wrap: anywhere; }}
 .cl-lane ol {{ position: relative; margin: 0 !important; padding: 0 !important; list-style: none; }}
@@ -190,9 +190,16 @@ div:has(> .st-key-case_top), .st-key-case_top {{ position: sticky; top: 0; z-ind
   padding: .8rem 1.2rem .9rem; }}
 .st-key-import_card [data-baseweb="input"], .st-key-import_card [data-baseweb="base-input"],
 .st-key-import_card input {{ background: #FFFFFF; }}
-@media (max-width: 700px) {{ .st-key-steps [data-testid="stHorizontalBlock"] {{ flex-wrap: wrap; }}
-  .st-key-steps [data-testid="stColumn"] {{ min-width: 30%; flex: 1 1 30%; }}
-  .st-key-steps button {{ min-height: 3.2rem; }} }}
+@media (max-width: 1150px) {{
+  :is(.st-key-steps, .st-key-casebar, .st-key-librarybar) [data-testid="stHorizontalBlock"] {{ flex-wrap: wrap; }}
+  .st-key-steps [data-testid="stColumn"] {{ min-width: 15%; flex: 1 1 15%; }}
+  .st-key-steps button {{ min-height: 3.2rem; padding: .25rem 1rem; }}
+  :is(.st-key-casebar, .st-key-librarybar) [data-testid="stColumn"] {{ min-width: 9rem; flex: 1 1 9rem; }}
+  :is(.st-key-casebar, .st-key-librarybar) [data-testid="stColumn"]:first-child {{ min-width: 100%; }} }}
+@media (max-width: 700px) {{ .st-key-steps [data-testid="stColumn"] {{ min-width: 30%; flex: 1 1 30%; }}
+  :is(.st-key-casebar, .st-key-librarybar) {{ padding-right: 1rem; }}
+  :is(.st-key-casebar, .st-key-librarybar) [data-testid="stColumn"] {{ min-width: 7.5rem; flex: 1 1 7.5rem; }}
+  .st-key-steps button {{ padding: .25rem .8rem .25rem .4rem; }} }}
 """ + "".join(icon_rule(f"home-{name}", path) for name, path in ICONS.items())
 
 

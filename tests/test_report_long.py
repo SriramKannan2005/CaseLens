@@ -65,3 +65,15 @@ def test_long_values_are_whole_and_on_the_page(long_case):
     lost = {k: [m for m in MARKS.findall(v) if m not in text][:3] for k, v in want.items()}
     assert not {k: m for k, m in lost.items() if m}
     assert not outside
+
+
+def test_a_result_with_a_form_starts_where_there_is_room(typed, path, app_db, log, tmp_path):  # noqa: F811
+    """It is taller than what is left of most pages, so it runs on instead of leaving a page half empty."""
+    path.accept()
+    typed(dna())
+    path.review()
+    path.release()
+    data = report.build_report(app_db, log, tmp_path, "Asha").data
+    pages = [p.extract_text() for p in pypdf.PdfReader(io.BytesIO(data)).pages]
+    at = next(i for i, p in enumerate(pages) if "in the lab" in p)
+    assert "Result 1" in pages[at] and "Sample tested" in pages[at]
