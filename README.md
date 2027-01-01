@@ -580,7 +580,8 @@ examination, review and release of results.
   a number, an unknown gap, a name, a sentence without a gap or a word that states a result is refused. Controls and
   results are not offered to it. It is marked "AI draft, not
   checked" and never reaches the report. The examiner edits and approves the text, and the reviewer sees it
-  before the release. The model and its digest are recorded. Everything else works with Ollama off.
+  before the release. A draft that was not approved does not stop a release, and the release form says that it
+  will not be included. The model and its digest are recorded. Everything else works with Ollama off.
 - **Examination forms:** a result can have the form of a discipline. DNA, fingerprint
   and digital are ready; post-mortem, toxicology and ballistics read "not yet supported". Every field names its published
   source, listed on the screen under "every field and its source". An empty field reads "not recorded"

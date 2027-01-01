@@ -69,6 +69,23 @@ def narrated(home):  # noqa: F811
     return int(next(o for o in options if "Narrative" in o).split(":")[0].split()[-1])
 
 
+def test_the_release_form_says_that_an_unapproved_draft_is_left_out(home, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(ollama, "Ollama", lambda: FakeModel(DRAFT))
+    ready(home)
+
+    def release_form():
+        """What stands in the release form, in words."""
+        box = next(e for e in home.expander if e.label == "Release a result")
+        return " ".join(c.value for c in [*box.caption, *box.info])
+    part(home.selectbox, "lab_release", "result").select_index(0).run()
+    assert "will not be included" not in release_form()
+    ask(home)
+    assert "will not be included" not in release_form()  # no result is chosen yet
+    part(home.selectbox, "lab_release", "result").select_index(0).run()
+    assert "will not be included" in release_form() and "does not stop the release" in release_form()
+    assert "The kit used was" not in release_form()
+
+
 def test_a_refused_draft_or_no_model_stops_nothing(home, monkeypatch):  # noqa: F811
     monkeypatch.setattr(ollama, "Ollama", lambda: FakeModel({"text": "The kit {KIT} matched."}))
     ready(home)

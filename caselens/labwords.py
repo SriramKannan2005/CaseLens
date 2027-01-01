@@ -49,6 +49,14 @@ def not_approved(version, review):
     return "An AI draft was made for this version. The examiner did not approve one, so none is part of the result."
 
 
+def left_out(version, state):
+    """For the release form: that a draft of this version goes nowhere, or "". The draft is not repeated."""
+    if state.narrative(version) or not state.drafts(version):
+        return ""
+    return ("An AI draft was made for this version, and the examiner did not approve one. It will not be included"
+            " in the release or the report. This does not stop the release.")
+
+
 def steps_of(version, review):
     """(entry, words) for each review, release and withdrawal of a version, as entered."""
     state = review.lab

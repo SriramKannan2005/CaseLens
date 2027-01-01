@@ -15,8 +15,8 @@ from streamlit.errors import StreamlitAPIException
 
 from caselens import (answers, cases, caseview, compare, config, custodychecks, documentchecks,
                       exhibitdemo, exhibits, exhibitview, filechecks, filesview, forensix, forms,
-                      homeview, imagechecks, importer, knowledge, lab, labview, letter, narrative, ollama,
-                      procedures, scene, vehicles, vehicleview, video, videofacts, videoscores)
+                      homeview, imagechecks, importer, knowledge, lab, labview, labwords, letter, narrative,
+                      ollama, procedures, scene, vehicles, vehicleview, video, videofacts, videoscores)
 from caselens.checklist import (ANY, CASE_TYPES, DEVICE_TYPES, INCOMPLETE, NONE_VERIFIED,
                                 NOT_NOTHING, Checklist, format_checklist, type_problem)
 from caselens.contradictions import GAP, HARD, NONE, SOFT, format_finding
@@ -1693,6 +1693,8 @@ def reviewer_fields(kind, key, state, known, holders, old=None):
         picked = next((v for v in offered if v.sequence == waiting.get(name)), None)
         if kind == lab.REVIEW and picked and picked.data.get("not_dna"):
             st.caption(f"The examiner states: \"{lab.NOT_DNA}\". {lab.CANNOT_CHECK}")
+        if kind == lab.RELEASE and picked and (said := labwords.left_out(picked, state)):
+            st.caption(said)
         mismatch = kind == lab.REVIEW and picked and lab.needs_reason(picked)
         if mismatch:
             st.caption(f"{mismatch}, so an approval needs a written reason.")

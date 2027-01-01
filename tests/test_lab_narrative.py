@@ -4,7 +4,7 @@ import html
 
 import pytest
 
-from caselens import exhibits, lab, labview, narrative
+from caselens import exhibits, lab, labview, labwords, narrative
 from caselens.lab import DRAFT, NARRATIVE, RESULT
 from fakemodel import DIGEST
 from test_exhibits import add, book, folders, log, only  # noqa: F401
@@ -69,6 +69,20 @@ def test_a_draft_alone_never_blocks_a_release_and_never_reaches_the_report(story
     path.release()
     text = whole(build()[0])
     assert "The kit used was" not in text and "did not approve" in reported(build)
+
+
+def test_the_release_screen_is_told_only_of_a_draft_that_was_not_approved(story, typed, path):  # noqa: F811
+    def said():
+        return labwords.left_out(path.now(), story.state())
+    assert said() == ""  # no draft was made
+    story.draft()
+    words = said()
+    assert "will not be included" in words and "does not stop the release" in words
+    assert "The kit used was" not in words  # the draft itself is not repeated
+    story.approve()
+    assert said() == ""
+    typed(dna(kit="Another kit"), corrects=path.now().sequence, why="Typing mistake")
+    assert said() == ""  # a draft belongs to one version, and this one has none
 
 
 def test_only_an_edited_and_approved_text_is_released_with_the_result(story, path, build):  # noqa: F811

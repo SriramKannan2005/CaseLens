@@ -909,4 +909,6 @@ The owner was not available, so unclear choices took the stricter reading. Each 
 - If it is entered, changed or taken back after the approval of the result, the release needs a new review.
 - An unapproved draft does not block a release: the draft is optional. The report says that a draft was not
   approved, without its words. "Not releasable until approved" is read as: the draft is what cannot go out.
+  The owner confirmed this on 1 January 2027. The release form says, for the result that is chosen, that the draft will
+  not be included.
 - Only a result with an examination form can have a draft, because typed free text is never given to the model.
