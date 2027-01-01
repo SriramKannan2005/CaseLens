@@ -167,7 +167,8 @@ are run once search, prompts and model are fixed.
 
 ## Custody flags, court rules, release gates and video facts
 
-**SIMULATED DATA.** One run of `python -m caselens.evaluate_rules --seeds 100 --video-seeds 20` on 31 December 2026.
+**SIMULATED DATA.** One run of `python -m caselens.evaluate_rules --seeds 100 --video-seeds 20` on 1 January 2027, after
+one custody rule was changed. The run of 31 December 2026 gave the same numbers, except where it is said below.
 
 **We wrote the rules, the generator that plants the faults, and the tests.** So this shows that the code follows its own
 rules on made-up cases. It is not accuracy on real records, and nobody independent has checked it.
@@ -178,7 +179,7 @@ one of those was missed.
 
 ### Custody flags
 
-Planted faults that the rules are for: 1300 of 1300 found, 0 missed. Clean cases: 10 false alarms in 300.
+Planted faults that the rules are for: 1300 of 1300 found, 0 missed. Clean cases: 0 false alarms in 300.
 
 | planted fault | tried | found | missed | other flags on the same case |
 |---|---|---|---|---|
@@ -206,11 +207,12 @@ Planted faults that the rules are for: 1300 of 1300 found, 0 missed. Clean cases
 |---|---|---|---|
 | complete, no limits set | 100 | 0 | none |
 | complete, inside both limits | 100 | 0 | none |
-| complete, one event entered late | 100 | 10 | Time with no recorded holder (10) |
+| complete, one event entered late | 100 | 0 | none |
 
-- **The 10 false alarms are one real weakness.** If a handover and its receipt have the same time and the handover was
-  typed in after the receipt, CaseLens takes them in the order typed, and says that no handover was recorded.
-  It is left as it is, because changing a custody rule needs the owner's approval.
+- **The first run gave 10 false alarms in 300, and the rule was then changed.** A handover typed in after its receipt,
+  with the same time, was flagged "Time with no recorded holder". It no longer is, if the people and the recorded
+  seal agree. The rule was changed after this result was seen and was measured on the same cases, so the 0 shows that the
+  fix works, not how often a false alarm comes up elsewhere.
 - The other flags on a faulty case are not all wrong: a missing receipt also leaves a time with no holder.
 
 ### Court rules

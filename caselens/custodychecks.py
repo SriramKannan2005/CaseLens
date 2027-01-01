@@ -6,6 +6,7 @@ note and a missing exhibit look the same in a record.
 
 Events are taken in the order of their recorded times. An event whose time is not
 known is taken where it was entered, and no length of time is worked out from it.
+A handover entered after its receipt, with the same time, is taken first; see _handover_first.
 """
 
 from dataclasses import dataclass
@@ -60,7 +61,10 @@ def length(delta):
 
 
 def in_order(events):
-    """The collection, then the rest by time, and by entry where times are equal."""
+    """The collection, then the rest by time, and by entry where times are equal.
+
+    One exception where they are equal: a handover comes before its own receipt.
+    """
     keyed, last = [], None
     for place, event in enumerate(events):
         last = event.at or last
@@ -69,7 +73,22 @@ def in_order(events):
     # Only events entered before any known time have no key; they stay in front.
     rest = sorted((k for k in keyed if k[2].kind != COLLECTED),
                   key=lambda k: (k[0] is not None, k[0].timestamp() if k[0] else 0, k[1]))
-    return first + [k[2] for k in rest]
+    return _handover_first(first + [k[2] for k in rest])
+
+
+def _handover_first(events):
+    """Take a handover before the receipt just in front of it, if only the order of typing differs.
+
+    That needs the same known time, the same two people and the same recorded seal, and that the
+    receipt belongs to no other handover. In every other case the order stays, and so do its flags.
+    """
+    events, pairs = list(events), _pairs(events)
+    for i, (r, h) in enumerate(zip(events, events[1:])):
+        if (r.kind == RECEIVED and h.kind == HANDED_OVER and pairs.get(h.sequence) is r
+                and r.at and r.at == h.at and _same(r.giver, h.giver) and _same(r.receiver, h.receiver)
+                and r.seal and h.seal and _same_seal(r.seal, h.seal)):
+            events[i:i + 2] = h, r
+    return events
 
 
 def _confirms(receipt, handover):

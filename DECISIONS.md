@@ -323,6 +323,7 @@ Decided for part 3b (your rules):
 - Simulated exhibits only, like scenes.
 - The custody checks are fixed rules over one exhibit's record. Events are taken by their recorded
   time, not by the order they were typed, so a paper record entered late is not flagged for that.
+  For equal times see "Evaluation of the rules".
 - Without a named carrier, any time between a handover and its receipt is flagged, however short.
   No tolerance is hidden in the code. Names are compared without regard to capitals and spaces, and otherwise exactly.
 - A flag about the time without a holder, the order or the lab limit is never worked out from a
@@ -831,9 +832,12 @@ The owner was not available, so unclear choices took the stricter reading. Each 
 - `caselens/evaluate_rules.py` plants one fault in a clean case and counts what is found, missed and wrongly flagged. The
   results are in EVALUATION.md. Nothing is stored in a database.
 - A fault that the rules cannot see is planted too, and counted as missed.
-- **It found a false alarm, which was not fixed.** A handover typed in after its receipt, with the same time, is flagged
-  as "Time with no recorded holder". A fix would take the handover first when the times are equal. That removes a
-  flag, so the owner decides.
+- **It found a false alarm.** A handover typed in after its receipt, with the same time, was flagged as "Time with no
+  recorded holder". The owner approved the fix on 1 January 2027: the handover is taken first if the time, both
+  people and the recorded seal are the same. Stricter readings: a seal that is missing on both does not match, a receipt
+  from the carrier's hands does not count as the same people, no entry may stand between the two, and the receipt may not
+  belong to another handover. In all of those the flag stays. Old and new flags were compared on
+  60,000 random records: they differed only where a receipt and a later typed handover had the same time, people and seal.
 - The writer of made-up QuickTime files moved from the tests into `caselens/videowriter.py`, unchanged.
 
 ### Measuring the picture checks on video

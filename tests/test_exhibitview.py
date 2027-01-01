@@ -84,6 +84,15 @@ def test_a_receipt_before_its_handover_is_one_step_and_not_two_moves():
         "Officer A", "Store desk", "Store desk"]
 
 
+@pytest.mark.parametrize("seal, kinds_", [
+    ("S-1", ["holder", "event", "event", "carry", "holder", "event", "now"]),
+    ("S-2", ["holder", "event", "break", "holder", "event", "holder", "event", "now"])])
+def test_a_handover_typed_after_its_receipt_is_drawn_first_and_a_gap_only_if_the_seal_differs(seal, kinds_):
+    made = exhibit(event(2, "received", 60, "Officer A", "Lab desk"),
+                   event(3, "handed over", 60, "Officer A", "Lab desk", seal, carrier="Driver D"))
+    assert [kind for kind, _ in kinds(made)] == kinds_
+
+
 def test_every_entry_shows_its_seal_number_or_that_there_is_none():
     page = view.chain_html(exhibit(GAP[0], event(3, "received", 60, "Officer A", "Store desk",
                                                  seal="")))

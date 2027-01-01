@@ -212,6 +212,54 @@ def test_opening_and_sealing_must_alternate():
     assert flags((1, OPENED, A, "", "S1"), (2, RESEALED, A, "", "S2")) == []
 
 
+# A handover entered after its receipt, with the same time
+
+def entered_after(giver=A, to=B, sent="S1", got="S1", by=A, hours=1, receipt_at=1, **handover):
+    """Two entries in the order they were typed: the receipt, and then its handover."""
+    return [(receipt_at, RECEIVED, by, to, got), (hours, HANDED_OVER, giver, B, sent, handover)]
+
+
+def test_a_handover_entered_after_its_receipt_with_the_same_time_is_not_flagged():
+    assert flags(*entered_after()) == []
+    assert flags(*entered_after(sent=" s1", by="officer  a")) == []  # the same seal and name, typed differently
+    assert flags(*entered_after(**D), transit=1) == []
+    after = (2, SEAL_CHECKED, B, "", "S1")
+    assert flags(*entered_after(), after) == [] and cc.holder_now(exhibit(*entered_after())) == B
+    assert cc.holder_now(exhibit(*entered_after(**D))) == B  # not still on the way
+    assert cc.in_order(exhibit(*entered_after()).current())[1].kind == HANDED_OVER
+    assert flags((1, RECEIVED, A, B, "S1"), (1, HANDED_OVER, A, B, "S1"),
+                 (3, RECEIVED, B, LAB, "S1"), (3, HANDED_OVER, B, LAB, "S1")) == []  # twice
+
+
+@pytest.mark.parametrize("change", [
+    dict(hours=1.01), dict(hours=.99), dict(hours=None), dict(receipt_at=None), dict(hours=None, receipt_at=None),
+    dict(to=LAB), dict(by=LAB), dict(giver=LAB), dict(giver=LAB, by=LAB), dict(by="Driver D", **D),
+    dict(sent="S7"), dict(got="S7"), dict(sent=""), dict(got=""), dict(sent="", got=""), dict(sent="S7", got="S7")],
+    ids=str)
+def test_any_other_handover_entered_after_its_receipt_is_still_flagged(change):
+    assert flags(*entered_after(**change))
+
+
+@pytest.mark.parametrize("change", [dict(sent="S7"), dict(got="S7"), dict(sent="", got=""), dict(by="Driver D", **D)],
+                         ids=str)
+def test_the_holder_is_still_flagged_if_the_seal_or_the_giver_differs(change):
+    assert cc.HOLDER in {kind for kind, _ in flags(*entered_after(**change))}
+
+
+def test_an_entry_between_the_two_keeps_the_flag():
+    receipt, handover = entered_after()
+    assert cc.HOLDER in {k for k, _ in flags(receipt, (1, SEAL_CHECKED, B, "", "S1"), handover)}
+    assert cc.HOLDER in {k for k, _ in flags(receipt, (None, SEAL_CHECKED, B, "", "S1"), handover)}
+
+
+def test_a_receipt_that_belongs_to_an_earlier_handover_is_not_used_for_another():
+    first = (0.5, HANDED_OVER, A, B, "S1")
+    alone = flags(first, entered_after()[0])
+    assert alone == [(cc.HOLDER, (2, 3))]
+    both = flags(first, *entered_after())
+    assert (cc.HOLDER, (2, 3)) in both and (cc.RECEIPT, (4,)) in both
+
+
 def test_events_entered_late_but_timed_in_order_are_not_flagged():
     assert flags((3, HANDED_OVER, B, LAB, "S1"), (3, RECEIVED, B, LAB, "S1"),
                  (1, HANDED_OVER, A, B, "S1"), (1, RECEIVED, A, B, "S1")) == []

@@ -27,8 +27,7 @@ def test_every_planted_fault_is_found_and_every_blind_spot_is_counted_as_a_miss(
 
 
 def test_complete_records_raise_nothing(parts):
-    late = "complete, one event entered late"
-    assert not [r for p in parts.values() for r in p.clean if r.found and r.name != late]
+    assert not [r for p in parts.values() for r in p.clean if r.found]
 
 
 def test_every_kind_of_custody_flag_is_planted():
@@ -36,14 +35,16 @@ def test_every_kind_of_custody_flag_is_planted():
     assert planted == set(checks.CHECKS)
 
 
-def test_a_known_false_alarm_is_counted():
-    """A handover typed in after its receipt, with the same time. It is reported, not hidden."""
+def test_the_false_alarm_that_was_fixed_is_gone_only_if_the_seal_agrees():
+    """A handover typed in after its receipt, with the same time."""
     steps = rules.history(random.Random(1))
     handover = next(s for s in steps if s.kind == HANDED_OVER)
     assert steps[steps.index(handover) + 1].kind == RECEIVED
     steps.remove(handover)
     steps.append(handover)
-    assert {f.kind for f in checks.check(rules.exhibit(steps)[0])} == {checks.HOLDER}
+    assert checks.check(rules.exhibit(steps)[0]) == []
+    handover.seal = "S-0"
+    assert {f.kind for f in checks.check(rules.exhibit(steps)[0])} == {checks.HOLDER, checks.SEAL}
 
 
 def test_only_the_right_flag_at_the_planted_entry_counts_as_found():

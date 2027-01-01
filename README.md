@@ -55,7 +55,8 @@ contradiction labels, speed verdicts and tamper detection. The data was made aro
 shows that the code follows its rules. It is not accuracy on real evidence. That evaluation was not run again
 after the later parts were added. A second one, of 31 December 2026, covers the custody flags, the court
 rules, the release gates and the video facts, with planted faults and clean cases. We wrote both the rules
-and the tests, and it lists what the rules cannot see and one false alarm that is not fixed.
+and the tests, and it lists what the rules cannot see. It was run again on 1 January 2027, after the one false
+alarm that it found in the custody flags was fixed.
 
 **Not evaluated:**
 - Anything on real evidence. CaseLens refuses it.
@@ -760,6 +761,8 @@ Limits:
 - Nobody's identity is checked. "Lab desk" and "Lab reception" are two holders if both are
   registered. Entries made before there was a register keep their typed names.
 - Without a carrier, any time between a handover and its receipt is flagged, even one minute.
+- If both have the same time, it does not matter which was typed in first, as long as the people and the
+  recorded seal agree.
 
 ## Report
 
