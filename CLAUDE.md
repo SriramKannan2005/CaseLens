@@ -3,7 +3,7 @@
 Workbench for the custody and analysis of forensic exhibits, digital and physical. Final-year research prototype, one developer. Deadline: 31 March 2027.
 
 ## Stack
-Python 3.11+, MySQL 8, mysql-connector-python, pytest, tzdata, Streamlit, OpenCV only for reading video frames, numpy for holding them, pypdf for reading PDF text, SQLite (in Python) for the search index, streamlit-pdf for showing the report. The report PDF is printed by the Edge or Chrome already installed, without a window. The only LLM allowed is a local one through Ollama, for the knowledge base: mistral:7b is approved, on localhost only, at temperature 0. Another model needs approval first. Ask before adding anything else.
+Python 3.11+, MySQL 8, mysql-connector-python, pytest, tzdata, Streamlit, OpenCV only for reading video frames (one exception, approved 1 January 2027: caselens/measure_video.py may write compressed copies of clips with it, for measuring the picture checks only, outside Git, deleted after use, and the originals are never changed), numpy for holding them, pypdf for reading PDF text, SQLite (in Python) for the search index, streamlit-pdf for showing the report. The report PDF is printed by the Edge or Chrome already installed, without a window. The only LLM allowed is a local one through Ollama, for the knowledge base: mistral:7b is approved, on localhost only, at temperature 0. Another model needs approval first. Ask before adding anything else.
 
 ## Scope
 Build: custody and hashing, one timeline with clock correction, rule-based contradiction typer, speed claim check, one Streamlit screen, evaluation script.

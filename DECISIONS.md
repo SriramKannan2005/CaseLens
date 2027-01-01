@@ -846,10 +846,15 @@ The owner was not available, so unclear choices took the stricter reading. Each 
 - The 6 and 4 are chosen from the clips' hashes with a fixed seed, before any clip is scored.
 - The threshold is the highest score of the 6 untouched controls. Only a higher score counts as a detection.
 - Planted faults: a patch from the same frame, a patch from another clip, repeated frames, missing frames.
-- **The encoder is the project's own uncompressed QuickTime writer, for controls and faults alike.** CLAUDE.md
-  allows OpenCV only for reading video, so compressed copies were not made (stricter reading). An edited clip is
-  usually compressed again, so this is an easier test than real footage. Whether OpenCV may write compressed
-  copies for this measurement alone is the owner's decision.
+- **Two encoders, and one plan uses one of them for controls and faults alike:** the project's own uncompressed
+  QuickTime writer, or MPEG-4 written by OpenCV (`--compressed`). The owner approved the second on 1 January 2027, for
+  this script only. An edited clip is usually compressed again, so the uncompressed test is easier than real footage.
+- A compressed copy is made in a temporary folder outside the project and deleted at once. Clips are only read.
+  A test checks that no other file of the project writes video with OpenCV.
+- OpenCV writes an even frame rate only, which would hide missing frames. So the script puts the clip's own frame times
+  back into the copy, reads it again, and stops if a frame or a time is wrong.
+- H.264 cannot be written here: OpenCV found no encoder for it, and none was added. Phones and editing
+  programs usually use it or a newer one, so the result names the encoder and says so.
 - It was run on ten generated videos only, to see that it works. No accuracy is reported from them, and the
   script refuses to print one. The frame scores stay switched off on every screen.
 

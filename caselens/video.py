@@ -1,4 +1,4 @@
-"""Read video frames with OpenCV. This is the only use made of OpenCV.
+"""Read video frames with OpenCV. Only measure_video.py uses it for anything else: to write test copies.
 
 OpenCV is native code, and a bad file can crash it in a way Python cannot
 catch. So it runs in a second Python process: a crash ends that process only,

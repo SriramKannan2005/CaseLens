@@ -1,6 +1,9 @@
 """The measuring script for picture checks on video. Generated videos only, and never an accuracy from them."""
 
 import json
+import subprocess
+import tempfile
+from pathlib import Path
 
 import numpy
 import pytest
@@ -155,3 +158,64 @@ def test_measuring_does_not_switch_the_scores_on(clips, tmp_path, looked):
     measure.plan(clips, tmp_path / "out")
     measure.thresholds(tmp_path / "out")
     assert filechecks.FRAME_SCORES_ON is False
+
+
+# Compressed copies, written by OpenCV in this script only
+
+def test_compressed_copies_keep_the_clips_own_frame_times_and_the_planted_faults(clips):
+    one, two = (measure.read_part(p) for p in sorted(clips.glob("*.mov"))[:2])
+    made = measure.copies(one, two, "x", measure.compressed)
+    plain = measure.copies(one, two, "x")
+    assert list(made) == [measure.CONTROL, *measure.FAULTS]
+    for name, data in made.items():
+        assert len(data) < len(plain[name]) / 5  # it is compressed
+        times, frames = video.read_timed_frames(data)
+        was, before = video.read_timed_frames(plain[name])
+        assert len(frames) == len(before) and times == pytest.approx(was, abs=.001)
+        assert abs(frames[-1].astype(int) - before[-1]).mean() < 12  # the same picture, but not the same bytes
+    assert not (video.read_timed_frames(made[measure.CONTROL])[1][0] == one[1][0][:, :, ::-1]).all()
+    assert videofacts.examine(made[measure.CONTROL])["breaks"] == []
+    assert videofacts.examine(made["missing frames"])["breaks"]
+
+
+def test_every_copy_is_compressed_the_originals_stay_and_no_copy_is_left(clips, tmp_path, monkeypatch):
+    monkeypatch.setattr(measure, "frame_score", lambda data, facts: .5)  # in place of ForensiX
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temporary))
+    before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in clips.iterdir()}
+    plan = measure.plan(clips, tmp_path / "out", compressed=True)
+    assert plan["encoder"] == measure.COMPRESSED != measure.ENCODER and "OpenCV" in measure.COMPRESSED
+    used, real = [], measure.compressed
+    monkeypatch.setitem(measure.WRITERS, measure.COMPRESSED, lambda *a, **k: used.append(1) or real(*a, **k))
+    measure._look(plan, plan["test"][:2])
+    assert len(used) == 2 * (1 + len(measure.FAULTS))  # the controls too
+    assert {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in clips.iterdir()} == before
+    assert list(temporary.iterdir()) == [] and [p.name for p in (tmp_path / "out").iterdir()] == ["plan.json"]
+
+
+def test_a_copy_is_never_written_inside_the_repository(clips, monkeypatch):
+    part = measure.read_part(sorted(clips.glob("*.mov"))[0])
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(measure.ROOT / "data"))
+    with pytest.raises(ValueError, match="outside the project folder"):
+        measure.compressed(part[0], 64, 48, [f.tobytes() for f in part[1]])
+
+
+def test_the_result_says_how_the_copies_were_written(clips, tmp_path, looked):
+    (clips / measure.MADE_HERE).unlink()
+    texts = {}
+    for name, packed in (("plain", False), ("packed", True)):
+        measure.plan(clips, tmp_path / name, own=True, compressed=packed)
+        measure.thresholds(tmp_path / name)
+        texts[name] = measure.test(tmp_path / name)
+        assert "one phone, 10 clips and faults planted by our own script" in texts[name]
+    assert measure.COMPRESSED in texts["packed"] and "copies are uncompressed" not in texts["packed"]
+    assert measure.ENCODER in texts["plain"] and "copies are uncompressed" in texts["plain"]
+
+
+def test_opencv_writes_video_in_the_measuring_script_only():
+    root = Path(measure.__file__).resolve().parent.parent
+    tracked = subprocess.run(["git", "ls-files", "*.py"], cwd=root, capture_output=True, text=True,
+                             check=True).stdout.split()
+    writes = [f for f in tracked if "VideoWriter" + "(" in (root / f).read_text("utf-8")]
+    assert writes == ["caselens/measure_video.py"]
